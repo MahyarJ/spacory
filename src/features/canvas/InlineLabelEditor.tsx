@@ -68,6 +68,9 @@ export function InlineLabelEditor({
     collapsed: true,
   });
   const [caretOffset, setCaretOffset] = useState(0);
+  const metrics = measure?.(draft.replaceAll("\t", " "));
+  const ascent = metrics?.fontBoundingBoxAscent ?? PLAN_LABEL_FONT_SIZE * 0.8;
+  const descent = metrics?.fontBoundingBoxDescent ?? PLAN_LABEL_FONT_SIZE * 0.2;
   const finish = useCallback(
     (value?: string) => {
       if (finished.current) return;
@@ -101,26 +104,39 @@ export function InlineLabelEditor({
       planLabelAdvance(prefix, measure?.(prefix));
     setCaretOffset(offset);
     const caretX = position.x + offset;
+    const caret = {
+      minX: caretX,
+      minY: position.y - ascent,
+      maxX: caretX,
+      maxY: position.y + descent,
+    };
     const canvas = input.current?.parentElement;
     const next = revealLabelDraft(
       view,
       canvasSize,
       {
         minX: Math.min(rect.x, caretX),
-        minY: rect.y,
+        minY: Math.min(rect.y, caret.minY),
         maxX: Math.max(rect.x + rect.w, caretX),
-        maxY: rect.y + rect.h,
+        maxY: Math.max(rect.y + rect.h, caret.maxY),
       },
-      { x: caretX, y: position.y },
+      caret,
       canvas ? measureCanvasInsets(canvas) : undefined,
     );
     if (next !== view) setView(() => next);
-  }, [canvasSize, draft, measure, position, selection.index, setView, view]);
+  }, [
+    ascent,
+    canvasSize,
+    descent,
+    draft,
+    measure,
+    position,
+    selection.index,
+    setView,
+    view,
+  ]);
 
   const fontSize = PLAN_LABEL_FONT_SIZE * view.scale;
-  const metrics = measure?.(draft.replaceAll("\t", " "));
-  const ascent = metrics?.fontBoundingBoxAscent ?? PLAN_LABEL_FONT_SIZE * 0.8;
-  const descent = metrics?.fontBoundingBoxDescent ?? PLAN_LABEL_FONT_SIZE * 0.2;
   const height = fontSize * 1.25;
   const width = Math.max(
     fontSize,

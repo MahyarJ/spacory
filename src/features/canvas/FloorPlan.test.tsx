@@ -470,6 +470,51 @@ describe("FloorPlan touch gestures", () => {
     ).toBeGreaterThanOrEqual(44);
   });
 
+  it.each([
+    { y: 115, clearBottom: 376 },
+    { y: 370, clearBottom: 376 },
+    { y: 115, clearBottom: 284 },
+  ])("reveals the full caret at 600% (y=$y, controls at $clearBottom)", ({
+    y,
+    clearBottom,
+  }) => {
+    setup({ tool: "label" });
+    const state = useApp.getState();
+    act(() => {
+      state.setCanvasSize({ width: 390, height: 420 });
+      state.setView(() => ({ ...DEFAULT_VIEW, scale: 6 }));
+    });
+
+    const root = canvas.parentElement!;
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 390, 420);
+    const top = document.createElement("div");
+    top.dataset.canvasTopControls = "";
+    top.getBoundingClientRect = () => new DOMRect(0, 0, 390, 110);
+    const bottom = document.createElement("div");
+    bottom.dataset.canvasBottomControls = "";
+    bottom.getBoundingClientRect = () =>
+      new DOMRect(0, clearBottom, 390, 420 - clearBottom);
+    root.append(top, bottom);
+
+    down(1, 100, y);
+    up(1, 100, y);
+    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
+      target: { value: "I" },
+    });
+
+    const caret = canvas.querySelector(
+      '[data-layer="label-edit-preview"] line',
+    )!;
+    const { scale, panY } = view();
+    expect(scale).toBe(6);
+    expect(
+      y + Number(caret.getAttribute("y1")) * scale + panY,
+    ).toBeGreaterThanOrEqual(110);
+    expect(
+      y + Number(caret.getAttribute("y2")) * scale + panY,
+    ).toBeLessThanOrEqual(clearBottom);
+  });
+
   it("saves the current label and exits entry when switching to Select", () => {
     setup({ tool: "label" });
     render(<Toolbar />);

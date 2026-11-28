@@ -1,4 +1,3 @@
-import type { Point } from "@app/schema";
 import type { Bounds } from "@geometry/bounds";
 
 /** Canvas viewport (pan/zoom) state. Deliberately not part of `Plan` or the
@@ -91,7 +90,7 @@ export function revealLabelDraft(
   view: ViewState,
   viewport: { width: number; height: number },
   bounds: Bounds,
-  caret: Point,
+  caret: Bounds,
   { top, bottom }: FitInsets = { top: 0, bottom: 0 },
 ): ViewState {
   if (!(viewport.width > 0 && viewport.height > 0)) return view;
@@ -99,17 +98,21 @@ export function revealLabelDraft(
   const shiftToReveal = (
     min: number,
     max: number,
-    focus: number,
+    focus: { min: number; max: number },
     size: number,
     start = 0,
   ) => {
-    const inset = Math.min(LABEL_DRAFT_INSET, size / 4);
+    if (max - min > size) {
+      min = focus.min;
+      max = focus.max;
+    }
+    const freeSpace = size - (max - min);
+    // Center the caret when even the fallback is taller than the clear area.
+    if (freeSpace < 0) return start + freeSpace / 2 - min;
+
+    const inset = Math.min(LABEL_DRAFT_INSET, size / 4, freeSpace / 2);
     const begin = start + inset;
     const end = start + size - inset;
-    if (max - min > end - begin) {
-      min = focus;
-      max = focus;
-    }
     if (min < begin) return begin - min;
     if (max > end) return end - max;
     return 0;
@@ -119,14 +122,14 @@ export function revealLabelDraft(
   const dx = shiftToReveal(
     bounds.minX * scale + panX,
     bounds.maxX * scale + panX,
-    caret.x * scale + panX,
+    { min: caret.minX * scale + panX, max: caret.maxX * scale + panX },
     viewport.width,
   );
   const unobstructedHeight = viewport.height - top - bottom;
   const dy = shiftToReveal(
     bounds.minY * scale + panY,
     bounds.maxY * scale + panY,
-    caret.y * scale + panY,
+    { min: caret.minY * scale + panY, max: caret.maxY * scale + panY },
     unobstructedHeight > 0 ? unobstructedHeight : viewport.height,
     unobstructedHeight > 0 ? top : 0,
   );
