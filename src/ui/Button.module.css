@@ -43,7 +43,7 @@
 
 .text {
   min-width: var(--sp-touch-target);
-  gap: var(--button-gap, 8px);
+  gap: var(--sp-toolbar-padding-x);
   padding-inline: var(--button-padding-inline, 8px);
 }
 
