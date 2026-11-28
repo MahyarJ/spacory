@@ -11,6 +11,7 @@ import {
 import { ROOM_LABEL_FONT_WEIGHT } from "@geometry/roomLabels";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { measureCanvasInsets } from "./canvasInsets";
 import styles from "./FloorPlan.module.css";
 import { PlanLabelText } from "./PlanLabelsLayer";
 
@@ -100,6 +101,7 @@ export function InlineLabelEditor({
       planLabelAdvance(prefix, measure?.(prefix));
     setCaretOffset(offset);
     const caretX = position.x + offset;
+    const canvas = input.current?.parentElement;
     const next = revealLabelDraft(
       view,
       canvasSize,
@@ -110,6 +112,7 @@ export function InlineLabelEditor({
         maxY: rect.y + rect.h,
       },
       { x: caretX, y: position.y },
+      canvas ? measureCanvasInsets(canvas) : undefined,
     );
     if (next !== view) setView(() => next);
   }, [canvasSize, draft, measure, position, selection.index, setView, view]);

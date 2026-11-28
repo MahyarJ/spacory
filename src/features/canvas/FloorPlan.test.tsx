@@ -447,6 +447,29 @@ describe("FloorPlan touch gestures", () => {
     expect(view()).toEqual(endView);
   });
 
+  it("reveals a label draft placed immediately below the floating controls", () => {
+    setup({ tool: "label" });
+    act(() => useApp.getState().setCanvasSize({ width: 300, height: 200 }));
+    const controls = document.createElement("div");
+    controls.dataset.canvasTopControls = "";
+    controls.getBoundingClientRect = () => new DOMRect(0, 0, 300, 44);
+    canvas.parentElement!.append(controls);
+
+    down(1, 100, 49);
+    up(1, 100, 49);
+    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
+      target: { value: "Roof" },
+    });
+
+    const caret = canvas.querySelector(
+      '[data-layer="label-edit-preview"] line',
+    );
+    expect(caret).toBeTruthy();
+    expect(
+      49 + Number(caret?.getAttribute("y1")) + view().panY,
+    ).toBeGreaterThanOrEqual(44);
+  });
+
   it("saves the current label and exits entry when switching to Select", () => {
     setup({ tool: "label" });
     render(<Toolbar />);
@@ -2078,6 +2101,26 @@ describe("FloorPlan touch gestures", () => {
   });
 
   describe("mouse and trackpad navigation", () => {
+    it("pans with Space after choosing Wall and preserves keyboard button activation", () => {
+      setup({ tool: "select" });
+      render(<Toolbar />);
+      const wallButton = screen.getByRole("button", { name: "Wall" });
+      wallButton.focus();
+      fireEvent.click(wallButton);
+      const space = { key: " ", code: "Space" };
+      expect(fireEvent.keyDown(wallButton, space)).toBe(true);
+      expect(fireEvent.keyUp(wallButton, space)).toBe(true);
+
+      expect(fireEvent.keyDown(wallButton, space)).toBe(true);
+      down(1, 200, 200, { pointerType: "mouse" });
+      move(1, 250, 220, { pointerType: "mouse" });
+      up(1, 250, 220, "mouse");
+      expect(fireEvent.keyUp(wallButton, space)).toBe(false);
+
+      expect(view()).toEqual({ scale: 1, panX: 50, panY: 20 });
+      expect(walls()).toHaveLength(0);
+    });
+
     it("pans with Space and preserves a pending wall endpoint", () => {
       setup({ tool: "wall" });
       down(1, 100, 100, { pointerType: "mouse" });

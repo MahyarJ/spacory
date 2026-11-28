@@ -7,6 +7,7 @@ import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import { useRef } from "react";
 import styles from "./BottomControls.module.css";
+import { measureCanvasInsets } from "./canvasInsets";
 
 const ZOOM_STEP = 1.25;
 
@@ -27,23 +28,20 @@ export function BottomControls() {
   };
 
   const fit = () => {
-    const panel = controls.current!;
-    const app = panel.parentElement!;
-    const viewport = app.getBoundingClientRect();
-    const top = Array.from(
-      app.querySelectorAll("[data-canvas-top-controls]"),
-    ).reduce(
-      (end, overlay) => Math.max(end, overlay.getBoundingClientRect().bottom),
-      viewport.top,
-    );
-    useApp.getState().fitView(createPlanLabelMeasurer(), {
-      top: top - viewport.top,
-      bottom: viewport.bottom - panel.getBoundingClientRect().top,
-    });
+    useApp
+      .getState()
+      .fitView(
+        createPlanLabelMeasurer(),
+        measureCanvasInsets(controls.current!.parentElement!),
+      );
   };
 
   return (
-    <div ref={controls} className={styles.bottomControls}>
+    <div
+      ref={controls}
+      className={styles.bottomControls}
+      data-canvas-bottom-controls
+    >
       <FloatingBar className={styles.viewControls} aria-label="Canvas view">
         <IconButton
           label="Zoom out"

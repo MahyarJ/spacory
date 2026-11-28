@@ -82,7 +82,6 @@ import {
   FIT_PADDING,
   type FitInsets,
   loadPersistedView,
-  MIN_SCALE,
   savePersistedView,
   type ViewState,
 } from "./viewport";
@@ -872,13 +871,11 @@ export const useApp = create<AppState>((set, get) => ({
     ),
   fitView: (measureLabel, insets) => {
     const { plan, canvasSize, setView } = get();
-    const minScale =
-      plan.labels?.length || plan.fixtures?.length ? 0 : MIN_SCALE;
     const next = computeFitView(
       getPlanBounds(plan, measureLabel),
       canvasSize,
       FIT_PADDING,
-      minScale,
+      0,
       insets,
     );
     setView(() => next);

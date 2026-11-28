@@ -834,7 +834,8 @@ An open project menu or Settings temporarily covers that space and hides
 the properties. The contextual controls and Settings use the same panel
 surface and put regular-weight labels above their controls. Only the control
 surfaces receive pointer events. Fit frames the plan in the space between
-the top and bottom controls.
+the top and bottom controls and can lower the zoom floor to fit tall plans.
+Label editing uses the same clear area to keep the draft and caret visible.
 
 Door and Window are direct tools. Fixtures uses a split button with an icon
 that activates the last chosen fixture and a separate chevron that lists the
@@ -845,7 +846,9 @@ gap between the two hit areas. Tools wrap as needed on phones. Import and
 Export stay visible beside Settings. The settings panel holds theme and
 measurement preferences.
 
-Space temporarily enables drag-to-pan. Ordinary wheel events pan the canvas.
+Space temporarily enables drag-to-pan, including after a toolbar button gains
+focus. Space by itself can still activate a focused button. Ordinary wheel
+events pan the canvas.
 Modified wheel events and trackpad pinch zoom about the pointer. Touchscreen
 pinch retains the existing two-pointer path. The zoom percentage, zoom
 buttons, and Fit provide visible viewport controls.

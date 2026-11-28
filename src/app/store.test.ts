@@ -5,6 +5,7 @@ import { getPointOnWall, getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HISTORY_STORAGE_KEY, loadPersistedHistory } from "./persistence";
 import { previewWallResize, useApp } from "./store";
+import { MIN_SCALE } from "./viewport";
 
 /** Minimal in-memory localStorage stand-in for the node test environment. */
 function makeStorage(): Storage {
@@ -51,6 +52,20 @@ function planWith(walls: Wall[], items: Plan["items"] = []): Plan {
 
 beforeEach(() => {
   vi.stubGlobal("localStorage", makeStorage());
+});
+
+it("fits a tall wall between the controls below the normal zoom floor", () => {
+  const state = useApp.getState();
+  state.loadPlan(planWith([wall("wall", 0, 0, 0, 1700)]));
+  state.setCanvasSize({ width: 390, height: 420 });
+
+  state.fitView(undefined, { top: 110, bottom: 44 });
+
+  const { scale, minScale, panY } = useApp.getState().view;
+  expect(scale).toBeLessThan(MIN_SCALE);
+  expect(minScale).toBe(scale);
+  expect(panY).toBeGreaterThan(110);
+  expect(panY + 1700 * scale).toBeLessThan(376);
 });
 
 function loadWithSelection(walls: Wall[], selected: string[]) {

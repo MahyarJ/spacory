@@ -140,6 +140,7 @@ export function FloorPlan({
   const isPanning = useApp((s) => s.isPanning);
   const setIsPanning = useApp((s) => s.setIsPanning);
   const [spacePressed, setSpacePressed] = useState(false);
+  const usedSpaceToPan = useRef(false);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectWall = useApp((s) => s.selectWall);
@@ -368,17 +369,18 @@ export function FloorPlan({
       }
 
       if (e.code === "Space" || e.key === " ") {
-        // Preserve native Space activation when a control has keyboard focus.
+        if (e.altKey || e.defaultPrevented) return;
+        // Arm a possible canvas drag while leaving keyboard activation available.
+        setSpacePressed(true);
         if (
-          e.altKey ||
-          (target instanceof Element &&
+          !(
+            target instanceof Element &&
             target.matches(
               'button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible',
-            ))
+            )
+          )
         )
-          return;
-        e.preventDefault();
-        setSpacePressed(true);
+          e.preventDefault();
         return;
       }
 
@@ -444,17 +446,22 @@ export function FloorPlan({
       }
       e.preventDefault();
     };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space" || e.key === " ") setSpacePressed(false);
+    const releaseSpace = () => {
+      usedSpaceToPan.current = false;
+      setSpacePressed(false);
     };
-    const onBlur = () => setSpacePressed(false);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      if (usedSpaceToPan.current) e.preventDefault();
+      releaseSpace();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("blur", releaseSpace);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("blur", releaseSpace);
     };
   }, []);
 
@@ -700,6 +707,7 @@ export function FloorPlan({
       e.button === 2 ||
       (e.button === 0 && (tool === "pan" || spacePressed))
     ) {
+      if (e.button === 0 && spacePressed) usedSpaceToPan.current = true;
       setFixturePointer(null);
       panPointer.current = e.pointerId;
       setIsPanning(true);

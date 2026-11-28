@@ -17,7 +17,7 @@ export const VIEW_STORAGE_KEY = "spacory.view";
 /** Bump if the persisted envelope shape changes incompatibly. */
 const VIEW_FORMAT = 1;
 
-/** Normal zoom bounds. Fit can frame a labeled plan below MIN_SCALE. */
+/** Normal zoom bounds. Fit can frame a plan below MIN_SCALE. */
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 8;
 
@@ -41,7 +41,7 @@ export type FitInsets = { top: number; bottom: number };
 /**
  * Compute the viewport that frames a content bounding box within a canvas of the
  * given pixel size: zoom so the box (plus a small margin) fits, then center it
- * both ways. Pass a lower minimum when Fit must frame a distant label.
+ * both ways. Pass a lower minimum when the content needs more room.
  *
  * Pure — no React, no DOM. Returns DEFAULT_VIEW when there is nothing to frame
  * (`bounds` is null, i.e. an empty plan) or the canvas size is degenerate, so the
@@ -92,6 +92,7 @@ export function revealLabelDraft(
   viewport: { width: number; height: number },
   bounds: Bounds,
   caret: Point,
+  { top, bottom }: FitInsets = { top: 0, bottom: 0 },
 ): ViewState {
   if (!(viewport.width > 0 && viewport.height > 0)) return view;
 
@@ -100,14 +101,16 @@ export function revealLabelDraft(
     max: number,
     focus: number,
     size: number,
+    start = 0,
   ) => {
     const inset = Math.min(LABEL_DRAFT_INSET, size / 4);
-    const end = size - inset;
-    if (max - min > end - inset) {
+    const begin = start + inset;
+    const end = start + size - inset;
+    if (max - min > end - begin) {
       min = focus;
       max = focus;
     }
-    if (min < inset) return inset - min;
+    if (min < begin) return begin - min;
     if (max > end) return end - max;
     return 0;
   };
@@ -119,11 +122,13 @@ export function revealLabelDraft(
     caret.x * scale + panX,
     viewport.width,
   );
+  const unobstructedHeight = viewport.height - top - bottom;
   const dy = shiftToReveal(
     bounds.minY * scale + panY,
     bounds.maxY * scale + panY,
     caret.y * scale + panY,
-    viewport.height,
+    unobstructedHeight > 0 ? unobstructedHeight : viewport.height,
+    unobstructedHeight > 0 ? top : 0,
   );
   if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return view;
   return { ...view, panX: panX + dx, panY: panY + dy };
