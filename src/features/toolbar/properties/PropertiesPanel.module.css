@@ -4,11 +4,10 @@
 }
 
 .bar {
-  display: flex;
   pointer-events: auto;
 }
 
-.wallOptions,
+.bar,
 .optionGroup {
   display: flex;
   flex-direction: column;

@@ -16,6 +16,7 @@ import {
   computePinchView,
   type PinchAnchor,
 } from "@app/viewport";
+import { ROOM_NAME_FIELD_ID } from "@features/toolbar/properties/RoomNameOptions";
 import {
   getConnectionPoints,
   pickAnyWallEndpoint,
@@ -72,7 +73,7 @@ import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { createRoomLabelMeasurer } from "@ui/roomLabelMeasurer";
 import clsx from "clsx";
 import type React from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
 import { ConnectionPointsLayer } from "./ConnectionPointsLayer";
@@ -85,7 +86,6 @@ import { ItemsLayer } from "./ItemsLayer";
 import { MarqueeLayer } from "./MarqueeLayer";
 import { PlanLabelsLayer } from "./PlanLabelsLayer";
 import { RoomFocusLayer } from "./RoomFocusLayer";
-import { RoomNameOptions } from "./RoomNameOptions";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
 import { useCanvasWheel } from "./useCanvasWheel";
@@ -120,11 +120,7 @@ type FixtureProposal = {
 
 const TAP_THRESHOLD = 5; // CSS pixels, regardless of zoom
 
-export function FloorPlan({
-  roomOptionsContainer,
-}: {
-  roomOptionsContainer?: HTMLDivElement | null;
-} = {}) {
+export function FloorPlan() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const labelDraftLayer = useRef<SVGGElement>(null);
   const addWall = useApp((s) => s.addWall);
@@ -239,22 +235,12 @@ export function FloorPlan({
   const editingLabel = labelEditor?.id
     ? plan.labels?.find((label) => label.id === labelEditor.id)
     : undefined;
-  const roomNameInput = useRef<HTMLInputElement>(null);
-  const focusRoomName = useRef(false);
-
-  useLayoutEffect(() => {
-    if (selectedRoom && focusRoomName.current) {
-      focusRoomName.current = false;
-      roomNameInput.current?.focus();
-    }
-  }, [selectedRoom]);
-
   const activateRoom = (room: Room) => {
-    if (room === selectedRoom) roomNameInput.current?.focus();
-    else {
-      focusRoomName.current = true;
-      selectRoom(room.labelPoint);
+    if (room !== selectedRoom) {
+      // Mount the selected room's properties before moving keyboard focus.
+      flushSync(() => selectRoom(room.labelPoint));
     }
+    document.getElementById(ROOM_NAME_FIELD_ID)?.focus();
   };
 
   const [drawingWall, setDrawingWall] = useState<Point | null>(null);
@@ -1453,14 +1439,6 @@ export function FloorPlan({
           ))}
         </g>
       </svg>
-      {tool === "select" && selectedRoom && (
-        <RoomNameOptions
-          key={`${selectedRoom.labelPoint.x},${selectedRoom.labelPoint.y}`}
-          name={roomNames.get(selectedRoom)?.name ?? ""}
-          inputRef={roomNameInput}
-          container={roomOptionsContainer}
-        />
-      )}
       {labelEditor && (
         <InlineLabelEditor
           key={editingLabel ? `edit:${editingLabel.id}` : "new"}

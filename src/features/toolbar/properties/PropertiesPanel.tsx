@@ -6,25 +6,34 @@ import {
 } from "@app/selection";
 import { previewFixtureResize, useApp } from "@app/store";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
+import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
+import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
+import optionsStyles from "@ui/OptionsPanel.module.css";
 import {
   Copy,
+  Pencil,
   SquareCenterlineDashedHorizontal,
   SquareCenterlineDashedVertical,
   Trash2,
 } from "lucide-react";
-import { useLayoutEffect, useMemo } from "react";
+import { Fragment, useLayoutEffect, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { LengthField } from "./LengthField";
+import styles from "./PropertiesPanel.module.css";
+import { RoomNameOptions } from "./RoomNameOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
-import styles from "./WallOptions.module.css";
-import { WallResizeControls } from "./WallResizeControls";
+import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
-export function WallOptions() {
+export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
+  const selectedRoomPoint = useApp((s) => s.selectedRoomPoint);
+  const isEditingLabel = useApp((s) => s.labelEditor !== null);
+  const setLabelEditor = useApp((s) => s.setLabelEditor);
   const selectedFixtures = useApp((s) => s.selectedFixtures);
   const plan = useApp((s) => s.plan);
   const { walls, items } = plan;
@@ -34,25 +43,34 @@ export function WallOptions() {
   const updateFixture = useApp((s) => s.updateFixture);
   const duplicateFixture = useApp((s) => s.duplicateFixture);
 
-  const canEditMeasurement =
-    tool === "select" &&
-    selectionCount(
-      selectedWalls,
-      selectedItems,
-      selectedLabels,
-      selectedFixtures,
-    ) === 1;
+  const count = selectionCount(
+    selectedWalls,
+    selectedItems,
+    selectedLabels,
+    selectedFixtures,
+  );
+  const rooms = useMemo(
+    () => (selectedRoomPoint ? detectRooms(walls) : []),
+    [selectedRoomPoint, walls],
+  );
+  const room = selectedRoomPoint && findRoomAt(rooms, selectedRoomPoint);
+  const canEditSelection = tool === "select" && count === 1;
+
   const selectedWall =
-    canEditMeasurement && selectedWalls.size === 1
+    canEditSelection && selectedWalls.size === 1
       ? walls.find((w) => selectedWalls.has(w.id))
       : undefined;
   const selectedOpening =
-    canEditMeasurement && selectedItems.size === 1
+    canEditSelection && selectedItems.size === 1
       ? items.find((i) => selectedItems.has(i.id))
       : undefined;
   const selectedFixture =
-    canEditMeasurement && selectedFixtures.size === 1
+    canEditSelection && selectedFixtures.size === 1
       ? plan.fixtures?.find((fixture) => selectedFixtures.has(fixture.id))
+      : undefined;
+  const selectedLabel =
+    canEditSelection && selectedLabels.size === 1
+      ? plan.labels?.find((label) => selectedLabels.has(label.id))
       : undefined;
   const actions =
     tool === "select"
@@ -65,88 +83,123 @@ export function WallOptions() {
         )
       : [];
 
+  if (
+    tool !== "wall" &&
+    (tool !== "select" || isEditingLabel || (!room && !count))
+  ) {
+    return null;
+  }
+
   return (
-    <div className={styles.wallOptions}>
-      {tool === "wall" && <ThicknessOptions />}
+    <section
+      className={styles.overlay}
+      aria-label="Properties"
+      data-canvas-top-controls
+    >
+      <div className={`${optionsStyles.panel} ${styles.bar}`}>
+        {tool === "wall" && <ThicknessOptions />}
+        {room && tool === "select" && (
+          <RoomNameOptions
+            key={`${room.labelPoint.x},${room.labelPoint.y}`}
+            name={resolveRoomNames(rooms, plan.roomNames).get(room)?.name ?? ""}
+          />
+        )}
+        {selectedLabel && (
+          <Button
+            onClick={() =>
+              flushSync(() =>
+                setLabelEditor({
+                  id: selectedLabel.id,
+                  position: selectedLabel.position,
+                }),
+              )
+            }
+          >
+            <Pencil size={ICON_SIZE} aria-hidden="true" />
+            Edit text
+          </Button>
+        )}
 
-      {selectedWall && (
-        // Key by id so a different selection resets the field's local draft.
-        <LengthField
-          key={selectedWall.id}
-          id="wall-length-input"
-          label="Length"
-          lengthCm={getWallLength(selectedWall)}
-          minCm={MIN_WALL_LENGTH}
-          system={system}
-          onCommit={(length) =>
-            setWallLength(length, useApp.getState().wallLengthEdit?.anchor)
-          }
-          renderControls={(length) => (
-            <WallResizeControls wall={selectedWall} length={length} />
-          )}
-        />
-      )}
-
-      {selectedOpening && (
-        // Key by id so switching selection resets the field's local draft.
-        <LengthField
-          key={selectedOpening.id}
-          id="opening-width-input"
-          label="Width"
-          lengthCm={selectedOpening.wallAttach.length}
-          minCm={MIN_OPENING_WIDTH}
-          system={system}
-          onCommit={setOpeningWidth}
-        />
-      )}
-
-      {selectedFixture && (
-        <div className={styles.wallOptions} key={selectedFixture.id}>
+        {selectedWall && (
+          // Key by id so a different selection resets the field's local draft.
           <LengthField
-            id="fixture-width-input"
+            key={selectedWall.id}
+            id="wall-length-input"
+            label="Length"
+            lengthCm={getWallLength(selectedWall)}
+            minCm={MIN_WALL_LENGTH}
+            system={system}
+            onCommit={(length) =>
+              setWallLength(length, useApp.getState().wallLengthEdit?.anchor)
+            }
+            renderControls={(length) => (
+              <WallResizeControls wall={selectedWall} length={length} />
+            )}
+          />
+        )}
+
+        {selectedOpening && (
+          // Key by id so switching selection resets the field's local draft.
+          <LengthField
+            key={selectedOpening.id}
+            id="opening-width-input"
             label="Width"
-            lengthCm={selectedFixture.wallAttach.length}
-            minCm={MIN_FIXTURE_DIMENSION}
+            lengthCm={selectedOpening.wallAttach.length}
+            minCm={MIN_OPENING_WIDTH}
             system={system}
-            precise
-            onCommit={(width) => updateFixture(selectedFixture.id, { width })}
-            renderDraft={(length) => (
-              <FixtureResizeDraft
-                plan={plan}
-                fixture={selectedFixture}
-                dimension="width"
-                length={length}
-              />
-            )}
+            onCommit={setOpeningWidth}
           />
-          <LengthField
-            id="fixture-depth-input"
-            label="Depth"
-            lengthCm={selectedFixture.depth}
-            minCm={MIN_FIXTURE_DIMENSION}
-            system={system}
-            precise
-            onCommit={(depth) => updateFixture(selectedFixture.id, { depth })}
-            renderDraft={(length) => (
-              <FixtureResizeDraft
-                plan={plan}
-                fixture={selectedFixture}
-                dimension="depth"
-                length={length}
-              />
-            )}
+        )}
+
+        {selectedFixture && (
+          <Fragment key={selectedFixture.id}>
+            <LengthField
+              id="fixture-width-input"
+              label="Width"
+              lengthCm={selectedFixture.wallAttach.length}
+              minCm={MIN_FIXTURE_DIMENSION}
+              system={system}
+              precise
+              onCommit={(width) => updateFixture(selectedFixture.id, { width })}
+              renderDraft={(length) => (
+                <FixtureResizeDraft
+                  plan={plan}
+                  fixture={selectedFixture}
+                  dimension="width"
+                  length={length}
+                />
+              )}
+            />
+            <LengthField
+              id="fixture-depth-input"
+              label="Depth"
+              lengthCm={selectedFixture.depth}
+              minCm={MIN_FIXTURE_DIMENSION}
+              system={system}
+              precise
+              onCommit={(depth) => updateFixture(selectedFixture.id, { depth })}
+              renderDraft={(length) => (
+                <FixtureResizeDraft
+                  plan={plan}
+                  fixture={selectedFixture}
+                  dimension="depth"
+                  length={length}
+                />
+              )}
+            />
+          </Fragment>
+        )}
+        {actions.length > 0 && (
+          <SelectionActionButtons
+            actions={actions}
+            onDuplicate={
+              selectedFixture && (() => duplicateFixture(selectedFixture.id))
+            }
           />
-        </div>
-      )}
-      {actions.length > 0 && (
-        <SelectionActionButtons
-          actions={actions}
-          onDuplicate={
-            selectedFixture && (() => duplicateFixture(selectedFixture.id))
-          }
-        />
-      )}
-    </div>
+        )}
+      </div>
+      {selectedWall && <WallResizeStatus />}
+    </section>
   );
 }
 

@@ -47,10 +47,6 @@
   visibility: visible;
 }
 
-.roomNameError {
-  flex-basis: 100%;
-}
-
 .inlineLabel {
   position: absolute;
   z-index: 3;
@@ -82,59 +78,5 @@
 @keyframes labelCaretBlink {
   50% {
     opacity: 0;
-  }
-}
-
-.standaloneTextOptions {
-  position: absolute;
-  z-index: 5;
-  inset-block-start: var(--sp-toolbar-gap);
-  inset-inline-end: var(--sp-toolbar-padding-x);
-}
-
-.textOptions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: flex-end;
-  max-inline-size: calc(100vw - 2 * var(--sp-toolbar-padding-x));
-  pointer-events: auto;
-
-  label {
-    display: grid;
-    gap: 6px;
-  }
-
-  input,
-  button {
-    min-height: var(--sp-toolbar-button-height);
-    padding: 4px 8px;
-    color: var(--sp-text);
-    background: var(--sp-panel);
-    border: 1px solid var(--sp-text);
-    border-radius: var(--sp-toolbar-button-radius);
-    font: inherit;
-  }
-
-  input {
-    width: 10rem;
-  }
-
-  button {
-    border-color: var(--sp-grid);
-    background: var(--sp-grid);
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  @media (pointer: coarse) {
-    input,
-    button {
-      min-height: var(--sp-touch-target);
-    }
   }
 }

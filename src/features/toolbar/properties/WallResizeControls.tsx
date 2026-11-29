@@ -5,7 +5,7 @@ import { SegmentedControl } from "@features/toolbar/SegmentedControl";
 import { getWallLength, type WallResizeAnchor } from "@geometry/wall";
 import { getWallResizeContext } from "@geometry/wallResize";
 import { useLayoutEffect, useState } from "react";
-import styles from "./WallOptions.module.css";
+import styles from "./PropertiesPanel.module.css";
 
 function wallEndPositions(wall: Wall) {
   const horizontal =

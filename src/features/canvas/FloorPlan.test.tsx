@@ -7,8 +7,8 @@ import type { Tool } from "@app/store";
 import { useApp } from "@app/store";
 import { DEFAULT_VIEW, MIN_SCALE } from "@app/viewport";
 import { MeasurementSystemSwitch } from "@features/toolbar/MeasurementSystemSwitch";
+import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { Toolbar } from "@features/toolbar/Toolbar";
-import { WallOptionsBar } from "@features/toolbar/wall/WallOptionsBar";
 import { getPlanBounds } from "@geometry/bounds";
 import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
@@ -854,7 +854,6 @@ describe("FloorPlan touch gestures", () => {
     render(
       <>
         <Toolbar />
-        <WallOptionsBar />
         <BottomControls />
       </>,
     );
@@ -1008,7 +1007,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ tool: "sink", plan });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     const state = useApp.getState;
     move(1, 220, 180, { pointerType: "mouse", buttons: 0 });
     expect(screen.queryByText("The sink overlaps a doorway.")).toBeNull();
@@ -1056,7 +1055,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ tool: "sink", plan });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     const state = useApp.getState;
     down(1, 210, 110);
     expect(fixturePreview()?.getAttribute("transform")).toBe(
@@ -1554,7 +1553,7 @@ describe("FloorPlan touch gestures", () => {
         walls: [wall(0, 100, 500, 100, "host")],
       },
     });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     down(1, 120, 120);
     up(1, 120, 120);
     const width = screen.getByRole("spinbutton", { name: "Width" });
@@ -1616,7 +1615,7 @@ describe("FloorPlan touch gestures", () => {
       })),
     };
     setup({ plan, tool: "sink" });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     down(1, 280, 195, { pointerType: "mouse" });
     up(1, 280, 195, "mouse");
     const state = useApp.getState;
@@ -1655,7 +1654,6 @@ describe("FloorPlan touch gestures", () => {
     render(
       <>
         <Toolbar />
-        <WallOptionsBar />
         <BottomControls />
       </>,
     );
@@ -1812,6 +1810,7 @@ describe("FloorPlan touch gestures", () => {
 
     it("selects a room interior, saves a name, and keeps marquee selection available", () => {
       setup({ tool: "select", plan: enclosedPlan() });
+      render(<PropertiesPanel />);
       const room = () => canvas.querySelector('[data-layer="rooms"]');
       expect(room()?.textContent).toBe("12 m²");
 
@@ -1836,6 +1835,7 @@ describe("FloorPlan touch gestures", () => {
 
     it("can choose, rename and clear a room from the keyboard with undo and redo", () => {
       setup({ tool: "select", plan: enclosedPlan() });
+      render(<PropertiesPanel />);
       const oldName = "Dining room";
       const newName = "Study";
       const label = screen.getByRole("button", { name: "Room, 12 m²" });
@@ -1905,6 +1905,7 @@ describe("FloorPlan touch gestures", () => {
         wall(100, 400, 100, 80, "i4"),
       ];
       setup({ tool: "select", plan });
+      render(<PropertiesPanel />);
       const outer = screen.getByRole("button", { name: "Room, 28.8 m²" });
       const inner = screen.getByRole("button", { name: "Room, 12.8 m²" });
       expect(outer.querySelector("text")?.getAttribute("transform")).not.toBe(
@@ -1966,6 +1967,7 @@ describe("FloorPlan touch gestures", () => {
       const anchor = { x: 200, y: 150 };
       plan.roomNames = [{ anchor, name: importedName }];
       setup({ tool: "select", plan: parsePlan(serializePlan(plan)) });
+      render(<PropertiesPanel />);
       down(1, anchor.x, anchor.y);
       up(1, anchor.x, anchor.y);
 

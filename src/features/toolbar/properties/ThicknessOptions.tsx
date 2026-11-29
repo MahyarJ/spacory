@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useId } from "react";
 import segments from "../ThemeSwitch.module.css";
 import { LengthField } from "./LengthField";
-import styles from "./WallOptions.module.css";
+import styles from "./PropertiesPanel.module.css";
 
 export function ThicknessOptions() {
   const system = useApp((s) => s.plan.meta.measurementSystem);

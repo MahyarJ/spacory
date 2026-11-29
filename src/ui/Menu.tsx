@@ -49,7 +49,7 @@ type MenuProps = {
  * focus returning to the trigger on `Escape`.
  *
  * The popup is absolutely positioned so opening it never reflows the layout
- * underneath — the same reason `WallOptionsBar` floats over the canvas.
+ * underneath — the same reason `PropertiesPanel` floats over the canvas.
  */
 export function Menu({
   label,

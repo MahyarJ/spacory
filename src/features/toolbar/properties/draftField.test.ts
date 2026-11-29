@@ -121,7 +121,7 @@ describe("commitDraftOnOutsidePointerDown", () => {
 
 // --- The click-away commit end to end -------------------------------------
 //
-// Wires the real listener to the real store action the way `WallOptions.tsx`
+// Wires the real listener to the real store action the way `PropertiesPanel.tsx`
 // does, so these fail if the click-away path is removed: they assert the
 // user-visible outcome (the wall/opening actually resizes, once).
 
@@ -176,7 +176,7 @@ function door(wallId: string, length: number): DoorItem {
 }
 
 /**
- * Mount a field the way `WallOptions.tsx` does: its draft commits through
+ * Mount a field the way `PropertiesPanel.tsx` does: its draft commits through
  * `parseDraft` into the given store action, on a press outside the field.
  */
 function mountField(

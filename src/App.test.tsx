@@ -124,9 +124,35 @@ describe("App shell", () => {
     fireEvent.keyDown(room, { key: "Enter" });
 
     const project = screen.getByRole("group", { name: "Project actions" });
-    const input = screen.getByRole("textbox", { name: "Room name" });
-    expect(project.parentElement?.contains(input)).toBe(true);
+    const properties = screen.getByRole("region", { name: "Properties" });
+    const input = within(properties).getByRole("textbox", {
+      name: "Room name",
+    });
+    expect(project.parentElement?.contains(properties)).toBe(true);
     expect(document.activeElement).toBe(input);
+  });
+
+  it("opens the inline editor from the selected label's properties", () => {
+    const state = useApp.getState();
+    const label = { id: "entry", position: { x: 200, y: 200 }, text: "Entry" };
+    state.loadPlan({ ...createInitialPlan(), labels: [label] });
+    state.setTool("select");
+    state.selectLabels([label.id]);
+    render(<App />);
+
+    const properties = screen.getByRole("region", { name: "Properties" });
+    fireEvent.click(
+      within(properties).getByRole("button", { name: "Edit text" }),
+    );
+    const input = screen.getByRole("textbox", { name: "Label text" });
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: "Lobby" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(useApp.getState().plan.labels).toEqual([
+      { ...label, text: "Lobby" },
+    ]);
+    expect(screen.getByRole("region", { name: "Properties" })).toBeTruthy();
   });
 
   it("exposes preferences through Settings and returns focus on Escape", () => {

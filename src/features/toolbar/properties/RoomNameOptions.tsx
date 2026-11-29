@@ -1,20 +1,12 @@
 import { isRoomNameTooLong, MAX_ROOM_NAME_LENGTH } from "@app/roomName";
 import { useApp } from "@app/store";
-import optionsStyles from "@ui/OptionsPanel.module.css";
-import clsx from "clsx";
-import { type RefObject, useId, useState } from "react";
-import { createPortal } from "react-dom";
-import styles from "./FloorPlan.module.css";
+import { useId, useRef, useState } from "react";
+import styles from "./RoomNameOptions.module.css";
 
-export function RoomNameOptions({
-  name,
-  inputRef,
-  container,
-}: {
-  name: string;
-  inputRef: RefObject<HTMLInputElement>;
-  container?: HTMLDivElement | null;
-}) {
+export const ROOM_NAME_FIELD_ID = "room-name-input";
+
+export function RoomNameOptions({ name }: { name: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const setSelectedRoomName = useApp((s) => s.setSelectedRoomName);
   const [draft, setDraft] = useState({ saved: name, value: name });
   const errorId = useId();
@@ -22,14 +14,9 @@ export function RoomNameOptions({
   const changed = draft.value !== name;
   const tooLong = changed && isRoomNameTooLong(draft.value);
 
-  const form = (
+  return (
     <form
-      className={clsx(
-        optionsStyles.panel,
-        styles.textOptions,
-        !container && styles.standaloneTextOptions,
-      )}
-      data-canvas-top-controls
+      className={styles.roomNameOptions}
       onSubmit={(event) => {
         event.preventDefault();
         if (changed && !tooLong) setSelectedRoomName(draft.value);
@@ -38,6 +25,7 @@ export function RoomNameOptions({
       <label>
         Room name
         <input
+          id={ROOM_NAME_FIELD_ID}
           ref={inputRef}
           type="text"
           value={draft.value}
@@ -63,11 +51,10 @@ export function RoomNameOptions({
         </button>
       )}
       {tooLong && (
-        <span id={errorId} className={styles.roomNameError} role="alert">
+        <span id={errorId} className={styles.error} role="alert">
           Room names can be up to {MAX_ROOM_NAME_LENGTH} characters.
         </span>
       )}
     </form>
   );
-  return container ? createPortal(form, container) : form;
 }

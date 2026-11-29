@@ -22,7 +22,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { WallOptionsBar } from "./WallOptionsBar";
+import { PropertiesPanel } from "./PropertiesPanel";
 
 const wall = (id: string, bx: number): Wall => ({
   id,
@@ -69,7 +69,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("WallOptionsBar — on-screen selection actions", () => {
+describe("PropertiesPanel — on-screen selection actions", () => {
   it.each([
     { selection: "a label", includeWall: false },
     { selection: "a label and wall", includeWall: true },
@@ -85,7 +85,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
     state().loadPlan(original);
     state().selectLabels(["l1"]);
     if (includeWall) state().selectWall("w1", true);
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
     if (!includeWall) {
@@ -120,7 +120,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
       labels: [{ id: "l1", text: "Kitchen", position: { x: 80, y: 50 } }],
     });
     state().selectItem("d1");
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     expect(screen.getByRole("spinbutton", { name: "Width" })).toBeTruthy();
     act(() => {
       if (kind === "wall") state().selectWall("w1", true);
@@ -136,7 +136,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("removes a multi-selection of walls, the case a marquee produces", () => {
     useApp.getState().loadPlan(plan());
     useApp.setState({ selectedWalls: new Set(["w1", "w2"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     fireEvent.click(screen.getByLabelText("Remove"));
 
@@ -147,7 +147,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("removes the selected wall and undoes in a single step", () => {
     useApp.getState().loadPlan(plan());
     useApp.setState({ selectedWalls: new Set(["w1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     fireEvent.click(screen.getByLabelText("Remove"));
     expect(useApp.getState().plan.walls.map((w) => w.id)).toEqual(["w2"]);
@@ -163,7 +163,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("flips the selected door's hinge edge", () => {
     useApp.getState().loadPlan(plan([door()]));
     useApp.setState({ selectedItems: new Set(["d1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     expect(theDoor().props.hingeEdge).toBe("start");
     fireEvent.click(screen.getByLabelText("Toggle hinge"));
@@ -173,7 +173,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("flips the selected door's swing side", () => {
     useApp.getState().loadPlan(plan([door()]));
     useApp.setState({ selectedItems: new Set(["d1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     expect(theDoor().props.swingSide).toBe("outside");
     fireEvent.click(screen.getByLabelText("Toggle swing"));
@@ -183,7 +183,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("names each accelerator in the tooltip", () => {
     useApp.getState().loadPlan(plan([door()]));
     useApp.setState({ selectedItems: new Set(["d1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     const title = (name: string) =>
       screen.getByLabelText(name).getAttribute("title");
@@ -195,7 +195,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("offers no hinge or swing for a window — it has neither", () => {
     useApp.getState().loadPlan(plan([window_()]));
     useApp.setState({ selectedItems: new Set(["n1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     expect(screen.queryByLabelText("Remove")).not.toBeNull();
     expect(screen.queryByLabelText("Toggle hinge")).toBeNull();
@@ -204,7 +204,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
 
   it("shows no bar at all when nothing is selected", () => {
     useApp.getState().loadPlan(plan());
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     expect(screen.queryByLabelText("Remove")).toBeNull();
   });
@@ -212,7 +212,7 @@ describe("WallOptionsBar — on-screen selection actions", () => {
   it("keeps the actions out of the other tools' bars", () => {
     useApp.getState().loadPlan(plan());
     useApp.setState({ tool: "wall", selectedWalls: new Set(["w1"]) });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     // The wall tool's own bar is still there…
     expect(screen.queryByText("Thickness")).not.toBeNull();

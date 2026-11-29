@@ -726,7 +726,7 @@ everywhere here, for a much larger dependency footprint than this app wants.
 
 **Why not a headless library yet** (Radix/Base UI, Ariakit, React Aria).
 Defensible in principle, premature now: before this change the app had exactly
-one overlay (`WallOptionsBar`, a plain absolutely-positioned `<div>` with no
+one wall options overlay (a plain absolutely-positioned `<div>` with no
 focus or dismissal logic), which isn't enough signal to pick an API and lock it
 in. Keeping the behavior behind the single `Menu` component means a later swap is
 one file, not every call site.
@@ -788,7 +788,7 @@ don't pay for a DOM they never touch.
 **Decision.** The options bar's inline number fields (wall length, opening width)
 commit their draft on a `pointerdown` that lands **outside** the field while the
 field still holds focus, using a listener on `document`'s **capture** phase
-(`src/features/toolbar/wall/draftField.ts`, wired up by the shared
+(`src/features/toolbar/properties/draftField.ts`, wired up by the shared
 `useCommitOnClickAway` hook beside it).
 
 **Why a listener rather than a blur handler.** `onBlur={commit}` cannot cover
@@ -828,14 +828,17 @@ group when the bars need more room. Import and Export keep their icons and
 labels. Undo and Redo have a separate floating bar beside the zoom controls
 at the bottom left.
 
-The contextual hint sits below the drawing tools. Wall and room properties
-sit directly below the project actions and follow them when the bars wrap.
+The contextual hint sits below the drawing tools. One Properties panel sits
+directly below the project actions and follows them when the bars wrap. It
+reads the active tool and selection and renders the relevant fields and
+actions for walls, openings, rooms, fixtures, labels, and groups. Activating
+a room by keyboard selects it and focuses the Room name field in the panel.
 An open project menu or Settings temporarily covers that space and hides
 the properties. The contextual controls and Settings use the same panel
-surface and put regular-weight labels above their controls. Only the control
-surfaces receive pointer events. Fit frames the plan in the space between
-the top and bottom controls and can lower the zoom floor to fit tall plans.
-Label editing uses the same clear area to keep the draft and caret visible.
+surface. Only the control surfaces receive pointer events. Fit frames the
+plan between the top and bottom controls and can lower the zoom floor to
+fit tall plans. Label editing uses the same clear area to keep the draft and
+caret visible.
 
 Door and Window are direct tools. Fixtures uses a split button with an icon
 that activates the last chosen fixture and a separate chevron that lists the

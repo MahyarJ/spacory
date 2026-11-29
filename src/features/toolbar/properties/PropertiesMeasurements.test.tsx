@@ -21,8 +21,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WallOptions } from "./WallOptions";
-import { WallOptionsBar } from "./WallOptionsBar";
+import { PropertiesPanel } from "./PropertiesPanel";
 
 const wall = (
   ax: number,
@@ -68,11 +67,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("WallOptions — click-away commits the typed value", () => {
+describe("PropertiesPanel — click-away commits the typed value", () => {
   it("resizes the selected wall to a length typed then clicked away from", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.setState({ selectedWalls: new Set(["w1"]) });
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
 
     const input = screen.getByLabelText("Length");
     input.focus();
@@ -87,7 +86,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   it("resizes the selected opening to a width typed then clicked away from", () => {
     useApp.getState().loadPlan(cornerPlan([door("w1", 80)]));
     useApp.setState({ selectedItems: new Set(["d1"]) });
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
 
     const input = screen.getByLabelText("Width");
     input.focus();
@@ -102,7 +101,7 @@ describe("WallOptions — click-away commits the typed value", () => {
     vi.stubGlobal("requestAnimationFrame", scheduleFrame);
     useApp.getState().loadPlan(cornerPlan());
     useApp.getState().selectWall("w1");
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     const length = screen.getByLabelText("Length");
     const remove = screen.getByRole("button", { name: "Remove" });
@@ -129,7 +128,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   it("still commits immediately on mouse press outside the length field", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.getState().selectWall("w1");
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
 
     const length = screen.getByLabelText("Length");
     const remove = screen.getByRole("button", { name: "Remove" });
@@ -146,7 +145,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   it("leaves the wall alone when the press lands inside the field", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.setState({ selectedWalls: new Set(["w1"]) });
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
 
     const input = screen.getByLabelText("Length");
     input.focus();
@@ -159,7 +158,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   it("rejects an invalid draft on click-away, as Enter and blur do", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.setState({ selectedWalls: new Set(["w1"]) });
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
 
     const input = screen.getByLabelText("Length");
     input.focus();
@@ -172,7 +171,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   it("adds exactly one undo entry, restoring the previous length", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.setState({ selectedWalls: new Set(["w1"]) });
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
 
     const input = screen.getByLabelText("Length");
     input.focus();
@@ -192,7 +191,7 @@ describe("WallOptions — click-away commits the typed value", () => {
   });
 });
 
-describe("WallOptions — resize preview", () => {
+describe("PropertiesPanel — resize preview", () => {
   it("explains a blocked junction and previews a resize when the free end is chosen", () => {
     useApp.getState().loadPlan({
       ...cornerPlan(),
@@ -202,7 +201,7 @@ describe("WallOptions — resize preview", () => {
     const { container } = render(
       <>
         <FloorPlan />
-        <WallOptionsBar />
+        <PropertiesPanel />
       </>,
     );
     const input = screen.getByLabelText("Length");
@@ -240,7 +239,7 @@ describe("WallOptions — resize preview", () => {
     const { container } = render(
       <>
         <FloorPlan />
-        <WallOptionsBar />
+        <PropertiesPanel />
       </>,
     );
     const input = screen.getByLabelText("Length");
@@ -402,7 +401,7 @@ describe("WallOptions — resize preview", () => {
     const { container } = render(
       <>
         <FloorPlan />
-        <WallOptions />
+        <PropertiesPanel />
       </>,
     );
     const input = screen.getByLabelText("Length");
@@ -428,7 +427,7 @@ describe("WallOptions — resize preview", () => {
   it("allows moving the joined end and follows the junction when applied", () => {
     useApp.getState().loadPlan(cornerPlan());
     useApp.getState().selectWall("w1");
-    render(<WallOptions />);
+    render(<PropertiesPanel />);
     const input = screen.getByLabelText("Length");
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "320" } });
@@ -455,7 +454,7 @@ describe("WallOptions — resize preview", () => {
     const { container } = render(
       <>
         <FloorPlan />
-        <WallOptions />
+        <PropertiesPanel />
       </>,
     );
     act(() => screen.getByLabelText("Length").focus());

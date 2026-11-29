@@ -1,12 +1,12 @@
 import { FloatingBar } from "@ui/FloatingBar";
-import type { ReactNode } from "react";
 import { DrawingTools } from "./DrawingTools";
 import { EditorSettings } from "./EditorSettings";
 import { HintBar } from "./HintBar";
 import { ProjectActions } from "./ProjectActions";
+import { PropertiesPanel } from "./properties/PropertiesPanel";
 import styles from "./Toolbar.module.css";
 
-export function Toolbar({ children }: { children?: ReactNode }) {
+export function Toolbar() {
   return (
     <div className={styles.toolbar}>
       <div className={styles.editorTools}>
@@ -28,7 +28,7 @@ export function Toolbar({ children }: { children?: ReactNode }) {
           <ProjectActions />
           <EditorSettings />
         </FloatingBar>
-        {children}
+        <PropertiesPanel />
       </div>
     </div>
   );

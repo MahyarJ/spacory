@@ -1,0 +1,50 @@
+.roomNameOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: flex-end;
+  min-inline-size: 0;
+
+  label {
+    display: grid;
+    gap: 6px;
+  }
+
+  input,
+  button {
+    min-height: var(--sp-toolbar-button-height);
+    padding: 4px 8px;
+    color: var(--sp-text);
+    background: var(--sp-panel);
+    border: 1px solid var(--sp-text);
+    border-radius: var(--sp-toolbar-button-radius);
+    font: inherit;
+  }
+
+  input {
+    width: 10rem;
+    max-inline-size: 100%;
+  }
+
+  button {
+    border-color: var(--sp-grid);
+    background: var(--sp-grid);
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  @media (pointer: coarse) {
+    input,
+    button {
+      min-height: var(--sp-touch-target);
+    }
+  }
+}
+
+.error {
+  flex-basis: 100%;
+}

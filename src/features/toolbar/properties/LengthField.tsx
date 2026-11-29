@@ -7,8 +7,8 @@ import {
 import type { MeasurementSystem } from "@app/schema";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { parseDraft } from "./draftField";
+import styles from "./PropertiesPanel.module.css";
 import { useCommitOnClickAway } from "./useCommitOnClickAway";
-import styles from "./WallOptions.module.css";
 
 function displayValues(
   lengthCm: number,

@@ -63,10 +63,6 @@
   margin-inline-start: auto;
 }
 
-.project > :empty {
-  display: none;
-}
-
 /* Keep the properties in place while a File-bar popover occupies their space. */
 .project:has(.projectActions button[aria-expanded="true"])
 > :not(.projectActions) {

@@ -15,7 +15,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { Toolbar } from "./Toolbar";
-import { WallOptions } from "./wall/WallOptions";
 
 function plan(): Plan {
   const points = [
@@ -47,7 +46,6 @@ function mount() {
   return render(
     <>
       <Toolbar />
-      <WallOptions />
       <FloorPlan />
     </>,
   );
