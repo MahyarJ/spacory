@@ -38,11 +38,12 @@ connected room structures.
   Placement, dragging, and dimension edits preview in blue when valid and
   red when blocked. Fit, autosave, JSON, SVG, and PNG include the basin.
 - 🏠 **Rooms** — enclosed wall layouts automatically show a subtle room fill and
-  area in the plan’s units. With Select active, choose a room to add, edit, or
-  clear its name. New names and edits can use up to 80 characters. Labels on
-  the canvas and in SVG and PNG exports wrap or abbreviate to fit, and the
-  editor keeps the full name. Areas are measured to wall centrelines, and
-  doors and windows preserve enclosure
+  area in the plan’s units. With Select active, choose a room and edit **Room name**
+  in the **Properties** panel. Press Enter or click away to save. Leave the field
+  blank to clear the name. New names can use up to 80 characters. An invalid draft
+  stays in the field so you can shorten it. Labels on the canvas and in SVG and
+  PNG exports wrap or abbreviate to fit, and the editor keeps the full name.
+  Areas are measured to wall centrelines, and doors and windows preserve enclosure.
 - 🏷️ **Plan labels** — choose **Label** in the main toolbar, click or tap anywhere
   indoors or outdoors, and type in place. Press Enter to save or tap another
   canvas point to save and place the next label. Choose **Select** to finish.
@@ -63,8 +64,9 @@ connected room structures.
   Show or hide **Wall lengths** and **Room areas** independently, then download
   PNG or SVG, or select **Copy image** to paste a PNG in supported browsers.
   Default export filenames use `floor-plan`.
-- 🧭 **Canvas** — pan (right-drag, two-finger drag, or the Pan tool) and zoom
-  (wheel or pinch); "Fit" frames the whole plan in one click
+- 🧭 **Canvas** — pan with Space+drag, right-drag, scroll, two fingers, or the
+  Pan tool. Zoom with pinch, Cmd/Ctrl+wheel, or the zoom buttons. **Fit** frames
+  the plan between the floating controls.
 - 🎨 **Theming** — dark / light / system, via CSS variables
 - 📱 **Tablet-ready** — the toolbar and app shell adapt to tablet viewport
   widths (the toolbar wraps instead of clipping its controls) and every control
@@ -116,6 +118,7 @@ Then open the printed local URL.
 | `Cmd/Ctrl+Z` | Undo |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo |
 | `Esc` | Cancel the current draw / drag |
+| `Space` + drag | Pan without switching tools |
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |
 | `H` / `S` | Toggle selected door hinge / swing |

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { commitDraftOnOutsidePointerDown } from "./draftField";
-import styles from "./WallOptions.module.css";
+import styles from "./PropertiesPanel.module.css";
 
 /**
  * Commit a draft field before a press on the canvas can unmount the focused

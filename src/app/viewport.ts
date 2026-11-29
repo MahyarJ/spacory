@@ -1,4 +1,3 @@
-import type { Point } from "@app/schema";
 import type { Bounds } from "@geometry/bounds";
 
 /** Canvas viewport (pan/zoom) state. Deliberately not part of `Plan` or the
@@ -17,7 +16,7 @@ export const VIEW_STORAGE_KEY = "spacory.view";
 /** Bump if the persisted envelope shape changes incompatibly. */
 const VIEW_FORMAT = 1;
 
-/** Normal zoom bounds. Fit can frame a labeled plan below MIN_SCALE. */
+/** Normal zoom bounds. Fit can frame a plan below MIN_SCALE. */
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 8;
 
@@ -36,10 +35,12 @@ export function clampScale(scale: number, minScale = MIN_SCALE): number {
 export const FIT_PADDING = 0.05;
 const LABEL_DRAFT_INSET = 16;
 
+export type FitInsets = { top: number; bottom: number };
+
 /**
  * Compute the viewport that frames a content bounding box within a canvas of the
  * given pixel size: zoom so the box (plus a small margin) fits, then center it
- * both ways. Pass a lower minimum when Fit must frame a distant label.
+ * both ways. Pass a lower minimum when the content needs more room.
  *
  * Pure — no React, no DOM. Returns DEFAULT_VIEW when there is nothing to frame
  * (`bounds` is null, i.e. an empty plan) or the canvas size is degenerate, so the
@@ -50,6 +51,7 @@ export function computeFitView(
   viewport: { width: number; height: number },
   padding = FIT_PADDING,
   minScale = MIN_SCALE,
+  { top, bottom }: FitInsets = { top: 0, bottom: 0 },
 ): ViewState {
   if (!bounds || !(viewport.width > 0) || !(viewport.height > 0)) {
     return DEFAULT_VIEW;
@@ -57,8 +59,10 @@ export function computeFitView(
 
   const contentW = bounds.maxX - bounds.minX;
   const contentH = bounds.maxY - bounds.minY;
+  const unobstructed = viewport.height - top - bottom;
+  const height = unobstructed > 0 ? unobstructed : viewport.height;
   const usableW = viewport.width * (1 - 2 * padding);
-  const usableH = viewport.height * (1 - 2 * padding);
+  const usableH = height * (1 - 2 * padding);
 
   // A zero-width or zero-height extent (e.g. a single point) puts no constraint
   // on that axis. If both extents are zero there is nothing to scale to, so we
@@ -76,7 +80,7 @@ export function computeFitView(
   return {
     scale,
     panX: viewport.width / 2 - centerX * scale,
-    panY: viewport.height / 2 - centerY * scale,
+    panY: (unobstructed > 0 ? top : 0) + height / 2 - centerY * scale,
     ...(scale < MIN_SCALE ? { minScale: scale } : {}),
   };
 }
@@ -86,23 +90,30 @@ export function revealLabelDraft(
   view: ViewState,
   viewport: { width: number; height: number },
   bounds: Bounds,
-  caret: Point,
+  caret: Bounds,
+  { top, bottom }: FitInsets = { top: 0, bottom: 0 },
 ): ViewState {
   if (!(viewport.width > 0 && viewport.height > 0)) return view;
 
   const shiftToReveal = (
     min: number,
     max: number,
-    focus: number,
+    focus: { min: number; max: number },
     size: number,
+    start = 0,
   ) => {
-    const inset = Math.min(LABEL_DRAFT_INSET, size / 4);
-    const end = size - inset;
-    if (max - min > end - inset) {
-      min = focus;
-      max = focus;
+    if (max - min > size) {
+      min = focus.min;
+      max = focus.max;
     }
-    if (min < inset) return inset - min;
+    const freeSpace = size - (max - min);
+    // Center the caret when even the fallback is taller than the clear area.
+    if (freeSpace < 0) return start + freeSpace / 2 - min;
+
+    const inset = Math.min(LABEL_DRAFT_INSET, size / 4, freeSpace / 2);
+    const begin = start + inset;
+    const end = start + size - inset;
+    if (min < begin) return begin - min;
     if (max > end) return end - max;
     return 0;
   };
@@ -111,14 +122,16 @@ export function revealLabelDraft(
   const dx = shiftToReveal(
     bounds.minX * scale + panX,
     bounds.maxX * scale + panX,
-    caret.x * scale + panX,
+    { min: caret.minX * scale + panX, max: caret.maxX * scale + panX },
     viewport.width,
   );
+  const unobstructedHeight = viewport.height - top - bottom;
   const dy = shiftToReveal(
     bounds.minY * scale + panY,
     bounds.maxY * scale + panY,
-    caret.y * scale + panY,
-    viewport.height,
+    { min: caret.minY * scale + panY, max: caret.maxY * scale + panY },
+    unobstructedHeight > 0 ? unobstructedHeight : viewport.height,
+    unobstructedHeight > 0 ? top : 0,
   );
   if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return view;
   return { ...view, panX: panX + dx, panY: panY + dy };
@@ -131,6 +144,22 @@ export function revealLabelDraft(
 export interface CanvasPoint {
   x: number;
   y: number;
+}
+
+/** Keep the world point under the zoom anchor fixed, including at the limits. */
+export function zoomView(
+  view: ViewState,
+  factor: number,
+  anchor: CanvasPoint,
+): ViewState {
+  const scale = clampScale(view.scale * factor, view.minScale);
+  const ratio = scale / view.scale;
+  return {
+    ...view,
+    scale,
+    panX: anchor.x - (anchor.x - view.panX) * ratio,
+    panY: anchor.y - (anchor.y - view.panY) * ratio,
+  };
 }
 
 /**

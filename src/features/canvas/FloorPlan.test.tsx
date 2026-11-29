@@ -7,8 +7,8 @@ import type { Tool } from "@app/store";
 import { useApp } from "@app/store";
 import { DEFAULT_VIEW, MIN_SCALE } from "@app/viewport";
 import { MeasurementSystemSwitch } from "@features/toolbar/MeasurementSystemSwitch";
+import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { Toolbar } from "@features/toolbar/Toolbar";
-import { WallOptionsBar } from "@features/toolbar/wall/WallOptionsBar";
 import { getPlanBounds } from "@geometry/bounds";
 import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
@@ -22,6 +22,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { BottomControls } from "./BottomControls";
 import { FloorPlan } from "./FloorPlan";
 
 const wall = (
@@ -49,6 +50,11 @@ const enclosedPlan = (): Plan => {
     ],
   };
 };
+
+function openSinkMenu() {
+  fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+  return screen.getByRole("menuitemradio", { name: "Sink" });
+}
 
 /**
  * jsdom implements neither `PointerEvent` nor pointer capture, so synthesize the
@@ -179,7 +185,12 @@ describe("FloorPlan touch gestures", () => {
 
   it("uses the toolbar to label three areas of one room and the terrace independently", () => {
     setup({ plan: enclosedPlan() });
-    render(<Toolbar />);
+    render(
+      <>
+        <Toolbar />
+        <BottomControls />
+      </>,
+    );
     const rooms = detectRooms(walls());
     expect(rooms.map((room) => room.area)).toEqual([120000]);
     const labels = () => useApp.getState().plan.labels;
@@ -436,6 +447,74 @@ describe("FloorPlan touch gestures", () => {
     expect(view()).toEqual(endView);
   });
 
+  it("reveals a label draft placed immediately below the floating controls", () => {
+    setup({ tool: "label" });
+    act(() => useApp.getState().setCanvasSize({ width: 300, height: 200 }));
+    const controls = document.createElement("div");
+    controls.dataset.canvasTopControls = "";
+    controls.getBoundingClientRect = () => new DOMRect(0, 0, 300, 44);
+    canvas.parentElement!.append(controls);
+
+    down(1, 100, 49);
+    up(1, 100, 49);
+    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
+      target: { value: "Roof" },
+    });
+
+    const caret = canvas.querySelector(
+      '[data-layer="label-edit-preview"] line',
+    );
+    expect(caret).toBeTruthy();
+    expect(
+      49 + Number(caret?.getAttribute("y1")) + view().panY,
+    ).toBeGreaterThanOrEqual(44);
+  });
+
+  it.each([
+    { y: 115, clearBottom: 376 },
+    { y: 370, clearBottom: 376 },
+    { y: 115, clearBottom: 284 },
+  ])("reveals the full caret at 600% (y=$y, controls at $clearBottom)", ({
+    y,
+    clearBottom,
+  }) => {
+    setup({ tool: "label" });
+    const state = useApp.getState();
+    act(() => {
+      state.setCanvasSize({ width: 390, height: 420 });
+      state.setView(() => ({ ...DEFAULT_VIEW, scale: 6 }));
+    });
+
+    const root = canvas.parentElement!;
+    root.getBoundingClientRect = () => new DOMRect(0, 0, 390, 420);
+    const top = document.createElement("div");
+    top.dataset.canvasTopControls = "";
+    top.getBoundingClientRect = () => new DOMRect(0, 0, 390, 110);
+    const bottom = document.createElement("div");
+    bottom.dataset.canvasBottomControls = "";
+    bottom.getBoundingClientRect = () =>
+      new DOMRect(0, clearBottom, 390, 420 - clearBottom);
+    root.append(top, bottom);
+
+    down(1, 100, y);
+    up(1, 100, y);
+    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
+      target: { value: "I" },
+    });
+
+    const caret = canvas.querySelector(
+      '[data-layer="label-edit-preview"] line',
+    )!;
+    const { scale, panY } = view();
+    expect(scale).toBe(6);
+    expect(
+      y + Number(caret.getAttribute("y1")) * scale + panY,
+    ).toBeGreaterThanOrEqual(110);
+    expect(
+      y + Number(caret.getAttribute("y2")) * scale + panY,
+    ).toBeLessThanOrEqual(clearBottom);
+  });
+
   it("saves the current label and exits entry when switching to Select", () => {
     setup({ tool: "label" });
     render(<Toolbar />);
@@ -512,9 +591,9 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().plan.labels).toEqual(original);
   });
 
-  it("discards an endpoint drag when the toolbar redoes a plan change", () => {
+  it("discards an endpoint drag when Redo reapplies a plan change", () => {
     setup({ tool: "select", plan: cornerPlan() });
-    render(<Toolbar />);
+    render(<BottomControls />);
     const original = walls();
     const added = wall(0, 350, 400, 350, "w3");
     act(() => useApp.getState().addWall(added));
@@ -775,19 +854,20 @@ describe("FloorPlan touch gestures", () => {
     render(
       <>
         <Toolbar />
-        <WallOptionsBar />
+        <BottomControls />
       </>,
     );
     const button = (name: string) => screen.getByRole("button", { name });
     const fixture = () => useApp.getState().plan.fixtures?.[0];
     const selection = () => canvas.querySelector("[data-fixture-selection]");
 
-    const icon = button("Sink").querySelector("svg");
+    const sink = openSinkMenu();
+    const icon = sink.querySelector("svg");
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(
       Array.from(icon?.children ?? [], (shape) => shape.localName),
     ).toEqual(["rect", "rect", "circle", "path"]);
-    fireEvent.click(button("Sink"));
+    fireEvent.click(sink);
     down(1, 500, 160, { pointerType: "mouse" });
     up(1, 500, 160, "mouse");
     expect(fixture()).toBeUndefined();
@@ -866,7 +946,7 @@ describe("FloorPlan touch gestures", () => {
       canvas.querySelector('[data-fixture="sink"]')?.getAttribute("transform"),
     ).toBe(backEdge);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
-    fireEvent.click(button("Fit"));
+    fireEvent.click(button("Fit plan in view"));
     const { scale, panX, panY } = view();
     const { maxX, minY, maxY } = getFixtureBounds(
       fixture()!,
@@ -927,7 +1007,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ tool: "sink", plan });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     const state = useApp.getState;
     move(1, 220, 180, { pointerType: "mouse", buttons: 0 });
     expect(screen.queryByText("The sink overlaps a doorway.")).toBeNull();
@@ -975,7 +1055,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ tool: "sink", plan });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     const state = useApp.getState;
     down(1, 210, 110);
     expect(fixturePreview()?.getAttribute("transform")).toBe(
@@ -1473,7 +1553,7 @@ describe("FloorPlan touch gestures", () => {
         walls: [wall(0, 100, 500, 100, "host")],
       },
     });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     down(1, 120, 120);
     up(1, 120, 120);
     const width = screen.getByRole("spinbutton", { name: "Width" });
@@ -1502,8 +1582,7 @@ describe("FloorPlan touch gestures", () => {
       },
     });
     render(<Toolbar />);
-    const sink = screen.getByRole("button", { name: "Sink" });
-    fireEvent.click(sink);
+    fireEvent.click(openSinkMenu());
     down(1, 285, 315);
     up(1, 285, 315);
     fireEvent.click(screen.getByRole("button", { name: "Sink" }));
@@ -1536,7 +1615,7 @@ describe("FloorPlan touch gestures", () => {
       })),
     };
     setup({ plan, tool: "sink" });
-    render(<WallOptionsBar />);
+    render(<PropertiesPanel />);
     down(1, 280, 195, { pointerType: "mouse" });
     up(1, 280, 195, "mouse");
     const state = useApp.getState;
@@ -1575,12 +1654,12 @@ describe("FloorPlan touch gestures", () => {
     render(
       <>
         <Toolbar />
-        <WallOptionsBar />
+        <BottomControls />
       </>,
     );
     const button = (name: string) => screen.getByRole("button", { name });
     const fixtures = () => useApp.getState().plan.fixtures;
-    fireEvent.click(button("Sink"));
+    fireEvent.click(openSinkMenu());
     down(1, 200, 180);
     down(2, 300, 180);
     up(2, 300, 180);
@@ -1656,9 +1735,9 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ plan });
-    render(<Toolbar />);
+    render(<BottomControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
-    fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
     const { scale, panX, panY } = view();
     const bounds = getPlanBounds(plan)!;
     expect(scale).toBeLessThan(MIN_SCALE);
@@ -1667,9 +1746,19 @@ describe("FloorPlan touch gestures", () => {
     expect(bounds.maxX * scale + panX).toBeLessThan(800);
     expect(bounds.maxY * scale + panY).toBeLessThan(600);
 
-    fireEvent.wheel(canvas, { deltaY: -250, clientX: 400, clientY: 300 });
+    fireEvent.wheel(canvas, {
+      deltaY: -250,
+      clientX: 400,
+      clientY: 300,
+      ctrlKey: true,
+    });
     expect(view().scale).toBeGreaterThan(scale);
-    fireEvent.wheel(canvas, { deltaY: 250, clientX: 400, clientY: 300 });
+    fireEvent.wheel(canvas, {
+      deltaY: 250,
+      clientX: 400,
+      clientY: 300,
+      metaKey: true,
+    });
     expect(view().scale).toBeCloseTo(scale, 8);
     expect(view().panX).toBeCloseTo(panX);
     expect(view().panY).toBeCloseTo(panY);
@@ -1719,24 +1808,28 @@ describe("FloorPlan touch gestures", () => {
       expect(view().scale).toBe(DEFAULT_VIEW.scale);
     });
 
-    it("selects a room interior, saves a name, and keeps marquee selection available", () => {
+    it("saves a room name before a canvas press starts marquee selection", () => {
       setup({ tool: "select", plan: enclosedPlan() });
+      render(<PropertiesPanel />);
       const room = () => canvas.querySelector('[data-layer="rooms"]');
       expect(room()?.textContent).toBe("12 m²");
 
       down(1, 260, 180);
       up(1, 261, 180);
       const name = "Cuisine & 茶室 <🏠>";
-      fireEvent.change(screen.getByRole("textbox", { name: "Room name" }), {
-        target: { value: name },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      const input = screen.getByRole("textbox", { name: "Room name" });
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: name } });
+      expect(room()?.textContent).toBe("12 m²");
+
+      down(1, 200, 150);
+      fireEvent.blur(input);
       expect(room()?.textContent).toBe(`${name}12 m²`);
+      expect(loadPersistedHistory()?.past).toHaveLength(1);
       expect(loadPersistedHistory()?.present.roomNames).toEqual([
         { anchor: { x: 200, y: 150 }, name },
       ]);
 
-      down(1, 200, 150);
       move(1, 450, 350);
       up(1, 450, 350);
       expect(screen.queryByRole("textbox", { name: "Room name" })).toBeNull();
@@ -1745,6 +1838,7 @@ describe("FloorPlan touch gestures", () => {
 
     it("can choose, rename and clear a room from the keyboard with undo and redo", () => {
       setup({ tool: "select", plan: enclosedPlan() });
+      render(<PropertiesPanel />);
       const oldName = "Dining room";
       const newName = "Study";
       const label = screen.getByRole("button", { name: "Room, 12 m²" });
@@ -1778,9 +1872,7 @@ describe("FloorPlan touch gestures", () => {
         label,
       );
 
-      const clear = screen.getByRole("button", { name: "Clear" });
-      clear.focus();
-      fireEvent.click(clear);
+      save("");
       expect(document.activeElement).toBe(input);
       expect(label.getAttribute("aria-label")).toBe("Room, 12 m²");
       expect(input.value).toBe("");
@@ -1814,6 +1906,7 @@ describe("FloorPlan touch gestures", () => {
         wall(100, 400, 100, 80, "i4"),
       ];
       setup({ tool: "select", plan });
+      render(<PropertiesPanel />);
       const outer = screen.getByRole("button", { name: "Room, 28.8 m²" });
       const inner = screen.getByRole("button", { name: "Room, 12.8 m²" });
       expect(outer.querySelector("text")?.getAttribute("transform")).not.toBe(
@@ -1875,14 +1968,12 @@ describe("FloorPlan touch gestures", () => {
       const anchor = { x: 200, y: 150 };
       plan.roomNames = [{ anchor, name: importedName }];
       setup({ tool: "select", plan: parsePlan(serializePlan(plan)) });
+      render(<PropertiesPanel />);
       down(1, anchor.x, anchor.y);
       up(1, anchor.x, anchor.y);
 
       const input = screen.getByRole<HTMLInputElement>("textbox", {
         name: "Room name",
-      });
-      const save = screen.getByRole<HTMLButtonElement>("button", {
-        name: "Save",
       });
       expect(input.value).toBe(importedName);
       expect(screen.queryByRole("alert")).toBeNull();
@@ -1894,8 +1985,15 @@ describe("FloorPlan touch gestures", () => {
       expect(screen.getByRole("alert").textContent).toContain(
         `up to ${MAX_ROOM_NAME_LENGTH} characters`,
       );
-      expect(save.disabled).toBe(true);
       fireEvent.submit(input.closest("form")!);
+      expect(input.value).toBe(tooLong);
+      expect(screen.getByRole("alert").textContent).toContain(
+        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
+      );
+      fireEvent.blur(input);
+      expect(input.value).toBe(tooLong);
+      expect(screen.getByRole("alert")).toBeTruthy();
+      expect(loadPersistedHistory()?.past).toHaveLength(0);
       act(() => useApp.getState().setSelectedRoomName(tooLong));
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: importedName },
@@ -1903,8 +2001,7 @@ describe("FloorPlan touch gestures", () => {
 
       fireEvent.change(input, { target: { value: allowed } });
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(save.disabled).toBe(false);
-      fireEvent.click(save);
+      fireEvent.blur(input);
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: allowed },
       ]);
@@ -2054,7 +2151,76 @@ describe("FloorPlan touch gestures", () => {
     });
   });
 
-  describe("mouse behavior is unchanged", () => {
+  describe("mouse and trackpad navigation", () => {
+    it("pans with Space after choosing Wall and preserves keyboard button activation", () => {
+      setup({ tool: "select" });
+      render(<Toolbar />);
+      const wallButton = screen.getByRole("button", { name: "Wall" });
+      wallButton.focus();
+      fireEvent.click(wallButton);
+      const space = { key: " ", code: "Space" };
+      expect(fireEvent.keyDown(wallButton, space)).toBe(true);
+      expect(fireEvent.keyUp(wallButton, space)).toBe(true);
+
+      expect(fireEvent.keyDown(wallButton, space)).toBe(true);
+      down(1, 200, 200, { pointerType: "mouse" });
+      move(1, 250, 220, { pointerType: "mouse" });
+      up(1, 250, 220, "mouse");
+      expect(fireEvent.keyUp(wallButton, space)).toBe(false);
+
+      expect(view()).toEqual({ scale: 1, panX: 50, panY: 20 });
+      expect(walls()).toHaveLength(0);
+    });
+
+    it("pans with Space and preserves a pending wall endpoint", () => {
+      setup({ tool: "wall" });
+      down(1, 100, 100, { pointerType: "mouse" });
+      up(1, 100, 100, "mouse");
+
+      fireEvent.keyDown(window, { key: " ", code: "Space" });
+      down(1, 200, 200, { pointerType: "mouse" });
+      move(1, 250, 220, { pointerType: "mouse" });
+      fireEvent.keyUp(window, { key: " ", code: "Space" });
+      up(1, 250, 220, "mouse");
+
+      expect(view()).toEqual({ scale: 1, panX: 50, panY: 20 });
+      expect(useApp.getState().tool).toBe("wall");
+      expect(walls()).toHaveLength(0);
+      down(1, 310, 120, { pointerType: "mouse" });
+      up(1, 310, 120, "mouse");
+      expect(walls()[0]).toMatchObject({
+        a: { x: 100, y: 100 },
+        b: { x: 260, y: 100 },
+      });
+    });
+
+    it("uses unmodified wheel deltas to pan without changing zoom", () => {
+      setup();
+
+      expect(fireEvent.wheel(canvas, { deltaX: 35, deltaY: -20 })).toBe(false);
+      expect(view()).toEqual({ scale: 1, panX: -35, panY: 20 });
+      expect(walls()).toHaveLength(0);
+    });
+
+    it("zooms about the Safari gesture start point using the absolute scale", () => {
+      setup();
+      const gesture = (type: string, scale = 1) =>
+        fireEvent(
+          canvas,
+          Object.assign(new Event(type, { cancelable: true }), {
+            clientX: 100,
+            clientY: 200,
+            scale,
+          }),
+        );
+
+      gesture("gesturestart");
+      gesture("gesturechange", 1.2);
+      gesture("gesturechange", 1.5);
+      gesture("gestureend");
+      expect(view()).toEqual({ scale: 1.5, panX: -50, panY: -100 });
+    });
+
     it("still pans on a right-drag", () => {
       setup({ tool: "select" });
 

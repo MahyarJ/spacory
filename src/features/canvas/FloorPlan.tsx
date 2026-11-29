@@ -13,10 +13,10 @@ import {
 import { useApp } from "@app/store";
 import {
   type CanvasPoint,
-  clampScale,
   computePinchView,
   type PinchAnchor,
 } from "@app/viewport";
+import { ROOM_NAME_FIELD_ID } from "@features/toolbar/properties/RoomNameOptions";
 import {
   getConnectionPoints,
   pickAnyWallEndpoint,
@@ -73,7 +73,7 @@ import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { createRoomLabelMeasurer } from "@ui/roomLabelMeasurer";
 import clsx from "clsx";
 import type React from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
 import { ConnectionPointsLayer } from "./ConnectionPointsLayer";
@@ -86,9 +86,9 @@ import { ItemsLayer } from "./ItemsLayer";
 import { MarqueeLayer } from "./MarqueeLayer";
 import { PlanLabelsLayer } from "./PlanLabelsLayer";
 import { RoomFocusLayer } from "./RoomFocusLayer";
-import { RoomNameOptions } from "./RoomNameOptions";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
+import { useCanvasWheel } from "./useCanvasWheel";
 import { WallEndpointsLayer } from "./WallEndpointsLayer";
 import { WallResizePreview } from "./WallResizePreview";
 import { WallsLayer } from "./WallsLayer";
@@ -135,6 +135,8 @@ export function FloorPlan() {
   const setView = useApp((s) => s.setView);
   const isPanning = useApp((s) => s.isPanning);
   const setIsPanning = useApp((s) => s.setIsPanning);
+  const [spacePressed, setSpacePressed] = useState(false);
+  const usedSpaceToPan = useRef(false);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectWall = useApp((s) => s.selectWall);
@@ -233,22 +235,12 @@ export function FloorPlan() {
   const editingLabel = labelEditor?.id
     ? plan.labels?.find((label) => label.id === labelEditor.id)
     : undefined;
-  const roomNameInput = useRef<HTMLInputElement>(null);
-  const focusRoomName = useRef(false);
-
-  useLayoutEffect(() => {
-    if (selectedRoom && focusRoomName.current) {
-      focusRoomName.current = false;
-      roomNameInput.current?.focus();
-    }
-  }, [selectedRoom]);
-
   const activateRoom = (room: Room) => {
-    if (room === selectedRoom) roomNameInput.current?.focus();
-    else {
-      focusRoomName.current = true;
-      selectRoom(room.labelPoint);
+    if (room !== selectedRoom) {
+      // Mount the selected room's properties before moving keyboard focus.
+      flushSync(() => selectRoom(room.labelPoint));
     }
+    document.getElementById(ROOM_NAME_FIELD_ID)?.focus();
   };
 
   const [drawingWall, setDrawingWall] = useState<Point | null>(null);
@@ -281,6 +273,8 @@ export function FloorPlan() {
   // a single pointer. Refs, not state: the pointer handlers read and write these
   // on every move and must never be a render behind.
   const pointers = useRef(new Map<number, CanvasPoint>());
+  const panPointer = useRef<number | null>(null);
+  useCanvasWheel(svgRef, pointers);
   // The live two-finger gesture: which contacts drive it, and the anchor its
   // pan/zoom is derived from.
   const pinch = useRef<{ ids: [number, number]; anchor: PinchAnchor } | null>(
@@ -360,6 +354,22 @@ export function FloorPlan() {
         return;
       }
 
+      if (e.code === "Space" || e.key === " ") {
+        if (e.altKey || e.defaultPrevented) return;
+        // Arm a possible canvas drag while leaving keyboard activation available.
+        setSpacePressed(true);
+        if (
+          !(
+            target instanceof Element &&
+            target.matches(
+              'button:focus-visible, a[href]:focus-visible, [role="button"]:focus-visible',
+            )
+          )
+        )
+          e.preventDefault();
+        return;
+      }
+
       // Read grid size lazily so it stays current if the plan changes.
       const grid = useApp.getState().plan.meta.gridSize;
       const base = e.shiftKey ? 10 : 1;
@@ -422,8 +432,23 @@ export function FloorPlan() {
       }
       e.preventDefault();
     };
+    const releaseSpace = () => {
+      usedSpaceToPan.current = false;
+      setSpacePressed(false);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space" && e.key !== " ") return;
+      if (usedSpaceToPan.current) e.preventDefault();
+      releaseSpace();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", releaseSpace);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", releaseSpace);
+    };
   }, []);
 
   const toWorld = (clientX: number, clientY: number) => {
@@ -479,6 +504,7 @@ export function FloorPlan() {
     setOpening(null);
     setDragging(false);
     setMarquee(null);
+    panPointer.current = null;
     setIsPanning(false);
   };
 
@@ -663,8 +689,13 @@ export function FloorPlan() {
       return;
     }
 
-    if (e.button === 2 || tool === "pan") {
+    if (
+      e.button === 2 ||
+      (e.button === 0 && (tool === "pan" || spacePressed))
+    ) {
+      if (e.button === 0 && spacePressed) usedSpaceToPan.current = true;
       setFixturePointer(null);
+      panPointer.current = e.pointerId;
       setIsPanning(true);
       return;
     }
@@ -927,6 +958,13 @@ export function FloorPlan() {
     // A finger left over from a multi-touch gesture must not start drawing.
     if (multiTouch.current) return;
 
+    if (panPointer.current === e.pointerId && previous) {
+      const dx = local.x - previous.x;
+      const dy = local.y - previous.y;
+      setView((v) => ({ ...v, panX: v.panX + dx, panY: v.panY + dy }));
+      return;
+    }
+
     const world = toWorld(e.clientX, e.clientY);
     setCursor(world);
     const basinPress = fixturePress.current;
@@ -936,7 +974,6 @@ export function FloorPlan() {
     }
     if (
       tool === "sink" &&
-      !isPanning &&
       (e.pointerType !== "touch" || basinPress?.pointerId === e.pointerId)
     ) {
       setFixturePointer(local);
@@ -955,14 +992,6 @@ export function FloorPlan() {
       setMarquee({ ...marquee, x1: world.x, y1: world.y });
       return;
     }
-    if (isPanning && previous) {
-      // Pan by the contact's own delta rather than `movementX/movementY`, which
-      // browsers only populate for mouse pointers — a finger reports zero.
-      const dx = local.x - previous.x;
-      const dy = local.y - previous.y;
-      setView((v) => ({ ...v, panX: v.panX + dx, panY: v.panY + dy }));
-    }
-
     // start dragging (wall creation, or opening creation along a wall)
     if (
       e.buttons === 1 &&
@@ -1047,13 +1076,19 @@ export function FloorPlan() {
     return wasMultiTouch;
   };
 
+  const finishPan = (pointerId: number): boolean => {
+    if (panPointer.current !== pointerId) return false;
+    panPointer.current = null;
+    setIsPanning(false);
+    return true;
+  };
+
   const onPointerUp: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId)) return;
-    if (isPanning) setIsPanning(false);
+    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
     const basinPress = fixturePress.current;
     if (basinPress?.pointerId === e.pointerId) {
       const world = toWorld(e.clientX, e.clientY);
@@ -1233,25 +1268,8 @@ export function FloorPlan() {
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId)) return;
+    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
     abortGesture();
-  };
-
-  const onWheel: React.WheelEventHandler<SVGSVGElement> = (e) => {
-    const delta = -e.deltaY;
-    const factor = Math.exp(delta * 0.001);
-    const worldBefore = toWorld(e.clientX, e.clientY);
-    setView((v) => {
-      const newScale = clampScale(v.scale * factor, v.minScale);
-      const rect = svgRef.current!.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const worldAfterX = (sx - v.panX) / newScale;
-      const worldAfterY = (sy - v.panY) / newScale;
-      const dx = (worldAfterX - worldBefore.x) * newScale;
-      const dy = (worldAfterY - worldBefore.y) * newScale;
-      return { ...v, scale: newScale, panX: v.panX + dx, panY: v.panY + dy };
-    });
   };
 
   const viewTransform = `translate(${view.panX} ${view.panY}) scale(${view.scale})`;
@@ -1346,8 +1364,11 @@ export function FloorPlan() {
             (selectionDrag.current || fixturePress.current?.drag)
               ? styles.moving
               : styles.select),
+          (spacePressed || tool === "pan") && styles.pan,
+          isPanning && styles.moving,
         )}
         ref={svgRef}
+        aria-label="Floor plan canvas"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={onPointerDown}
         onPointerLeave={() => {
@@ -1356,9 +1377,10 @@ export function FloorPlan() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onWheel={onWheel}
+        onLostPointerCapture={(e) => {
+          if (pointers.current.has(e.pointerId)) onPointerCancel(e);
+        }}
       >
-        <title>Floor plan canvas</title>
         <g transform={viewTransform}>
           <GridLayer width={canvasSize.width} height={canvasSize.height} />
           <RoomsLayer
@@ -1417,13 +1439,6 @@ export function FloorPlan() {
           ))}
         </g>
       </svg>
-      {tool === "select" && selectedRoom && (
-        <RoomNameOptions
-          key={`${selectedRoom.labelPoint.x},${selectedRoom.labelPoint.y}`}
-          name={roomNames.get(selectedRoom)?.name ?? ""}
-          inputRef={roomNameInput}
-        />
-      )}
       {labelEditor && (
         <InlineLabelEditor
           key={editingLabel ? `edit:${editingLabel.id}` : "new"}
@@ -1434,10 +1449,6 @@ export function FloorPlan() {
           previewLayer={labelDraftLayer.current}
         />
       )}
-      <div className={styles.badge}>
-        Tool: {tool} • Scale: {view.scale.toFixed(2)} • Pan: (
-        {view.panX.toFixed(0)}, {view.panY.toFixed(0)})
-      </div>
     </>
   );
 }

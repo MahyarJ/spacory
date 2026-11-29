@@ -5,7 +5,7 @@ import { SegmentedControl } from "@features/toolbar/SegmentedControl";
 import { getWallLength, type WallResizeAnchor } from "@geometry/wall";
 import { getWallResizeContext } from "@geometry/wallResize";
 import { useLayoutEffect, useState } from "react";
-import styles from "./WallOptions.module.css";
+import styles from "./PropertiesPanel.module.css";
 
 function wallEndPositions(wall: Wall) {
   const horizontal =
@@ -46,10 +46,8 @@ export function WallResizeControls({
     { value: first, label: lastName },
   ] as const;
   return (
-    <div className={styles.moveControls}>
-      <span className={styles.label} aria-hidden="true">
-        Move
-      </span>
+    <div className={styles.optionGroup}>
+      <span aria-hidden="true">Move</span>
       <SegmentedControl
         label="Move"
         options={options}

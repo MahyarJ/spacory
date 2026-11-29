@@ -1,0 +1,102 @@
+.overlay {
+  position: relative;
+  max-inline-size: min(18rem, 100%);
+}
+
+.bar {
+  pointer-events: auto;
+}
+
+.bar,
+.optionGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  gap: 8px;
+}
+
+.optionGroup {
+  gap: 6px;
+}
+
+.measurements,
+.measurement {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.measurements {
+  flex-wrap: wrap;
+}
+
+.lengthInput {
+  width: 72px;
+  min-height: var(--sp-toolbar-button-height);
+  padding: 4px 8px;
+  border: 1px solid var(--sp-text);
+  border-radius: var(--sp-toolbar-button-radius);
+  background: var(--sp-panel);
+  color: var(--sp-text);
+}
+
+.unit {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.resizeSummary {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--sp-toolbar-padding-x));
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.resizeSummary:not(:empty) {
+  padding: 4px 8px;
+  background: var(--sp-panel);
+  border: 1px solid var(--sp-grid);
+  border-radius: 6px;
+}
+
+/* On-screen Remove, Duplicate, Hinge and Swing also work with touch. */
+.actions {
+  display: flex;
+  gap: 6px;
+}
+
+.actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--sp-toolbar-button-height);
+  padding: 7px;
+  border: none;
+  border-radius: var(--sp-toolbar-button-radius);
+  background: var(--sp-grid);
+  color: var(--sp-text);
+  cursor: pointer;
+}
+
+.actionButton:hover {
+  outline: 1px solid var(--sp-accent);
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid var(--sp-accent);
+}
+
+@media (pointer: coarse) {
+  .lengthInput,
+  .actionButton {
+    min-height: var(--sp-touch-target);
+  }
+
+  .actionButton {
+    min-width: var(--sp-touch-target);
+  }
+}

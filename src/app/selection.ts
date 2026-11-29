@@ -77,7 +77,7 @@ export type SelectionAction = "remove" | "hinge" | "swing" | "duplicate";
 
 /**
  * The action controls that apply to a selection, in the order the bar shows
- * them — the decision behind `WallOptions`' buttons, lifted out so it is
+ * them — the decision behind `PropertiesPanel`' buttons, lifted out so it is
  * testable without a DOM.
  *
  * `Delete` removes any selection. `H`/`S` apply when a door is selected.
