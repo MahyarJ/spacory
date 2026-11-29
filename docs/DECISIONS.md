@@ -833,6 +833,9 @@ directly below the project actions and follows them when the bars wrap. It
 reads the active tool and selection and renders the relevant fields and
 actions for walls, openings, rooms, fixtures, labels, and groups. Activating
 a room by keyboard selects it and focuses the Room name field in the panel.
+The field saves on Enter or when focus leaves. Leaving it blank clears the
+name. A canvas press commits the draft before a selection change can unmount
+the field.
 An open project menu or Settings temporarily covers that space and hides
 the properties. The contextual controls and Settings use the same panel
 surface. Only the control surfaces receive pointer events. Fit frames the

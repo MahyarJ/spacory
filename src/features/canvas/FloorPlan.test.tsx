@@ -1808,7 +1808,7 @@ describe("FloorPlan touch gestures", () => {
       expect(view().scale).toBe(DEFAULT_VIEW.scale);
     });
 
-    it("selects a room interior, saves a name, and keeps marquee selection available", () => {
+    it("saves a room name before a canvas press starts marquee selection", () => {
       setup({ tool: "select", plan: enclosedPlan() });
       render(<PropertiesPanel />);
       const room = () => canvas.querySelector('[data-layer="rooms"]');
@@ -1817,16 +1817,19 @@ describe("FloorPlan touch gestures", () => {
       down(1, 260, 180);
       up(1, 261, 180);
       const name = "Cuisine & 茶室 <🏠>";
-      fireEvent.change(screen.getByRole("textbox", { name: "Room name" }), {
-        target: { value: name },
-      });
-      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      const input = screen.getByRole("textbox", { name: "Room name" });
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: name } });
+      expect(room()?.textContent).toBe("12 m²");
+
+      down(1, 200, 150);
+      fireEvent.blur(input);
       expect(room()?.textContent).toBe(`${name}12 m²`);
+      expect(loadPersistedHistory()?.past).toHaveLength(1);
       expect(loadPersistedHistory()?.present.roomNames).toEqual([
         { anchor: { x: 200, y: 150 }, name },
       ]);
 
-      down(1, 200, 150);
       move(1, 450, 350);
       up(1, 450, 350);
       expect(screen.queryByRole("textbox", { name: "Room name" })).toBeNull();
@@ -1869,9 +1872,7 @@ describe("FloorPlan touch gestures", () => {
         label,
       );
 
-      const clear = screen.getByRole("button", { name: "Clear" });
-      clear.focus();
-      fireEvent.click(clear);
+      save("");
       expect(document.activeElement).toBe(input);
       expect(label.getAttribute("aria-label")).toBe("Room, 12 m²");
       expect(input.value).toBe("");
@@ -1974,9 +1975,6 @@ describe("FloorPlan touch gestures", () => {
       const input = screen.getByRole<HTMLInputElement>("textbox", {
         name: "Room name",
       });
-      const save = screen.getByRole<HTMLButtonElement>("button", {
-        name: "Save",
-      });
       expect(input.value).toBe(importedName);
       expect(screen.queryByRole("alert")).toBeNull();
 
@@ -1987,8 +1985,8 @@ describe("FloorPlan touch gestures", () => {
       expect(screen.getByRole("alert").textContent).toContain(
         `up to ${MAX_ROOM_NAME_LENGTH} characters`,
       );
-      expect(save.disabled).toBe(true);
       fireEvent.submit(input.closest("form")!);
+      expect(input.value).toBe(importedName);
       act(() => useApp.getState().setSelectedRoomName(tooLong));
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: importedName },
@@ -1996,8 +1994,7 @@ describe("FloorPlan touch gestures", () => {
 
       fireEvent.change(input, { target: { value: allowed } });
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(save.disabled).toBe(false);
-      fireEvent.click(save);
+      fireEvent.blur(input);
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: allowed },
       ]);
