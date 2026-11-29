@@ -1986,7 +1986,14 @@ describe("FloorPlan touch gestures", () => {
         `up to ${MAX_ROOM_NAME_LENGTH} characters`,
       );
       fireEvent.submit(input.closest("form")!);
-      expect(input.value).toBe(importedName);
+      expect(input.value).toBe(tooLong);
+      expect(screen.getByRole("alert").textContent).toContain(
+        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
+      );
+      fireEvent.blur(input);
+      expect(input.value).toBe(tooLong);
+      expect(screen.getByRole("alert")).toBeTruthy();
+      expect(loadPersistedHistory()?.past).toHaveLength(0);
       act(() => useApp.getState().setSelectedRoomName(tooLong));
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: importedName },

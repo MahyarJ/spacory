@@ -15,10 +15,10 @@ export function RoomNameOptions({ name }: { name: string }) {
   const changed = draft.value !== name;
   const tooLong = changed && isRoomNameTooLong(draft.value);
   const commit = () => {
-    if (!dirty.current) return;
+    if (!dirty.current || tooLong) return;
     // The click-away commit can run before blur.
     dirty.current = false;
-    if (changed && !tooLong) setSelectedRoomName(draft.value);
+    if (changed) setSelectedRoomName(draft.value);
     setDraft({ saved: name, value: name });
   };
   const fieldRef = useCommitOnClickAway(commit);

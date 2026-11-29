@@ -38,11 +38,12 @@ connected room structures.
   Placement, dragging, and dimension edits preview in blue when valid and
   red when blocked. Fit, autosave, JSON, SVG, and PNG include the basin.
 - 🏠 **Rooms** — enclosed wall layouts automatically show a subtle room fill and
-  area in the plan’s units. With Select active, choose a room to add, edit, or
-  clear its name. New names and edits can use up to 80 characters. Labels on
-  the canvas and in SVG and PNG exports wrap or abbreviate to fit, and the
-  editor keeps the full name. Areas are measured to wall centrelines, and
-  doors and windows preserve enclosure
+  area in the plan’s units. With Select active, choose a room and edit **Room name**
+  in the **Properties** panel. Press Enter or click away to save. Leave the field
+  blank to clear the name. New names can use up to 80 characters. An invalid draft
+  stays in the field so you can shorten it. Labels on the canvas and in SVG and
+  PNG exports wrap or abbreviate to fit, and the editor keeps the full name.
+  Areas are measured to wall centrelines, and doors and windows preserve enclosure.
 - 🏷️ **Plan labels** — choose **Label** in the main toolbar, click or tap anywhere
   indoors or outdoors, and type in place. Press Enter to save or tap another
   canvas point to save and place the next label. Choose **Select** to finish.
