@@ -1368,6 +1368,7 @@ export function FloorPlan() {
           isPanning && styles.moving,
         )}
         ref={svgRef}
+        aria-label="Floor plan canvas"
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={onPointerDown}
         onPointerLeave={() => {
@@ -1380,7 +1381,6 @@ export function FloorPlan() {
           if (pointers.current.has(e.pointerId)) onPointerCancel(e);
         }}
       >
-        <title>Floor plan canvas</title>
         <g transform={viewTransform}>
           <GridLayer width={canvasSize.width} height={canvasSize.height} />
           <RoomsLayer
