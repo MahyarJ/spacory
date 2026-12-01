@@ -100,9 +100,3 @@
     min-width: var(--sp-touch-target);
   }
 }
-
-.outdoorActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}

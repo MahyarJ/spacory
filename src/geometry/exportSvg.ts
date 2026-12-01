@@ -225,10 +225,10 @@ export function buildExportSvg(
   const markup =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">` +
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${EXPORT_BACKGROUND}" />` +
+    `<g data-layer="walls">${wallShapes}${junctionShapes}</g>` +
     (outdoorShapes
       ? `<g data-layer="outdoor-outlines" fill="none" stroke="#64748b" stroke-width="${OUTDOOR_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${outdoorShapes}</g>`
       : "") +
-    `<g data-layer="walls">${wallShapes}${junctionShapes}</g>` +
     `<g data-layer="items">${itemShapes}</g>` +
     (fixtureShapes ? `<g data-layer="fixtures">${fixtureShapes}</g>` : "") +
     `<g data-layer="dimensions">${dimensions}</g>` +

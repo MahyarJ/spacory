@@ -19,10 +19,11 @@ connected room structures.
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
 - **Outdoor outlines** — choose **Outdoor outline** and click or tap to add
-  points for a terrace, path, or carport. Choose **Finish open** or **Close
-  shape**. With **Select**, choose the outline to drag its points or remove it.
-  Fit, autosave, JSON, SVG, and PNG include outlines. Rooms and their areas
-  are calculated from walls.
+  grid-snapped points for a terrace, path, or carport. Return to the first
+  point to close the shape. Press Esc or choose **Outdoor outline** again to
+  finish it open. Use **Select** to drag a point or remove the outline. Fit,
+  autosave, JSON, SVG, and PNG include outlines. Rooms and their areas are
+  calculated from walls.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits
@@ -122,7 +123,7 @@ Then open the printed local URL.
 | --- | --- |
 | `Cmd/Ctrl+Z` | Undo |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo |
-| `Esc` | Cancel the current draw / drag |
+| `Esc` | Finish an open outdoor outline, or cancel the current draw / drag |
 | `Space` + drag | Pan without switching tools |
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |

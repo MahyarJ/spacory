@@ -8,6 +8,7 @@ import styles from "./HintBar.module.css";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
+  const hasOutdoorDraft = useApp((s) => s.outdoorDraft.length > 0);
   const selectedOutlineId = useApp((s) => s.selectedOutlineId);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
@@ -81,10 +82,13 @@ export function HintBar() {
       </span>
     );
   } else if (tool === "outdoor") {
-    text = (
+    text = hasOutdoorDraft ? (
       <span>
-        Click or tap to add points, then finish the outline open or closed.
+        Return to the first point to close. Press <kbd>Esc</kbd> or choose{" "}
+        <strong>Outdoor outline</strong> again to finish open.
       </span>
+    ) : (
+      <span>Click or tap to start an outdoor outline.</span>
     );
   } else if (tool === "wall") {
     text = (

@@ -43,9 +43,11 @@ export function OutdoorOutlinesLayer({
 export function OutdoorPointHandles({
   points,
   scale,
+  highlightedIndex,
 }: {
   points: Point[];
   scale: number;
+  highlightedIndex?: number;
 }) {
   return (
     <g data-layer="outdoor-point-handles" pointerEvents="none">
@@ -57,7 +59,9 @@ export function OutdoorPointHandles({
           cx={x}
           cy={y}
           r={5 / scale}
-          fill="var(--sp-bg)"
+          fill={
+            index === highlightedIndex ? "var(--sp-accent)" : "var(--sp-bg)"
+          }
           stroke="var(--sp-accent)"
           strokeWidth={2 / scale}
         />

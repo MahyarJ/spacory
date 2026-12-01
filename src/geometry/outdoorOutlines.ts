@@ -1,7 +1,5 @@
-import type { OutdoorOutline, Point, Wall } from "@app/schema";
+import type { OutdoorOutline, Point } from "@app/schema";
 import { distToSegment } from "./hit";
-import { snapToGrid } from "./snap";
-import { projectPointToWall } from "./wall";
 
 export const OUTDOOR_STROKE_WIDTH = 3;
 
@@ -29,21 +27,20 @@ export function hitOutdoorOutline(
   });
 }
 
-/** Join the nearest painted wall within reach, otherwise snap to the grid. */
-export function snapOutdoorPoint(
+/** Pick the closest handle in range, keeping vertex order for exact ties. */
+export function pickOutdoorVertex(
+  points: Point[],
   world: Point,
-  walls: Wall[],
-  grid: number,
   tolerance: number,
-): Point {
-  let nearest: Point | undefined;
+): number | undefined {
+  let nearest: number | undefined;
   let bestDistance = Infinity;
-  for (const wall of walls) {
-    const { distance, proj } = projectPointToWall(world, wall);
-    if (distance <= wall.thickness / 2 + tolerance && distance < bestDistance) {
-      nearest = proj;
+  for (const [index, point] of points.entries()) {
+    const distance = Math.hypot(point.x - world.x, point.y - world.y);
+    if (distance <= tolerance && distance < bestDistance) {
+      nearest = index;
       bestDistance = distance;
     }
   }
-  return nearest ?? snapToGrid(world, grid);
+  return nearest;
 }

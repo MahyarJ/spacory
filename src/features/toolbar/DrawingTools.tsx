@@ -37,13 +37,17 @@ function ToolButton({
 }: DrawingTool & { className?: string }) {
   const active = useApp((s) => s.tool === tool);
   const setTool = useApp((s) => s.setTool);
+  const finishOutdoorOutline = useApp((s) => s.finishOutdoorOutline);
 
   return (
     <IconButton
       className={className}
       label={label}
       aria-pressed={active}
-      onClick={() => setTool(tool)}
+      onClick={() => {
+        if (active && tool === "outdoor") finishOutdoorOutline(false);
+        else setTool(tool);
+      }}
     >
       <Icon size={ICON_SIZE} />
     </IconButton>

@@ -122,7 +122,6 @@ interface AppState {
   selectedOutlineId: string | null;
   addOutdoorPoint: (point: Point) => void;
   finishOutdoorOutline: (closed: boolean) => void;
-  cancelOutdoorOutline: () => void;
   selectOutdoorOutline: (id: string) => void;
   moveOutdoorPoint: (
     outline: OutdoorOutline,
@@ -733,14 +732,23 @@ export const useApp = create<AppState>((set, get) => ({
   addOutdoorPoint: (point) => {
     const { tool, outdoorDraft } = get();
     const last = outdoorDraft.at(-1);
-    if (tool === "outdoor" && (!last || !sameOutdoorPoint(last, point))) {
+    if (
+      tool === "outdoor" &&
+      (!last ||
+        (!sameOutdoorPoint(last, point) &&
+          !sameOutdoorPoint(outdoorDraft[0], point)))
+    ) {
       set({ outdoorDraft: [...outdoorDraft, point] });
     }
   },
   finishOutdoorOutline: (closed) => {
     const state = get();
     const { tool, outdoorDraft: points } = state;
-    if (tool !== "outdoor" || !isOutdoorOutline(points, closed)) return;
+    if (tool !== "outdoor" || !points.length) return;
+    if (!isOutdoorOutline(points, closed)) {
+      if (!closed) set({ outdoorDraft: [] });
+      return;
+    }
     const plan = history.present;
     set({
       ...commit(
@@ -757,7 +765,6 @@ export const useApp = create<AppState>((set, get) => ({
       outdoorDraft: [],
     });
   },
-  cancelOutdoorOutline: () => set({ outdoorDraft: [] }),
   selectOutdoorOutline: (id) =>
     set({ ...emptySelection(), selectedOutlineId: id }),
   moveOutdoorPoint: (outline, index, point) => {

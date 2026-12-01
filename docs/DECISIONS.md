@@ -1021,8 +1021,13 @@ content. Autosave resets undo and redo for timelines containing draft sinks.
 ## Keep outdoor outlines independent of wall topology
 
 Store an outdoor outline as world-space vertices and a closure flag. Placement
-can snap to a wall's centerline so the stroke meets its painted edge. The snap
-stores a coordinate and creates no wall attachment. This keeps room detection,
-wall junctions, and indoor area calculations independent of these outlines.
-An outline drag previews on the canvas and commits once on release so each
-point edit is one undo step.
+uses the same grid as walls. A shared coordinate creates no attachment, so
+moving an outline vertex only moves its own edges. Outlines paint over wall
+fills so lines along walls remain visible in the editor and exports. Picking
+on a wall gives the outline a narrow target around its stroke so the rest of
+the wall remains selectable.
+
+Draft vertices are separate from plan history until the outline finishes.
+A point drag previews on the canvas and commits once on release. Changing
+the viewport cancels the active press or drag and keeps any already placed
+draft vertices.

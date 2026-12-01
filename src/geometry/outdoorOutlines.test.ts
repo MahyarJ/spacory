@@ -3,7 +3,7 @@ import { createInitialPlan } from "@app/schema";
 import { describe, expect, it } from "vitest";
 import { getPlanBounds } from "./bounds";
 import { buildExportSvg } from "./exportSvg";
-import { hitOutdoorOutline, snapOutdoorPoint } from "./outdoorOutlines";
+import { hitOutdoorOutline, pickOutdoorVertex } from "./outdoorOutlines";
 
 const a = { x: -40, y: 100 };
 const b = { x: 80, y: 100 };
@@ -63,17 +63,12 @@ describe("outdoor outlines", () => {
     expect(hitOutdoorOutline(closed, onClosingEdge, 5)).toBe(true);
   });
 
-  it("snaps to the middle of a wall where it meets the outline, or to the grid away from walls", () => {
-    const walls = [
-      { id: "wall", a: { x: 0, y: 0 }, b: { x: 0, y: 300 }, thickness: 20 },
-    ];
-    expect(snapOutdoorPoint({ x: -13, y: 133 }, walls, 20, 5)).toEqual({
-      x: 0,
-      y: 133,
-    });
-    expect(snapOutdoorPoint({ x: -31, y: 133 }, walls, 20, 5)).toEqual({
-      x: -40,
-      y: 140,
-    });
+  it("picks the nearest vertex when multiple handles are within reach", () => {
+    expect(pickOutdoorVertex(open.points, b, 130)).toBe(1);
+    expect(pickOutdoorVertex(open.points, { x: 81, y: 210 }, 130)).toBe(2);
+    expect(pickOutdoorVertex(open.points, { x: 20, y: 100 }, 65)).toBe(0);
+    expect(
+      pickOutdoorVertex(open.points, { x: -40, y: 180 }, 7),
+    ).toBeUndefined();
   });
 });
