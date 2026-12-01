@@ -16,6 +16,10 @@ export function isOutdoorOutline(points: Point[], closed: boolean): boolean {
   });
 }
 
+export function translateOutdoorPoints(points: Point[], delta: Point): Point[] {
+  return points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }));
+}
+
 export function hitOutdoorOutline(
   { points, closed }: OutdoorOutline,
   world: Point,

@@ -40,7 +40,11 @@ export function HintBar() {
     );
   } else if (tool === "select") {
     if (selectedOutlineId) {
-      text = <span>Drag a point to adjust the outline.</span>;
+      text = (
+        <span>
+          Drag a line to move the outline or drag a handle to move a point.
+        </span>
+      );
     } else if (count > 0) {
       text = (
         <span>

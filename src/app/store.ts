@@ -123,11 +123,7 @@ interface AppState {
   addOutdoorPoint: (point: Point) => void;
   finishOutdoorOutline: (closed: boolean) => void;
   selectOutdoorOutline: (id: string) => void;
-  moveOutdoorPoint: (
-    outline: OutdoorOutline,
-    index: number,
-    point: Point,
-  ) => void;
+  commitOutdoorPoints: (outline: OutdoorOutline, points: Point[]) => void;
   addItem: (i: Item) => void;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
   updateFixture: (id: string, edit: FixtureEdit) => FixtureConflict | undefined;
@@ -767,19 +763,20 @@ export const useApp = create<AppState>((set, get) => ({
   },
   selectOutdoorOutline: (id) =>
     set({ ...emptySelection(), selectedOutlineId: id }),
-  moveOutdoorPoint: (outline, index, point) => {
+  commitOutdoorPoints: (outline, points) => {
     const state = get();
     const plan = history.present;
     if (
       state.tool !== "select" ||
       state.selectedOutlineId !== outline.id ||
       !plan.outdoorOutlines?.includes(outline) ||
-      !outline.points[index] ||
-      sameOutdoorPoint(outline.points[index], point)
+      points.length !== outline.points.length ||
+      points.every((point, index) =>
+        sameOutdoorPoint(point, outline.points[index]),
+      ) ||
+      !isOutdoorOutline(points, outline.closed)
     )
       return;
-    const points = outline.points.with(index, point);
-    if (!isOutdoorOutline(points, outline.closed)) return;
     set(
       commit(
         {

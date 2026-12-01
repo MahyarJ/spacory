@@ -21,9 +21,10 @@ connected room structures.
 - **Outdoor outlines** — choose **Outdoor outline** and click or tap to add
   grid-snapped points for a terrace, path, or carport. Return to the first
   point to close the shape. Press Esc or choose **Outdoor outline** again to
-  finish it open. Use **Select** to drag a point or remove the outline. Fit,
-  autosave, JSON, SVG, and PNG include outlines. Rooms and their areas are
-  calculated from walls.
+  finish it open. In **Select**, drag a segment to move the whole outline or
+  drag a handle to move a point. Use **Remove** to delete the selected outline.
+  Fit, autosave, JSON, SVG, and PNG include outlines. Rooms and their areas
+  are calculated from walls.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits

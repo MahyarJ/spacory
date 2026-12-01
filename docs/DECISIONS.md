@@ -1028,6 +1028,7 @@ on a wall gives the outline a narrow target around its stroke so the rest of
 the wall remains selectable.
 
 Draft vertices are separate from plan history until the outline finishes.
-A point drag previews on the canvas and commits once on release. Changing
-the viewport cancels the active press or drag and keeps any already placed
-draft vertices.
+A vertex or segment drag previews on the canvas and commits once on release.
+A segment drag applies the same grid-snapped displacement to every vertex
+so the shape keeps its dimensions. Changing the viewport cancels the active
+press or drag and keeps any already placed draft vertices.

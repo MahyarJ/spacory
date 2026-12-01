@@ -57,6 +57,7 @@ import {
   OUTDOOR_STROKE_WIDTH,
   pickOutdoorVertex,
   sameOutdoorPoint,
+  translateOutdoorPoints,
 } from "@geometry/outdoorOutlines";
 import { planLabelRect } from "@geometry/planLabels";
 import {
@@ -136,7 +137,12 @@ type FixtureProposal = {
 
 type OutdoorPress = { pointerId: number; client: Point } & (
   | { draft: Point[] }
-  | { outline: OutdoorOutline; index: number; grabWorld: Point; snap: boolean }
+  | {
+      outline: OutdoorOutline;
+      index: number | null;
+      grabWorld: Point;
+      snap: boolean;
+    }
 );
 
 function outdoorHitTolerance(pointerType: string, scale: number) {
@@ -770,7 +776,7 @@ export function FloorPlan() {
     return { point: closes ? start : point, closes };
   };
 
-  const outdoorDragPoint = (
+  const outdoorDragPoints = (
     press: Extract<OutdoorPress, { outline: OutdoorOutline }>,
     event: React.PointerEvent<SVGSVGElement>,
   ) => {
@@ -782,12 +788,39 @@ export function FloorPlan() {
     )
       return;
     const world = toWorld(event.clientX, event.clientY);
-    const point = press.outline.points[press.index];
-    const target = {
-      x: point.x + (world.x - press.grabWorld.x),
-      y: point.y + (world.y - press.grabWorld.y),
+    const delta = {
+      x: world.x - press.grabWorld.x,
+      y: world.y - press.grabWorld.y,
     };
-    return press.snap ? snapToGrid(target, plan.meta.gridSize) : target;
+    if (press.index === null) {
+      // As with wall groups, snap the displacement once for the whole shape.
+      const offset = press.snap ? snapToGrid(delta, plan.meta.gridSize) : delta;
+      if (offset.x === 0 && offset.y === 0) return;
+      return translateOutdoorPoints(press.outline.points, offset);
+    }
+    const point = press.outline.points[press.index];
+    const target = { x: point.x + delta.x, y: point.y + delta.y };
+    const nextPoint = press.snap
+      ? snapToGrid(target, plan.meta.gridSize)
+      : target;
+    if (sameOutdoorPoint(point, nextPoint)) return;
+    return press.outline.points.with(press.index, nextPoint);
+  };
+
+  const startOutdoorDrag = (
+    event: React.PointerEvent<SVGSVGElement>,
+    outline: OutdoorOutline,
+    world: Point,
+    index: number | null,
+  ) => {
+    outdoorPress.current = {
+      pointerId: event.pointerId,
+      client: { x: event.clientX, y: event.clientY },
+      grabWorld: world,
+      snap: !event.altKey,
+      outline,
+      index,
+    };
   };
 
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
@@ -853,14 +886,7 @@ export function FloorPlan() {
           tolerance,
         );
         if (index !== undefined) {
-          outdoorPress.current = {
-            pointerId: e.pointerId,
-            client: { x: e.clientX, y: e.clientY },
-            grabWorld: world,
-            snap: !e.altKey,
-            outline: selectedOutline,
-            index,
-          };
+          startOutdoorDrag(e, selectedOutline, world, index);
           return;
         }
       }
@@ -1040,7 +1066,9 @@ export function FloorPlan() {
           ),
         );
       if (hitOutline) {
-        useApp.getState().selectOutdoorOutline(hitOutline.id);
+        if (hitOutline !== selectedOutline)
+          useApp.getState().selectOutdoorOutline(hitOutline.id);
+        startOutdoorDrag(e, hitOutline, world, null);
         return;
       }
 
@@ -1148,9 +1176,7 @@ export function FloorPlan() {
     const outlinePress = outdoorPress.current;
     if (outlinePress?.pointerId === e.pointerId && "outline" in outlinePress) {
       if (outlinePress.outline === selectedOutline && e.buttons === 1) {
-        const point = outdoorDragPoint(outlinePress, e);
-        const points =
-          point && selectedOutline.points.with(outlinePress.index, point);
+        const points = outdoorDragPoints(outlinePress, e);
         setOutdoorPreview(
           points && isOutdoorOutline(points, selectedOutline.closed)
             ? { ...selectedOutline, points }
@@ -1287,13 +1313,8 @@ export function FloorPlan() {
       setOutdoorCursor(null);
       const state = useApp.getState();
       if ("outline" in outlinePress) {
-        const point = outdoorDragPoint(outlinePress, e);
-        if (point)
-          state.moveOutdoorPoint(
-            outlinePress.outline,
-            outlinePress.index,
-            point,
-          );
+        const points = outdoorDragPoints(outlinePress, e);
+        if (points) state.commitOutdoorPoints(outlinePress.outline, points);
       } else if (
         state.tool === "outdoor" &&
         state.outdoorDraft === outlinePress.draft &&
@@ -1620,8 +1641,9 @@ export function FloorPlan() {
         className={clsx(
           styles.floorplan,
           tool === "select" &&
+            (editedOutline ||
             (hasLiveDrag &&
-            (selectionDrag.current || fixturePress.current?.drag)
+              (selectionDrag.current || fixturePress.current?.drag))
               ? styles.moving
               : styles.select),
           (spacePressed || tool === "pan") && styles.pan,
