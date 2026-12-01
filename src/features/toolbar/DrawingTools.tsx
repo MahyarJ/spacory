@@ -11,6 +11,7 @@ import {
   Grid2x2,
   Hand,
   MousePointer2,
+  Route,
   Type,
 } from "lucide-react";
 import { type ComponentType, useState } from "react";
@@ -87,6 +88,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="select" label="Select" icon={MousePointer2} />
       <ToolButton tool="pan" label="Pan" icon={Hand} />
       <ToolButton tool="wall" label="Wall" icon={BrickWall} />
+      <ToolButton tool="outdoor" label="Outdoor outline" icon={Route} />
       <ToolButton tool="door" label="Door" icon={DoorOpen} />
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>

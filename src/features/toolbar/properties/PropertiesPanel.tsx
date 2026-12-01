@@ -6,6 +6,7 @@ import {
 } from "@app/selection";
 import { previewFixtureResize, useApp } from "@app/store";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
+import { isOutdoorOutline } from "@geometry/outdoorOutlines";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
 import { Button } from "@ui/Button";
@@ -28,6 +29,10 @@ import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
+  const selectedOutlineId = useApp((s) => s.selectedOutlineId);
+  const outdoorDraft = useApp((s) => s.outdoorDraft);
+  const finishOutdoorOutline = useApp((s) => s.finishOutdoorOutline);
+  const cancelOutdoorOutline = useApp((s) => s.cancelOutdoorOutline);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -74,18 +79,23 @@ export function PropertiesPanel() {
       : undefined;
   const actions =
     tool === "select"
-      ? selectionActions(
-          plan,
-          selectedWalls,
-          selectedItems,
-          selectedLabels,
-          selectedFixtures,
-        )
+      ? selectedOutlineId
+        ? ["remove" as const]
+        : selectionActions(
+            plan,
+            selectedWalls,
+            selectedItems,
+            selectedLabels,
+            selectedFixtures,
+          )
       : [];
 
   if (
     tool !== "wall" &&
-    (tool !== "select" || isEditingLabel || (!room && !count))
+    tool !== "outdoor" &&
+    (tool !== "select" ||
+      isEditingLabel ||
+      (!room && !count && !selectedOutlineId))
   ) {
     return null;
   }
@@ -98,6 +108,28 @@ export function PropertiesPanel() {
     >
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
+        {tool === "outdoor" && (
+          <div className={styles.outdoorActions}>
+            <Button
+              disabled={!isOutdoorOutline(outdoorDraft, false)}
+              onClick={() => finishOutdoorOutline(false)}
+            >
+              Finish open
+            </Button>
+            <Button
+              disabled={!isOutdoorOutline(outdoorDraft, true)}
+              onClick={() => finishOutdoorOutline(true)}
+            >
+              Close shape
+            </Button>
+            <Button
+              disabled={!outdoorDraft.length}
+              onClick={cancelOutdoorOutline}
+            >
+              Cancel outline
+            </Button>
+          </div>
+        )}
         {room && tool === "select" && (
           <RoomNameOptions
             key={`${room.labelPoint.x},${room.labelPoint.y}`}

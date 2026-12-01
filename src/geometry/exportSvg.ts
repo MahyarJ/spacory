@@ -12,6 +12,7 @@ import {
   getWindowGeometry,
 } from "./itemGeometry";
 import { computeWallGeometry, polygonToPoints } from "./junction";
+import { OUTDOOR_STROKE_WIDTH } from "./outdoorOutlines";
 import {
   type MeasurePlanLabel,
   PLAN_LABEL_FONT_FAMILY,
@@ -98,6 +99,13 @@ export function buildExportSvg(
   const { walls: wallPolys, junctions } = computeWallGeometry(plan.walls);
   const paintedWalls = [...wallPolys.values(), ...junctions];
   const wallsById = new Map(plan.walls.map((w) => [w.id, w]));
+
+  const outdoorShapes = plan.outdoorOutlines
+    ?.map(({ closed, points }) => {
+      const tag = closed ? "polygon" : "polyline";
+      return `<${tag} points="${polygonToPoints(points)}" />`;
+    })
+    .join("");
 
   const wallShapes = plan.walls
     .map((w) => {
@@ -217,6 +225,9 @@ export function buildExportSvg(
   const markup =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${width} ${height}">` +
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${EXPORT_BACKGROUND}" />` +
+    (outdoorShapes
+      ? `<g data-layer="outdoor-outlines" fill="none" stroke="#64748b" stroke-width="${OUTDOOR_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${outdoorShapes}</g>`
+      : "") +
     `<g data-layer="walls">${wallShapes}${junctionShapes}</g>` +
     `<g data-layer="items">${itemShapes}</g>` +
     (fixtureShapes ? `<g data-layer="fixtures">${fixtureShapes}</g>` : "") +

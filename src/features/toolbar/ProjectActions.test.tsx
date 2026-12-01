@@ -226,6 +226,48 @@ describe("ProjectActions — Export menu", () => {
     expect(useApp.getState().plan).toBe(plan);
   });
 
+  it("uses the same outdoor linework for SVG download and PNG rasterization", async () => {
+    const plan = roomPlan();
+    useApp.getState().loadPlan({
+      ...plan,
+      outdoorOutlines: [
+        {
+          id: "path",
+          closed: false,
+          points: [
+            { x: 80, y: 300 },
+            { x: 80, y: 460 },
+            { x: 300, y: 460 },
+          ],
+        },
+        {
+          id: "terrace",
+          closed: true,
+          points: [
+            { x: 400, y: 300 },
+            { x: 600, y: 300 },
+            { x: 600, y: 460 },
+          ],
+        },
+      ],
+    });
+    const drawImage = mockPngRasterizer();
+    render(<ProjectActions />);
+    const controls = within(openImageDialog());
+    fireEvent.click(controls.getByRole("button", { name: "Download SVG" }));
+    fireEvent.click(controls.getByRole("button", { name: "Download PNG" }));
+
+    await waitFor(() => expect(downloads).toHaveLength(2));
+    expect(downloads[1].blob.type).toBe("image/png");
+    expect(drawImage).toHaveBeenCalledOnce();
+    const [downloadedSvg, rasterSource] = vi.mocked(URL.createObjectURL).mock
+      .calls;
+    const markup = await readBlobText(downloadedSvg[0] as Blob);
+    expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
+    expect(markup).toContain('<polyline points="80,300 80,460 300,460"');
+    expect(markup).toContain('<polygon points="400,300 600,300 600,460"');
+  });
+
   it.each([
     true,
     false,

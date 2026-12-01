@@ -1,0 +1,67 @@
+import type { OutdoorOutline, Point } from "@app/schema";
+import { polygonToPoints } from "@geometry/junction";
+import { OUTDOOR_STROKE_WIDTH } from "@geometry/outdoorOutlines";
+
+export function OutdoorOutlinesLayer({
+  outlines,
+  selectedId,
+  preview,
+}: {
+  outlines?: OutdoorOutline[];
+  selectedId?: string;
+  preview?: OutdoorOutline;
+}) {
+  if (!outlines?.length) return null;
+
+  return (
+    <g
+      data-layer="outdoor-outlines"
+      fill="none"
+      stroke="color-mix(in srgb, var(--sp-wall) 65%, var(--sp-bg))"
+      strokeWidth={OUTDOOR_STROKE_WIDTH}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      pointerEvents="none"
+    >
+      {outlines.map((outline) => {
+        const { id, closed, points } =
+          preview?.id === outline.id ? preview : outline;
+        const Shape = closed ? "polygon" : "polyline";
+        return (
+          <Shape
+            key={id}
+            data-outline-id={id}
+            points={polygonToPoints(points)}
+            stroke={id === selectedId ? "var(--sp-accent)" : undefined}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+export function OutdoorPointHandles({
+  points,
+  scale,
+}: {
+  points: Point[];
+  scale: number;
+}) {
+  return (
+    <g data-layer="outdoor-point-handles" pointerEvents="none">
+      {points.map(({ x, y }, index) => (
+        <circle
+          // Point indices stay stable through a drag, including in the preview.
+          // biome-ignore lint/suspicious/noArrayIndexKey: Vertices are edited in place.
+          key={index}
+          cx={x}
+          cy={y}
+          r={5 / scale}
+          fill="var(--sp-bg)"
+          stroke="var(--sp-accent)"
+          strokeWidth={2 / scale}
+        />
+      ))}
+    </g>
+  );
+}

@@ -162,6 +162,116 @@ describe("FloorPlan touch gestures", () => {
     localStorage.clear();
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("creates and edits outdoor outlines with %s beside a house", (pointerType) => {
+    const plan = enclosedPlan();
+    setup({ plan });
+    render(<Toolbar />);
+    render(<BottomControls />);
+    const button = (name: string) => screen.getByRole("button", { name });
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    const outlines = () => useApp.getState().plan.outdoorOutlines;
+    const renderedLinework = () =>
+      canvas.querySelector('[data-layer="outdoor-outlines"]')!;
+    const roomText = canvas.querySelector('[data-layer="rooms"]')?.textContent;
+    expect(roomText).toBeTruthy();
+
+    fireEvent.click(button("Outdoor outline"));
+    expect(button("Finish open")).toHaveProperty("disabled", true);
+    tap(137, 304);
+    tap(140, 460);
+    expect(button("Close shape")).toHaveProperty("disabled", true);
+    tap(280, 460);
+    tap(283, 304);
+    fireEvent.click(button("Finish open"));
+    const open = outlines()?.[0];
+    expect(open).toMatchObject({
+      closed: false,
+      points: [
+        { x: 137, y: 300 },
+        { x: 140, y: 460 },
+        { x: 280, y: 460 },
+        { x: 283, y: 300 },
+      ],
+    });
+    expect(
+      renderedLinework().querySelector("polyline")?.getAttribute("points"),
+    ).toBe("137,300 140,460 280,460 283,300");
+    expect(canvas.querySelector('[data-layer="rooms"]')?.textContent).toBe(
+      roomText,
+    );
+    expect(walls()).toBe(plan.walls);
+
+    tap(520, 360);
+    tap(1100, 360);
+    tap(1100, 680);
+    fireEvent.click(button("Close shape"));
+    const closed = outlines()?.[1];
+    expect(closed).toMatchObject({ closed: true });
+    expect(
+      renderedLinework().querySelector("polygon")?.getAttribute("points"),
+    ).toBe("520,360 1100,360 1100,680");
+    fireEvent.click(button("Undo"));
+    expect(outlines()).toEqual([open]);
+    fireEvent.click(button("Redo"));
+    expect(outlines()).toEqual([open, closed]);
+
+    fireEvent.click(button("Select"));
+    tap(210, 460);
+    expect(
+      canvas.querySelectorAll('[data-layer="outdoor-point-handles"] circle'),
+    ).toHaveLength(4);
+
+    down(1, 140, 460, { pointerType });
+    move(1, 160, 500, { pointerType });
+    expect(
+      renderedLinework().querySelector("polyline")?.getAttribute("points"),
+    ).toBe("137,300 160,500 280,460 283,300");
+    cancel(1, 160, 500);
+    expect(outlines()?.[0]).toEqual(open);
+    expect(
+      renderedLinework().querySelector("polyline")?.getAttribute("points"),
+    ).toBe("137,300 140,460 280,460 283,300");
+
+    down(1, 140, 460, { pointerType });
+    move(1, 160, 500, { pointerType });
+    up(1, 160, 500, pointerType);
+    const edited = outlines()?.[0];
+    expect(edited?.points[1]).toEqual({ x: 160, y: 500 });
+    fireEvent.click(button("Undo"));
+    expect(outlines()?.[0]).toEqual(open);
+    fireEvent.click(button("Redo"));
+    expect(outlines()?.[0]).toEqual(edited);
+
+    const finished = useApp.getState().plan;
+    expect(loadPersistedHistory()?.present.outdoorOutlines).toEqual(outlines());
+    expect(parsePlan(serializePlan(finished)).outdoorOutlines).toEqual(
+      outlines(),
+    );
+    expect(detectRooms(finished.walls)).toEqual(detectRooms(plan.walls));
+    expect(getPlanBounds(finished)).toEqual({
+      minX: -5,
+      minY: -5,
+      maxX: 1101.5,
+      maxY: 681.5,
+    });
+
+    tap(210, 483);
+    fireEvent.click(button("Remove"));
+    expect(outlines()).toEqual([closed]);
+
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    fireEvent.click(button("Fit plan in view"));
+    const { scale, panX, panY } = view();
+    expect(panX + 1101.5 * scale).toBeLessThan(800);
+    expect(panY + 681.5 * scale).toBeLessThan(600);
+  });
+
   it("can cancel a wall drag after another contact switches the toolbar's units", () => {
     setup({ tool: "select", plan: cornerPlan() });
     render(<MeasurementSystemSwitch />);

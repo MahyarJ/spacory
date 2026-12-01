@@ -1,0 +1,79 @@
+import { coercePlan, parsePlan, serializePlan } from "@app/io";
+import { createInitialPlan } from "@app/schema";
+import { describe, expect, it } from "vitest";
+import { getPlanBounds } from "./bounds";
+import { buildExportSvg } from "./exportSvg";
+import { hitOutdoorOutline, snapOutdoorPoint } from "./outdoorOutlines";
+
+const a = { x: -40, y: 100 };
+const b = { x: 80, y: 100 };
+const c = { x: 80, y: 220 };
+const open = { id: "path", points: [a, b, c], closed: false };
+const closed = { ...open, id: "terrace", closed: true };
+
+describe("outdoor outlines", () => {
+  it("preserves both shapes in JSON and accepts a legacy plan without them", () => {
+    const legacy = createInitialPlan();
+    expect(parsePlan(serializePlan(legacy))).not.toHaveProperty(
+      "outdoorOutlines",
+    );
+    const plan = { ...legacy, outdoorOutlines: [open, closed] };
+    expect(parsePlan(serializePlan(plan)).outdoorOutlines).toEqual([
+      open,
+      closed,
+    ]);
+  });
+
+  it.each(
+    [
+      null,
+      [open, open],
+      [{ ...closed, points: [a, b] }],
+      [{ ...closed, points: [a, b, c, a] }],
+      [{ ...open, points: [a, a, b] }],
+      [{ ...open, points: [a, { ...b, x: Infinity }] }],
+      [{ ...open, closed: "false" }],
+      [{ ...open, id: " " }],
+    ].map((value) => [value]),
+  )("rejects malformed outline data (%j)", (outdoorOutlines) => {
+    expect(() =>
+      coercePlan({ ...createInitialPlan(), outdoorOutlines }),
+    ).toThrow(/outline/i);
+  });
+
+  it("includes the rendered stroke in bounds and exports distinct open and closed linework", () => {
+    const plan = { ...createInitialPlan(), outdoorOutlines: [open, closed] };
+    expect(getPlanBounds(plan)).toEqual({
+      minX: -41.5,
+      minY: 98.5,
+      maxX: 81.5,
+      maxY: 221.5,
+    });
+    const svg = buildExportSvg(plan, 0);
+    expect(svg).toMatchObject({ width: 123, height: 123 });
+    expect(svg.markup).toContain(
+      '<g data-layer="outdoor-outlines" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="-40,100 80,100 80,220" /><polygon points="-40,100 80,100 80,220" /></g>',
+    );
+    expect(svg.markup).toContain('<g data-layer="room-areas"></g>');
+  });
+
+  it("only hits the closing edge for a closed outline", () => {
+    const onClosingEdge = { x: 20, y: 160 };
+    expect(hitOutdoorOutline(open, onClosingEdge, 5)).toBe(false);
+    expect(hitOutdoorOutline(closed, onClosingEdge, 5)).toBe(true);
+  });
+
+  it("snaps to the middle of a wall where it meets the outline, or to the grid away from walls", () => {
+    const walls = [
+      { id: "wall", a: { x: 0, y: 0 }, b: { x: 0, y: 300 }, thickness: 20 },
+    ];
+    expect(snapOutdoorPoint({ x: -13, y: 133 }, walls, 20, 5)).toEqual({
+      x: 0,
+      y: 133,
+    });
+    expect(snapOutdoorPoint({ x: -31, y: 133 }, walls, 20, 5)).toEqual({
+      x: -40,
+      y: 140,
+    });
+  });
+});

@@ -5,6 +5,12 @@ export interface Point {
   y: number;
 }
 
+export interface OutdoorOutline {
+  id: string;
+  points: Point[];
+  closed: boolean;
+}
+
 export interface RoomName {
   anchor: Point;
   name: string;
@@ -92,6 +98,7 @@ export interface Plan {
   roomNames?: RoomName[];
   labels?: PlanLabel[];
   fixtures?: Fixture[];
+  outdoorOutlines?: OutdoorOutline[];
 }
 
 export const DEFAULT_PLAN_NAME = "Untitled";

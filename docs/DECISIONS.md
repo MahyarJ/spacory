@@ -1017,3 +1017,12 @@ The wall anchor applies to this basin. A future countertop sink can use a
 countertop edge for orientation. Earlier draft sinks migrate to a nearby wall
 when there is room, while plans without a suitable wall keep their remaining
 content. Autosave resets undo and redo for timelines containing draft sinks.
+
+## Keep outdoor outlines independent of wall topology
+
+Store an outdoor outline as world-space vertices and a closure flag. Placement
+can snap to a wall's centerline so the stroke meets its painted edge. The snap
+stores a coordinate and creates no wall attachment. This keeps room detection,
+wall junctions, and indoor area calculations independent of these outlines.
+An outline drag previews on the canvas and commits once on release so each
+point edit is one undo step.

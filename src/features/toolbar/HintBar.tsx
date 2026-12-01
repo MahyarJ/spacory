@@ -8,6 +8,7 @@ import styles from "./HintBar.module.css";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
+  const selectedOutlineId = useApp((s) => s.selectedOutlineId);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -37,7 +38,9 @@ export function HintBar() {
       </span>
     );
   } else if (tool === "select") {
-    if (count > 0) {
+    if (selectedOutlineId) {
+      text = <span>Drag a point to adjust the outline.</span>;
+    } else if (count > 0) {
       text = (
         <span>
           {labelsOnly && (
@@ -75,6 +78,12 @@ export function HintBar() {
         Tap the canvas to place a label. Press <kbd>Enter</kbd> to save, tap
         another spot to save and place another, or choose{" "}
         <strong>Select</strong> to finish.
+      </span>
+    );
+  } else if (tool === "outdoor") {
+    text = (
+      <span>
+        Click or tap to add points, then finish the outline open or closed.
       </span>
     );
   } else if (tool === "wall") {

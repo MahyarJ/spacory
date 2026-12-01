@@ -22,6 +22,7 @@ import {
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
 import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
 import { MIN_OPENING_WIDTH, resizeOpeningWidth } from "@geometry/opening";
+import { isOutdoorOutline, sameOutdoorPoint } from "@geometry/outdoorOutlines";
 import type { MeasurePlanLabel } from "@geometry/planLabels";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import {
@@ -57,6 +58,7 @@ import {
   isDoor,
   type MeasurementSystem,
   MIN_FIXTURE_DIMENSION,
+  type OutdoorOutline,
   type Plan,
   type PlanLabel,
   type Point,
@@ -89,6 +91,7 @@ import {
 export type Tool =
   | "select"
   | "wall"
+  | "outdoor"
   | "window"
   | "door"
   | "label"
@@ -115,6 +118,17 @@ interface AppState {
   setTool: (t: Tool) => void;
   setMeasurementSystem: (system: MeasurementSystem) => void;
   addWall: (w: Wall) => void;
+  outdoorDraft: Point[];
+  selectedOutlineId: string | null;
+  addOutdoorPoint: (point: Point) => void;
+  finishOutdoorOutline: (closed: boolean) => void;
+  cancelOutdoorOutline: () => void;
+  selectOutdoorOutline: (id: string) => void;
+  moveOutdoorPoint: (
+    outline: OutdoorOutline,
+    index: number,
+    point: Point,
+  ) => void;
   addItem: (i: Item) => void;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
   updateFixture: (id: string, edit: FixtureEdit) => FixtureConflict | undefined;
@@ -431,6 +445,7 @@ function prunedIds(
 
 function emptySelection() {
   return {
+    selectedOutlineId: null,
     selectedWalls: new Set<string>(),
     selectedItems: new Set<string>(),
     selectedRoomPoint: null,
@@ -699,16 +714,77 @@ export const useApp = create<AppState>((set, get) => ({
   canvasSize: { width: 800, height: 600 },
   isPanning: false,
   setTool: (tool) => {
-    if (tool === "label" || tool === "sink") set({ ...emptySelection(), tool });
-    else if (tool === "select" && get().tool === "select") set({ tool });
-    else
+    if (tool === get().tool && (tool === "outdoor" || tool === "select"))
+      return;
+    if (tool === "label" || tool === "sink" || tool === "outdoor") {
+      set({ ...emptySelection(), outdoorDraft: [], tool });
+    } else
       set({
         tool,
+        outdoorDraft: [],
+        selectedOutlineId: null,
         selectedRoomPoint: null,
         selectedLabels: new Set(),
         selectedFixtures: new Set(),
         labelEditor: null,
       });
+  },
+  outdoorDraft: [],
+  addOutdoorPoint: (point) => {
+    const { tool, outdoorDraft } = get();
+    const last = outdoorDraft.at(-1);
+    if (tool === "outdoor" && (!last || !sameOutdoorPoint(last, point))) {
+      set({ outdoorDraft: [...outdoorDraft, point] });
+    }
+  },
+  finishOutdoorOutline: (closed) => {
+    const state = get();
+    const { tool, outdoorDraft: points } = state;
+    if (tool !== "outdoor" || !isOutdoorOutline(points, closed)) return;
+    const plan = history.present;
+    set({
+      ...commit(
+        {
+          ...plan,
+          outdoorOutlines: [
+            ...(plan.outdoorOutlines ?? []),
+            { id: uid("outdoor"), points, closed },
+          ],
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+      outdoorDraft: [],
+    });
+  },
+  cancelOutdoorOutline: () => set({ outdoorDraft: [] }),
+  selectOutdoorOutline: (id) =>
+    set({ ...emptySelection(), selectedOutlineId: id }),
+  moveOutdoorPoint: (outline, index, point) => {
+    const state = get();
+    const plan = history.present;
+    if (
+      state.tool !== "select" ||
+      state.selectedOutlineId !== outline.id ||
+      !plan.outdoorOutlines?.includes(outline) ||
+      !outline.points[index] ||
+      sameOutdoorPoint(outline.points[index], point)
+    )
+      return;
+    const points = outline.points.with(index, point);
+    if (!isOutdoorOutline(points, outline.closed)) return;
+    set(
+      commit(
+        {
+          ...plan,
+          outdoorOutlines: plan.outdoorOutlines.map((candidate) =>
+            candidate === outline ? { ...outline, points } : candidate,
+          ),
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+    );
   },
   setMeasurementSystem: (measurementSystem) => {
     const state = get();
@@ -975,6 +1051,7 @@ export const useApp = create<AppState>((set, get) => ({
       ws.add(id);
       return {
         selectedWalls: ws,
+        selectedOutlineId: null,
         selectedItems: additive ? s.selectedItems : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -990,6 +1067,7 @@ export const useApp = create<AppState>((set, get) => ({
       is.add(id);
       return {
         selectedItems: is,
+        selectedOutlineId: null,
         selectedWalls: additive ? s.selectedWalls : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -1027,15 +1105,17 @@ export const useApp = create<AppState>((set, get) => ({
       selectedItems,
       selectedLabels,
       selectedFixtures,
+      selectedOutlineId,
       plan,
     } = state;
     if (
-      selectionCount(
-        selectedWalls,
-        selectedItems,
-        selectedLabels,
-        selectedFixtures,
-      ) === 0 ||
+      (!selectedOutlineId &&
+        selectionCount(
+          selectedWalls,
+          selectedItems,
+          selectedLabels,
+          selectedFixtures,
+        ) === 0) ||
       ((selectedLabels.size || selectedFixtures.size) && state.liveDragItems)
     )
       return;
@@ -1058,6 +1138,13 @@ export const useApp = create<AppState>((set, get) => ({
         ? {
             labels: plan.labels.filter(
               (label) => !selectedLabels.has(label.id),
+            ),
+          }
+        : {}),
+      ...(selectedOutlineId && plan.outdoorOutlines
+        ? {
+            outdoorOutlines: plan.outdoorOutlines.filter(
+              ({ id }) => id !== selectedOutlineId,
             ),
           }
         : {}),
@@ -1222,6 +1309,8 @@ export const useApp = create<AppState>((set, get) => ({
     // risk a following nudge dragging the wrong walls.
     set({
       plan: history.present,
+      selectedOutlineId: null,
+      outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1245,6 +1334,8 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
+      selectedOutlineId: null,
+      outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1270,6 +1361,8 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
+      selectedOutlineId: null,
+      outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
