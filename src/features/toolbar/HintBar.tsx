@@ -9,7 +9,7 @@ import styles from "./HintBar.module.css";
 export function HintBar() {
   const tool = useApp((s) => s.tool);
   const hasOutdoorDraft = useApp((s) => s.outdoorDraft.length > 0);
-  const selectedOutlineId = useApp((s) => s.selectedOutlineId);
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -17,7 +17,13 @@ export function HintBar() {
   const labelEditor = useApp((s) => s.labelEditor);
   const plan = useApp((s) => s.plan);
 
-  const count = selectionCount(selW, selI, selectedLabels, selectedFixtures);
+  const count = selectionCount(
+    selW,
+    selI,
+    selectedLabels,
+    selectedFixtures,
+    selectedOutlines,
+  );
   const labelsOnly = count === selectedLabels.size;
   const fixturesOnly =
     selectedFixtures.size > 0 && count === selectedFixtures.size;
@@ -26,6 +32,7 @@ export function HintBar() {
     selI,
     selectedLabels,
     selectedFixtures,
+    selectedOutlines,
   );
   const isDoorSelected = hasSelectedDoor(plan, selI);
 
@@ -39,10 +46,11 @@ export function HintBar() {
       </span>
     );
   } else if (tool === "select") {
-    if (selectedOutlineId) {
+    if (count === 1 && selectedOutlines.size) {
       text = (
         <span>
-          Drag a line to move the outline or drag a handle to move a point.
+          Drag a segment or use <kbd>Arrows</kbd> to move. Drag a handle to move
+          a point.
         </span>
       );
     } else if (count > 0) {
@@ -62,6 +70,11 @@ export function HintBar() {
           {wallsOnly && (
             <>
               <kbd>[</kbd> <kbd>]</kbd> adjust wall thickness{" · "}
+            </>
+          )}
+          {selectedOutlines.size > 0 && (
+            <>
+              Drag or use <kbd>Arrows</kbd> to move{" · "}
             </>
           )}
           {isDoorSelected && (

@@ -4,11 +4,11 @@ import { OUTDOOR_STROKE_WIDTH } from "@geometry/outdoorOutlines";
 
 export function OutdoorOutlinesLayer({
   outlines,
-  selectedId,
+  selectedIds,
   preview,
 }: {
   outlines?: OutdoorOutline[];
-  selectedId?: string;
+  selectedIds: ReadonlySet<string>;
   preview?: OutdoorOutline;
 }) {
   if (!outlines?.length) return null;
@@ -32,7 +32,7 @@ export function OutdoorOutlinesLayer({
             key={id}
             data-outline-id={id}
             points={polygonToPoints(points)}
-            stroke={id === selectedId ? "var(--sp-accent)" : undefined}
+            stroke={selectedIds.has(id) ? "var(--sp-accent)" : undefined}
           />
         );
       })}

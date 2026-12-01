@@ -320,7 +320,7 @@ describe("FloorPlan touch gestures", () => {
 
     act(() => useApp.getState().setTool("select"));
     tap(210, 320);
-    expect(useApp.getState().selectedOutlineId).toBe(beside.id);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([beside.id]));
     down(1, 140, 320);
     move(1, 159, 338);
     up(1, 159, 338);
@@ -330,9 +330,9 @@ describe("FloorPlan touch gestures", () => {
     });
 
     tap(210, 300);
-    expect(useApp.getState().selectedOutlineId).toBe(over.id);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([over.id]));
     tap(210, 290);
-    expect(useApp.getState().selectedOutlineId).toBeNull();
+    expect(useApp.getState().selectedOutlines.size).toBe(0);
     expect(useApp.getState().selectedWalls.has(plan.walls[2].id)).toBe(true);
   });
 
@@ -365,7 +365,7 @@ describe("FloorPlan touch gestures", () => {
     const y = closed ? 180 : 100;
     down(1, 200, y, { pointerType });
     up(1, 200, y, pointerType);
-    expect(useApp.getState().selectedOutlineId).toBe(outline.id);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
     down(1, 200, y, { pointerType });
@@ -373,7 +373,7 @@ describe("FloorPlan touch gestures", () => {
     expect(line()?.getAttribute("points")).toBe(
       "120.5,120.5 320.5,120.5 320.5,280.5",
     );
-    expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
+    expect(loadPersistedHistory()?.present.outdoorOutlines).toEqual([outline]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
     move(1, 233, y + 43, { pointerType });
     const translated = {
@@ -426,11 +426,11 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(useApp.getState().selectedOutlineId).toBeNull();
+    expect(useApp.getState().selectedOutlines.size).toBe(0);
     down(1, 200, 100, { pointerType: "mouse", altKey: true });
     move(1, 207, 102, { pointerType: "mouse" });
     up(1, 207, 102, "mouse");
-    expect(useApp.getState().selectedOutlineId).toBe(outline.id);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
     expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
       { x: 107, y: 102 },
       { x: 307, y: 102 },
@@ -481,6 +481,219 @@ describe("FloorPlan touch gestures", () => {
     if (reason !== "pointercancel") up(1, 340, 140);
     expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
+  });
+
+  it("nudges a selected outline with the same arrow steps as walls", () => {
+    const outline = {
+      id: "terrace",
+      closed: false,
+      points: [
+        { x: 120, y: 200 },
+        { x: 280, y: 200 },
+        { x: 280, y: 320 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
+    });
+    down(1, 200, 200);
+    up(1, 200, 200);
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowDown", shiftKey: true });
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
+      { x: 139, y: 400 },
+      { x: 299, y: 400 },
+      { x: 299, y: 520 },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points[0]).toEqual({
+      x: 140,
+      y: 400,
+    });
+    expect(useApp.getState().selectedOutlines.has(outline.id)).toBe(true);
+  });
+
+  it("marquees a room's walls and its outdoor outlines and moves them as one selection", () => {
+    const plan = enclosedPlan();
+    plan.walls = plan.walls.map((w) =>
+      wall(w.a.x + 80, w.a.y + 80, w.b.x + 80, w.b.y + 80, w.id),
+    );
+    const outlines = [
+      {
+        id: "terrace",
+        closed: false,
+        points: [
+          { x: 140, y: 380 },
+          { x: 140, y: 520 },
+          { x: 260, y: 520 },
+        ],
+      },
+      {
+        id: "path",
+        closed: true,
+        points: [
+          { x: 520, y: 400 },
+          { x: 640, y: 400 },
+          { x: 640, y: 540 },
+        ],
+      },
+      {
+        id: "outside",
+        closed: false,
+        points: [
+          { x: 800, y: 400 },
+          { x: 900, y: 400 },
+        ],
+      },
+    ];
+    plan.outdoorOutlines = outlines;
+    setup({ tool: "select", plan });
+    render(<BottomControls />);
+    render(<PropertiesPanel />);
+    const selected = () => useApp.getState();
+    const expectTranslation = (dx: number, dy: number) => {
+      expect(walls()).toEqual(
+        plan.walls.map((w) =>
+          wall(w.a.x + dx, w.a.y + dy, w.b.x + dx, w.b.y + dy, w.id),
+        ),
+      );
+      expect(selected().plan.outdoorOutlines).toEqual(
+        outlines.map((outline) =>
+          outline.id === "outside"
+            ? outline
+            : {
+                ...outline,
+                points: outline.points.map(({ x, y }) => ({
+                  x: x + dx,
+                  y: y + dy,
+                })),
+              },
+        ),
+      );
+    };
+    down(1, 30, 30, { pointerType: "mouse" });
+    move(1, 700, 600, { pointerType: "mouse" });
+    up(1, 700, 600, "mouse");
+    expect(selected().selectedWalls).toEqual(
+      new Set(plan.walls.map(({ id }) => id)),
+    );
+    expect(selected().selectedOutlines).toEqual(new Set(["terrace", "path"]));
+    expect(
+      canvas.querySelectorAll(
+        '[data-layer="outdoor-outlines"] [stroke="var(--sp-accent)"]',
+      ),
+    ).toHaveLength(2);
+    expect(
+      canvas.querySelector('[data-layer="outdoor-point-handles"]'),
+    ).toBeNull();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expectTranslation(20, 0);
+    down(1, 270, 80);
+    move(1, 311, 105);
+    up(1, 311, 105);
+    expectTranslation(60, 20);
+    down(1, 260, 540, { pointerType: "mouse" });
+    move(1, 282, 579, { pointerType: "mouse" });
+    up(1, 282, 579, "mouse");
+    expectTranslation(80, 60);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expectTranslation(60, 20);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expectTranslation(80, 60);
+
+    down(1, 320, 140);
+    move(1, 340, 160);
+    expectTranslation(100, 80);
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+    up(1, 340, 160);
+    expectTranslation(80, 60);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(selected().plan.walls).toEqual([]);
+    expect(selected().plan.outdoorOutlines).toEqual([outlines[2]]);
+  });
+
+  it.each([
+    true,
+    false,
+  ])("preserves additive wall and outline selection (wall first: %s)", (wallFirst) => {
+    const plan = {
+      ...createInitialPlan(),
+      walls: [wall(60, 80, 400, 80, "wall")],
+      outdoorOutlines: [
+        {
+          id: "path",
+          closed: false,
+          points: [
+            { x: 100, y: 200 },
+            { x: 300, y: 200 },
+          ],
+        },
+      ],
+    };
+    setup({ tool: "select", plan });
+    const first = wallFirst ? 80 : 200;
+    const second = wallFirst ? 200 : 80;
+    down(1, 200, first, { pointerType: "mouse" });
+    up(1, 200, first, "mouse");
+    down(1, 200, second, { pointerType: "mouse", shiftKey: true });
+    up(1, 200, second, "mouse");
+    expect(useApp.getState().selectedWalls).toEqual(new Set(["wall"]));
+    expect(useApp.getState().selectedOutlines).toEqual(new Set(["path"]));
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    expect(walls()[0].a.y).toBe(60);
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points[0].y).toBe(180);
+  });
+
+  it("moves an outline with a selected fixture along its wall, skipping blocked travel", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 800, 100, "wall")],
+      fixtures: [
+        {
+          id: "sink",
+          type: "sink",
+          wallAttach: { wallId: "wall", offset: 280, length: 60 },
+          side: 1,
+          depth: 60,
+        },
+      ],
+      outdoorOutlines: [
+        {
+          id: "path",
+          closed: false,
+          points: [
+            { x: 100, y: 240 },
+            { x: 400, y: 240 },
+          ],
+        },
+      ],
+    };
+    setup({ tool: "select", plan });
+    down(1, 200, 240, { pointerType: "mouse" });
+    up(1, 200, 240, "mouse");
+    down(1, 310, 135, { pointerType: "mouse", shiftKey: true });
+    move(1, 310, 195, { pointerType: "mouse" });
+    up(1, 310, 195, "mouse");
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 310, 135, { pointerType: "mouse" });
+    move(1, 369, 175, { pointerType: "mouse" });
+    up(1, 369, 175, "mouse");
+    expect(useApp.getState().plan.fixtures?.[0].wallAttach.offset).toBe(340);
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
+      { x: 160, y: 240 },
+      { x: 460, y: 240 },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
   it("moves the nearest outline vertex when the touch handles overlap at low zoom", () => {
@@ -561,7 +774,7 @@ describe("FloorPlan touch gestures", () => {
     expect(points()).toBe("100,100 500,100");
     up(1, withPreview ? 140 : 100, withPreview ? 140 : 100);
     expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
-    expect(useApp.getState().selectedOutlineId).toBe(outline.id);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
     expect(loadPersistedHistory()?.past).toHaveLength(0);
   });
 

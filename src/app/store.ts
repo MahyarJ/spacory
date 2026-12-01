@@ -22,7 +22,11 @@ import {
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
 import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
 import { MIN_OPENING_WIDTH, resizeOpeningWidth } from "@geometry/opening";
-import { isOutdoorOutline, sameOutdoorPoint } from "@geometry/outdoorOutlines";
+import {
+  isOutdoorOutline,
+  sameOutdoorPoint,
+  translateOutdoorPoints,
+} from "@geometry/outdoorOutlines";
 import type { MeasurePlanLabel } from "@geometry/planLabels";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import {
@@ -119,10 +123,10 @@ interface AppState {
   setMeasurementSystem: (system: MeasurementSystem) => void;
   addWall: (w: Wall) => void;
   outdoorDraft: Point[];
-  selectedOutlineId: string | null;
+  selectedOutlines: Set<string>;
   addOutdoorPoint: (point: Point) => void;
   finishOutdoorOutline: (closed: boolean) => void;
-  selectOutdoorOutline: (id: string) => void;
+  selectOutdoorOutline: (id: string, additive?: boolean) => void;
   commitOutdoorPoints: (outline: OutdoorOutline, points: Point[]) => void;
   addItem: (i: Item) => void;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
@@ -193,7 +197,7 @@ interface AppState {
     dx: number,
     dy: number,
   ) => FixtureMoveConflict | undefined;
-  /** Move selected walls and labels together without writing to history. */
+  /** Preview a group move. Groups with outlines pass the total displacement. */
   translateSelectionLive: (dx: number, dy: number) => void;
   /**
    * Move every wall endpoint at the selected connection point, committing a
@@ -348,6 +352,7 @@ function commit(
     | "selectedWalls"
     | "selectedItems"
     | "selectedFixtures"
+    | "selectedOutlines"
   >,
   heldPoint: Point | null = selection.selectedConnectionPoint,
   fixedPoints?: Point[],
@@ -359,6 +364,7 @@ function commit(
   | "selectedWalls"
   | "selectedItems"
   | "selectedFixtures"
+  | "selectedOutlines"
 > {
   // Edits that leave walls and openings alone skip wall normalization. This
   // also lets metadata commits preserve the selection during a live drag.
@@ -375,6 +381,10 @@ function commit(
         selection.selectedConnectionPointEndpoints,
       selectedWalls: selection.selectedWalls,
       selectedItems: selection.selectedItems,
+      selectedOutlines: prunedIds(
+        selection.selectedOutlines,
+        next.outdoorOutlines ?? [],
+      ),
       selectedFixtures: prunedIds(
         selection.selectedFixtures,
         next.fixtures ?? [],
@@ -414,6 +424,10 @@ function commit(
     selectedConnectionPointEndpoints: endpoints,
     selectedWalls: prunedIds(selection.selectedWalls, present.walls),
     selectedItems: prunedIds(selection.selectedItems, present.items),
+    selectedOutlines: prunedIds(
+      selection.selectedOutlines,
+      present.outdoorOutlines ?? [],
+    ),
     selectedFixtures: prunedIds(
       selection.selectedFixtures,
       present.fixtures ?? [],
@@ -440,7 +454,7 @@ function prunedIds(
 
 function emptySelection() {
   return {
-    selectedOutlineId: null,
+    selectedOutlines: new Set<string>(),
     selectedWalls: new Set<string>(),
     selectedItems: new Set<string>(),
     selectedRoomPoint: null,
@@ -608,18 +622,52 @@ function translateSelectedWallsFollowing(
   });
 }
 
+function translateOutdoorSelection(
+  plan: Plan,
+  selectedOutlines: ReadonlySet<string>,
+  delta: Point,
+): Plan {
+  if (
+    !selectedOutlines.size ||
+    !plan.outdoorOutlines?.some(({ id }) => selectedOutlines.has(id)) ||
+    (delta.x === 0 && delta.y === 0)
+  )
+    return plan;
+  return {
+    ...plan,
+    outdoorOutlines: plan.outdoorOutlines.map((outline) =>
+      selectedOutlines.has(outline.id)
+        ? { ...outline, points: translateOutdoorPoints(outline.points, delta) }
+        : outline,
+    ),
+  };
+}
+
 function translatePlanSelection(
   state: Pick<
     AppState,
-    "plan" | "selectedWalls" | "selectedLabels" | "selectedFixtures"
+    | "plan"
+    | "selectedWalls"
+    | "selectedLabels"
+    | "selectedFixtures"
+    | "selectedOutlines"
   >,
   dx: number,
   dy: number,
 ): { next: Plan; conflict?: FixtureMoveConflict } {
-  const { plan, selectedWalls, selectedLabels, selectedFixtures } = state;
+  const {
+    plan,
+    selectedWalls,
+    selectedLabels,
+    selectedFixtures,
+    selectedOutlines,
+  } = state;
   if (
     (dx === 0 && dy === 0) ||
-    (!selectedWalls.size && !selectedLabels.size && !selectedFixtures.size)
+    (!selectedWalls.size &&
+      !selectedLabels.size &&
+      !selectedFixtures.size &&
+      !selectedOutlines.size)
   ) {
     return { next: plan };
   }
@@ -628,7 +676,9 @@ function translatePlanSelection(
   const fixtureGroup =
     !selectedWalls.size &&
     selectedFixtures.size > 0 &&
-    (selectedFixtures.size > 1 || selectedLabels.size > 0)
+    (selectedFixtures.size > 1 ||
+      selectedLabels.size > 0 ||
+      selectedOutlines.size > 0)
       ? plan.fixtures?.filter(({ id }) => selectedFixtures.has(id))
       : undefined;
   if (fixtureGroup?.length) {
@@ -637,16 +687,21 @@ function translatePlanSelection(
       fixtureGroup,
       { x: dx, y: dy },
       walls,
+      { clampToWallSpans: selectedOutlines.size > 0 },
     );
-    return conflict
-      ? { next: plan, conflict }
-      : moveFixtureSelectionInPlan(
-          plan,
-          moved,
-          selectedLabels.size
-            ? translateLabelSelection(selectedLabels, delta)
-            : undefined,
-        );
+    if (conflict) return { next: plan, conflict };
+    const result = moveFixtureSelectionInPlan(
+      plan,
+      moved,
+      selectedLabels.size
+        ? translateLabelSelection(selectedLabels, delta)
+        : undefined,
+    );
+    return result.conflict
+      ? result
+      : {
+          next: translateOutdoorSelection(result.next, selectedOutlines, delta),
+        };
   }
   let conflict: FixtureConflict | undefined;
   const fixtures =
@@ -673,12 +728,16 @@ function translatePlanSelection(
   const fixturesMoved = fixtures?.some(
     (fixture, index) => fixture !== plan.fixtures?.[index],
   );
+  const withOutlines = translateOutdoorSelection(plan, selectedOutlines, {
+    x: dx,
+    y: dy,
+  });
   if (!selectedWalls.size && !selectedLabels.size && !fixturesMoved)
-    return { next: plan, conflict };
+    return { next: withOutlines, conflict };
   return {
     conflict,
     next: {
-      ...plan,
+      ...withOutlines,
       walls: selectedWalls.size
         ? translateSelectedWallsFollowing(plan.walls, selectedWalls, dx, dy)
         : plan.walls,
@@ -717,7 +776,7 @@ export const useApp = create<AppState>((set, get) => ({
       set({
         tool,
         outdoorDraft: [],
-        selectedOutlineId: null,
+        selectedOutlines: new Set(),
         selectedRoomPoint: null,
         selectedLabels: new Set(),
         selectedFixtures: new Set(),
@@ -761,14 +820,23 @@ export const useApp = create<AppState>((set, get) => ({
       outdoorDraft: [],
     });
   },
-  selectOutdoorOutline: (id) =>
-    set({ ...emptySelection(), selectedOutlineId: id }),
+  selectOutdoorOutline: (id, additive) =>
+    set((state) => ({
+      ...emptySelection(),
+      selectedWalls: additive ? state.selectedWalls : new Set(),
+      selectedItems: additive ? state.selectedItems : new Set(),
+      selectedLabels: additive ? state.selectedLabels : new Set(),
+      selectedFixtures: additive ? state.selectedFixtures : new Set(),
+      selectedOutlines: new Set(
+        additive ? [...state.selectedOutlines, id] : [id],
+      ),
+    })),
   commitOutdoorPoints: (outline, points) => {
     const state = get();
     const plan = history.present;
     if (
       state.tool !== "select" ||
-      state.selectedOutlineId !== outline.id ||
+      !state.selectedOutlines.has(outline.id) ||
       !plan.outdoorOutlines?.includes(outline) ||
       points.length !== outline.points.length ||
       points.every((point, index) =>
@@ -965,6 +1033,7 @@ export const useApp = create<AppState>((set, get) => ({
   selectLabels: (ids, additive) =>
     set((state) => ({
       ...emptySelection(),
+      selectedOutlines: additive ? state.selectedOutlines : new Set(),
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedFixtures: additive ? state.selectedFixtures : new Set(),
@@ -1055,7 +1124,7 @@ export const useApp = create<AppState>((set, get) => ({
       ws.add(id);
       return {
         selectedWalls: ws,
-        selectedOutlineId: null,
+        selectedOutlines: additive ? s.selectedOutlines : new Set(),
         selectedItems: additive ? s.selectedItems : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -1071,7 +1140,7 @@ export const useApp = create<AppState>((set, get) => ({
       is.add(id);
       return {
         selectedItems: is,
-        selectedOutlineId: null,
+        selectedOutlines: additive ? s.selectedOutlines : new Set(),
         selectedWalls: additive ? s.selectedWalls : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -1084,6 +1153,7 @@ export const useApp = create<AppState>((set, get) => ({
   selectFixture: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
+      selectedOutlines: additive ? state.selectedOutlines : new Set(),
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedLabels: additive ? state.selectedLabels : new Set(),
@@ -1109,18 +1179,21 @@ export const useApp = create<AppState>((set, get) => ({
       selectedItems,
       selectedLabels,
       selectedFixtures,
-      selectedOutlineId,
+      selectedOutlines,
       plan,
     } = state;
     if (
-      (!selectedOutlineId &&
-        selectionCount(
-          selectedWalls,
-          selectedItems,
-          selectedLabels,
-          selectedFixtures,
-        ) === 0) ||
-      ((selectedLabels.size || selectedFixtures.size) && state.liveDragItems)
+      selectionCount(
+        selectedWalls,
+        selectedItems,
+        selectedLabels,
+        selectedFixtures,
+        selectedOutlines,
+      ) === 0 ||
+      ((selectedLabels.size ||
+        selectedFixtures.size ||
+        selectedOutlines.size) &&
+        state.liveDragItems)
     )
       return;
     const next: Plan = {
@@ -1145,10 +1218,10 @@ export const useApp = create<AppState>((set, get) => ({
             ),
           }
         : {}),
-      ...(selectedOutlineId && plan.outdoorOutlines
+      ...(selectedOutlines.size && plan.outdoorOutlines
         ? {
             outdoorOutlines: plan.outdoorOutlines.filter(
-              ({ id }) => id !== selectedOutlineId,
+              ({ id }) => !selectedOutlines.has(id),
             ),
           }
         : {}),
@@ -1166,6 +1239,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedItems,
       selectedLabels,
       selectedFixtures,
+      selectedOutlines,
       plan,
     } = state;
     if (
@@ -1174,6 +1248,7 @@ export const useApp = create<AppState>((set, get) => ({
         selectedItems,
         selectedLabels,
         selectedFixtures,
+        selectedOutlines,
       )
     )
       return;
@@ -1313,7 +1388,10 @@ export const useApp = create<AppState>((set, get) => ({
     // risk a following nudge dragging the wrong walls.
     set({
       plan: history.present,
-      selectedOutlineId: null,
+      selectedOutlines: prunedIds(
+        get().selectedOutlines,
+        history.present.outdoorOutlines ?? [],
+      ),
       outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
@@ -1338,7 +1416,10 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
-      selectedOutlineId: null,
+      selectedOutlines: prunedIds(
+        get().selectedOutlines,
+        history.present.outdoorOutlines ?? [],
+      ),
       outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
@@ -1365,7 +1446,7 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
-      selectedOutlineId: null,
+      selectedOutlines: new Set(),
       outdoorDraft: [],
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
@@ -1409,8 +1490,12 @@ export const useApp = create<AppState>((set, get) => ({
   },
   translateSelectionLive: (dx, dy) => {
     const state = get();
-    const { plan, liveDragItems } = state;
-    const { next } = translatePlanSelection(state, dx, dy);
+    const { plan, liveDragItems, selectedOutlines } = state;
+    // Outline groups use the total displacement from the start of the drag,
+    // so a clamped move or a return to the start doesn't compound the preview.
+    const from =
+      liveDragItems && selectedOutlines.size ? history.present : plan;
+    const { next } = translatePlanSelection({ ...state, plan: from }, dx, dy);
     if (next === plan) return;
     // Reconcile the pre-drag snapshot (if a gesture is in progress) against the
     // current live walls, so a mid-drag regrow restores removed items and exact
@@ -1544,6 +1629,10 @@ export const useApp = create<AppState>((set, get) => ({
   commitPlan: () => {
     const { plan } = get();
     const committed = history.present;
+    if (plan === committed) {
+      get().endLiveDrag();
+      return;
+    }
     const next: Plan = {
       ...plan,
       // Rebase the original basin attachments when dropping a wall drag. A

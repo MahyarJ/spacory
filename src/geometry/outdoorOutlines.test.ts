@@ -3,7 +3,11 @@ import { createInitialPlan } from "@app/schema";
 import { describe, expect, it } from "vitest";
 import { getPlanBounds } from "./bounds";
 import { buildExportSvg } from "./exportSvg";
-import { hitOutdoorOutline, pickOutdoorVertex } from "./outdoorOutlines";
+import {
+  hitOutdoorOutline,
+  outdoorOutlineIntersectsRect,
+  pickOutdoorVertex,
+} from "./outdoorOutlines";
 
 const a = { x: -40, y: 100 };
 const b = { x: 80, y: 100 };
@@ -61,6 +65,12 @@ describe("outdoor outlines", () => {
     const onClosingEdge = { x: 20, y: 160 };
     expect(hitOutdoorOutline(open, onClosingEdge, 5)).toBe(false);
     expect(hitOutdoorOutline(closed, onClosingEdge, 5)).toBe(true);
+  });
+
+  it("marquee-selects the closing segment only on a closed outline", () => {
+    const marquee = { x: 15, y: 155, w: 10, h: 10 };
+    expect(outdoorOutlineIntersectsRect(open, marquee)).toBe(false);
+    expect(outdoorOutlineIntersectsRect(closed, marquee)).toBe(true);
   });
 
   it("picks the nearest vertex when multiple handles are within reach", () => {

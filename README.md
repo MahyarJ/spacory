@@ -22,9 +22,10 @@ connected room structures.
   grid-snapped points for a terrace, path, or carport. Return to the first
   point to close the shape. Press Esc or choose **Outdoor outline** again to
   finish it open. In **Select**, drag a segment to move the whole outline or
-  drag a handle to move a point. Use **Remove** to delete the selected outline.
-  Fit, autosave, JSON, SVG, and PNG include outlines. Rooms and their areas
-  are calculated from walls.
+  drag a handle to move a point. Arrow keys move outlines on their own or with
+  other objects selected by Shift-click or marquee. Use **Remove** to delete
+  the selection. Fit, autosave, JSON, SVG, and PNG include outlines. Rooms and
+  their areas are calculated from walls.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits
@@ -129,7 +130,7 @@ Then open the printed local URL.
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |
 | `H` / `S` | Toggle selected door hinge / swing |
-| Arrows | Nudge selected walls, labels, fixtures, or a junction (Shift = ×10, Alt = raw 1 unit) |
+| Arrows | Nudge selected walls, labels, fixtures, outlines, or a junction (Shift = ×10, Alt = raw 1 unit) |
 
 ---
 

@@ -1,5 +1,6 @@
 import type { OutdoorOutline, Point } from "@app/schema";
 import { distToSegment } from "./hit";
+import { type rectFrom, segmentIntersectsRect } from "./rect";
 
 export const OUTDOOR_STROKE_WIDTH = 3;
 
@@ -20,15 +21,32 @@ export function translateOutdoorPoints(points: Point[], delta: Point): Point[] {
   return points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }));
 }
 
-export function hitOutdoorOutline(
+function someOutlineEdge(
   { points, closed }: OutdoorOutline,
-  world: Point,
-  tolerance: number,
+  test: (a: Point, b: Point) => boolean,
 ): boolean {
   return points.some((point, index) => {
     const next = points[index + 1] ?? (closed ? points[0] : undefined);
-    return next && distToSegment(world, point, next) <= tolerance;
+    return next && test(point, next);
   });
+}
+
+export function hitOutdoorOutline(
+  outline: OutdoorOutline,
+  world: Point,
+  tolerance: number,
+): boolean {
+  return someOutlineEdge(
+    outline,
+    (a, b) => distToSegment(world, a, b) <= tolerance,
+  );
+}
+
+export function outdoorOutlineIntersectsRect(
+  outline: OutdoorOutline,
+  rect: ReturnType<typeof rectFrom>,
+): boolean {
+  return someOutlineEdge(outline, (a, b) => segmentIntersectsRect(a, b, rect));
 }
 
 /** Pick the closest handle in range, keeping vertex order for exact ties. */

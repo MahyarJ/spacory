@@ -9,6 +9,7 @@ import {
 import {
   getFixtureLabelSelection,
   type LabelMove,
+  selectionCount,
   translateLabelSelection,
 } from "@app/selection";
 import { useApp } from "@app/store";
@@ -55,9 +56,9 @@ import {
   hitOutdoorOutline,
   isOutdoorOutline,
   OUTDOOR_STROKE_WIDTH,
+  outdoorOutlineIntersectsRect,
   pickOutdoorVertex,
   sameOutdoorPoint,
-  translateOutdoorPoints,
 } from "@geometry/outdoorOutlines";
 import { planLabelRect } from "@geometry/planLabels";
 import {
@@ -139,7 +140,7 @@ type OutdoorPress = { pointerId: number; client: Point } & (
   | { draft: Point[] }
   | {
       outline: OutdoorOutline;
-      index: number | null;
+      index: number;
       grabWorld: Point;
       snap: boolean;
     }
@@ -279,10 +280,18 @@ export function FloorPlan() {
     () => isOutdoorOutline(outdoorDraft, true),
     [outdoorDraft],
   );
-  const selectedOutlineId = useApp((s) => s.selectedOutlineId);
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selectedOutline =
-    tool === "select"
-      ? plan.outdoorOutlines?.find(({ id }) => id === selectedOutlineId)
+    tool === "select" &&
+    selectedOutlines.size === 1 &&
+    selectionCount(
+      selectedWalls,
+      selectedItems,
+      selectedLabels,
+      selectedFixtures,
+      selectedOutlines,
+    ) === 1
+      ? plan.outdoorOutlines?.find(({ id }) => selectedOutlines.has(id))
       : undefined;
   const outdoorPress = useRef<OutdoorPress | null>(null);
   const [outdoorPreview, setOutdoorPreview] = useState<OutdoorOutline>();
@@ -310,7 +319,14 @@ export function FloorPlan() {
     applied: Point;
     snap: boolean;
     threshold: number;
+    includesOutlines: boolean;
   } | null>(null);
+  const cancelOutlineSelectionDrag = useCallback(() => {
+    if (!selectionDrag.current?.includesOutlines) return;
+    selectionDrag.current = null;
+    const state = useApp.getState();
+    if (state.liveDragItems) state.cancelLiveDrag();
+  }, []);
   const [movingPoint, setMovingPoint] = useState<null | {
     start: Point; // pointer position where drag began
     last: Point; // last applied pointer position
@@ -356,14 +372,15 @@ export function FloorPlan() {
           view.panY !== before.panY ||
           state.tool !== previous.tool ||
           state.outdoorDraft !== previous.outdoorDraft ||
-          state.selectedOutlineId !== previous.selectedOutlineId
+          state.selectedOutlines !== previous.selectedOutlines
         ) {
           if (outdoorPress.current) clearOutdoorPress();
+          cancelOutlineSelectionDrag();
           if (state.tool === "outdoor" || previous.tool === "outdoor")
             setOutdoorCursor(null);
         }
       }),
-    [clearOutdoorPress],
+    [cancelOutlineSelectionDrag, clearOutdoorPress],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the preview when the active tool changes.
@@ -459,7 +476,7 @@ export function FloorPlan() {
       switch (e.key.toLowerCase()) {
         case "escape":
           if (
-            useApp.getState().selectedOutlineId ||
+            useApp.getState().selectedOutlines.size ||
             useApp.getState().selectedRoomPoint ||
             useApp.getState().selectedLabels.size ||
             useApp.getState().selectedFixtures.size ||
@@ -530,6 +547,7 @@ export function FloorPlan() {
     window.addEventListener("keyup", onKeyUp, true);
     const onBlur = () => {
       releaseSpace();
+      cancelOutlineSelectionDrag();
       clearOutdoorPress();
       setOutdoorCursor(null);
     };
@@ -539,7 +557,7 @@ export function FloorPlan() {
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [clearOutdoorPress]);
+  }, [cancelOutlineSelectionDrag, clearOutdoorPress]);
 
   const toWorld = (clientX: number, clientY: number) => {
     return applyInverseViewTransform(
@@ -606,6 +624,7 @@ export function FloorPlan() {
       applied: { x: 0, y: 0 },
       snap,
       threshold,
+      includesOutlines: useApp.getState().selectedOutlines.size > 0,
     };
     useApp.getState().beginLiveDrag();
   };
@@ -624,10 +643,11 @@ export function FloorPlan() {
         : drag.snap
           ? snapToGrid(delta, plan.meta.gridSize)
           : delta;
-    const dx = target.x - drag.applied.x;
-    const dy = target.y - drag.applied.y;
-    if (dx === 0 && dy === 0) return;
-    state.translateSelectionLive(dx, dy);
+    if (sameOutdoorPoint(target, drag.applied)) return;
+    state.translateSelectionLive(
+      drag.includesOutlines ? target.x : target.x - drag.applied.x,
+      drag.includesOutlines ? target.y : target.y - drag.applied.y,
+    );
     drag.applied = target;
   };
 
@@ -792,12 +812,6 @@ export function FloorPlan() {
       x: world.x - press.grabWorld.x,
       y: world.y - press.grabWorld.y,
     };
-    if (press.index === null) {
-      // As with wall groups, snap the displacement once for the whole shape.
-      const offset = press.snap ? snapToGrid(delta, plan.meta.gridSize) : delta;
-      if (offset.x === 0 && offset.y === 0) return;
-      return translateOutdoorPoints(press.outline.points, offset);
-    }
     const point = press.outline.points[press.index];
     const target = { x: point.x + delta.x, y: point.y + delta.y };
     const nextPoint = press.snap
@@ -805,22 +819,6 @@ export function FloorPlan() {
       : target;
     if (sameOutdoorPoint(point, nextPoint)) return;
     return press.outline.points.with(press.index, nextPoint);
-  };
-
-  const startOutdoorDrag = (
-    event: React.PointerEvent<SVGSVGElement>,
-    outline: OutdoorOutline,
-    world: Point,
-    index: number | null,
-  ) => {
-    outdoorPress.current = {
-      pointerId: event.pointerId,
-      client: { x: event.clientX, y: event.clientY },
-      grabWorld: world,
-      snap: !event.altKey,
-      outline,
-      index,
-    };
   };
 
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
@@ -886,7 +884,14 @@ export function FloorPlan() {
           tolerance,
         );
         if (index !== undefined) {
-          startOutdoorDrag(e, selectedOutline, world, index);
+          outdoorPress.current = {
+            pointerId: e.pointerId,
+            client: { x: e.clientX, y: e.clientY },
+            grabWorld: world,
+            snap: !e.altKey,
+            outline: selectedOutline,
+            index,
+          };
           return;
         }
       }
@@ -911,10 +916,13 @@ export function FloorPlan() {
           selectedLabels.size === 1 &&
           selectedWalls.size === 0 &&
           selectedItems.size === 0 &&
-          selectedFixtures.size === 0;
+          selectedFixtures.size === 0 &&
+          selectedOutlines.size === 0;
         if (!alreadySelected) selectLabels([label.id], additive);
         const state = useApp.getState();
-        const mixed = getFixtureLabelSelection(state);
+        const mixed = state.selectedOutlines.size
+          ? null
+          : getFixtureLabelSelection(state);
         const anchor =
           mixed && nearestFixtureCenter(mixed.fixtures, world, wallsById);
         if (mixed && anchor) {
@@ -941,7 +949,8 @@ export function FloorPlan() {
         };
         startSelectionDrag(
           world,
-          !e.altKey && useApp.getState().selectedWalls.size > 0,
+          !e.altKey &&
+            (state.selectedWalls.size > 0 || state.selectedOutlines.size > 0),
           TAP_THRESHOLD,
         );
         return;
@@ -967,6 +976,10 @@ export function FloorPlan() {
         if (!selectedFixtures.has(fixture.id))
           selectFixture(fixture.id, additive);
         const state = useApp.getState();
+        if (state.selectedOutlines.size) {
+          startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
+          return;
+        }
         const mixed = getFixtureLabelSelection(state);
         fixturePress.current = {
           pointerId: e.pointerId,
@@ -1066,9 +1079,9 @@ export function FloorPlan() {
           ),
         );
       if (hitOutline) {
-        if (hitOutline !== selectedOutline)
-          useApp.getState().selectOutdoorOutline(hitOutline.id);
-        startOutdoorDrag(e, hitOutline, world, null);
+        if (!selectedOutlines.has(hitOutline.id))
+          useApp.getState().selectOutdoorOutline(hitOutline.id, additive);
+        startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
         return;
       }
 
@@ -1452,6 +1465,10 @@ export function FloorPlan() {
       for (const wall of plan.walls) {
         if (segmentIntersectsRect(wall.a, wall.b, r)) selectWall(wall.id, true);
       }
+      for (const outline of plan.outdoorOutlines ?? []) {
+        if (outdoorOutlineIntersectsRect(outline, r))
+          useApp.getState().selectOutdoorOutline(outline.id, true);
+      }
       for (const fixture of plan.fixtures ?? []) {
         const wall = wallsById.get(fixture.wallAttach.wallId);
         if (wall && pointInRect(getFixtureGeometry(fixture, wall).center, r))
@@ -1467,6 +1484,8 @@ export function FloorPlan() {
       return;
     }
     if (selectionDrag.current) {
+      if (selectionDrag.current.includesOutlines)
+        moveSelectionDrag(toWorld(e.clientX, e.clientY));
       finishSelectionDrag();
       return;
     }
@@ -1675,7 +1694,7 @@ export function FloorPlan() {
           <WallsLayer geometry={wallGeometry} />
           <OutdoorOutlinesLayer
             outlines={plan.outdoorOutlines}
-            selectedId={selectedOutline?.id}
+            selectedIds={selectedOutlines}
             preview={editedOutline}
           />
           <ItemsLayer />
