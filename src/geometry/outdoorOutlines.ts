@@ -22,32 +22,35 @@ export function translateOutdoorPoints(points: Point[], delta: Point): Point[] {
   return points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }));
 }
 
-function someOutlineEdge(
-  { points, closed }: OutdoorOutline,
-  test: (a: Point, b: Point) => boolean,
-): boolean {
-  return points.some((point, index) => {
-    const next = points[index + 1] ?? (closed ? points[0] : undefined);
-    return next && test(point, next);
-  });
-}
-
-export function hitOutdoorOutline(
-  outline: OutdoorOutline,
+/** Find the nearest stroke, preferring the topmost outline on exact ties. */
+export function nearestOutdoorOutline(
+  outlines: readonly OutdoorOutline[],
   world: Point,
-  tolerance: number,
-): boolean {
-  return someOutlineEdge(
-    outline,
-    (a, b) => distToSegment(world, a, b) <= tolerance,
-  );
+): { outline: OutdoorOutline; distance: number } | undefined {
+  let nearest: { outline: OutdoorOutline; distance: number } | undefined;
+  for (const outline of outlines) {
+    const { points, closed } = outline;
+    const distance = points.reduce((closest, point, index) => {
+      const next = points[index + 1] ?? (closed ? points[0] : undefined);
+      return next
+        ? Math.min(closest, distToSegment(world, point, next))
+        : closest;
+    }, Infinity);
+    if (distance < Infinity && (!nearest || distance <= nearest.distance)) {
+      nearest = { outline, distance };
+    }
+  }
+  return nearest;
 }
 
 export function outdoorOutlineIntersectsRect(
-  outline: OutdoorOutline,
+  { points, closed }: OutdoorOutline,
   rect: ReturnType<typeof rectFrom>,
 ): boolean {
-  return someOutlineEdge(outline, (a, b) => segmentIntersectsRect(a, b, rect));
+  return points.some((point, index) => {
+    const next = points[index + 1] ?? (closed ? points[0] : undefined);
+    return next && segmentIntersectsRect(point, next, rect);
+  });
 }
 
 /** Keep each edge’s middle third clear of its own vertex handles. */

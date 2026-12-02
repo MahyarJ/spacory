@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getPlanBounds } from "./bounds";
 import { buildExportSvg } from "./exportSvg";
 import {
-  hitOutdoorOutline,
+  nearestOutdoorOutline,
   outdoorOutlineIntersectsRect,
   outdoorVertexRadius,
   pickOutdoorVertex,
@@ -62,10 +62,19 @@ describe("outlines", () => {
     expect(svg.markup).toContain('<g data-layer="room-areas"></g>');
   });
 
-  it("only hits the closing edge for a closed outline", () => {
+  it("finds the nearer outline using the closing edge of a polygon", () => {
     const onClosingEdge = { x: 20, y: 160 };
-    expect(hitOutdoorOutline(open, onClosingEdge, 5)).toBe(false);
-    expect(hitOutdoorOutline(closed, onClosingEdge, 5)).toBe(true);
+    expect(nearestOutdoorOutline([closed, open], onClosingEdge)).toEqual({
+      outline: closed,
+      distance: 0,
+    });
+    expect(nearestOutdoorOutline([open], onClosingEdge)?.distance).toBe(60);
+  });
+
+  it("breaks exact stroke ties by draw order", () => {
+    const onBoth = { x: 20, y: 100 };
+    expect(nearestOutdoorOutline([open, closed], onBoth)?.outline).toBe(closed);
+    expect(nearestOutdoorOutline([closed, open], onBoth)?.outline).toBe(open);
   });
 
   it("marquee-selects the closing segment only on a closed outline", () => {

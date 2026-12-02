@@ -762,6 +762,126 @@ describe("FloorPlan touch gestures", () => {
     );
   });
 
+  it.each([
+    { target: "stroke near a padded handle", x: 28, y: 30, vertex: false },
+    {
+      target: "painted handle over another stroke",
+      x: 24,
+      y: 20,
+      vertex: true,
+    },
+  ])("touch-drags the $target when another outline is selected", ({
+    x,
+    y,
+    vertex,
+  }) => {
+    const horizontal = {
+      id: "horizontal",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 400, y: 100 },
+      ],
+    };
+    const vertical = {
+      id: "vertical",
+      closed: false,
+      points: vertex
+        ? [
+            { x: 120, y: 60 },
+            { x: 120, y: 280 },
+          ]
+        : [
+            { x: 140, y: 120 },
+            { x: 140, y: 300 },
+          ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [horizontal, vertical] },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    down(1, 50, 20);
+    up(1, 50, 20);
+    expect(useApp.getState().selectedOutlines).toEqual(
+      new Set([horizontal.id]),
+    );
+
+    down(1, x, y);
+    move(1, x + 8, y + 12);
+    up(1, x + 8, y + 12);
+
+    expect(useApp.getState().plan.outdoorOutlines).toEqual(
+      vertex
+        ? [
+            {
+              ...horizontal,
+              points: [{ x: 140, y: 160 }, horizontal.points[1]],
+            },
+            vertical,
+          ]
+        : [
+            horizontal,
+            {
+              ...vertical,
+              points: [
+                { x: 180, y: 180 },
+                { x: 180, y: 360 },
+              ],
+            },
+          ],
+    );
+    expect(useApp.getState().selectedOutlines).toEqual(
+      new Set([vertex ? horizontal.id : vertical.id]),
+    );
+  });
+
+  it.each([
+    140, 103,
+  ])("touch-drags the nearer stroke with a later outline at y=%d", (laterY) => {
+    const first = {
+      id: "first",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 400, y: 100 },
+      ],
+    };
+    const later = {
+      id: "later",
+      closed: false,
+      points: [
+        { x: 100, y: laterY },
+        { x: 400, y: laterY },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [first, later] },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+
+    down(1, 50, 20);
+    move(1, 58, 32);
+    up(1, 58, 32);
+
+    expect(useApp.getState().plan.outdoorOutlines).toEqual([
+      {
+        ...first,
+        points: [
+          { x: 140, y: 160 },
+          { x: 440, y: 160 },
+        ],
+      },
+      later,
+    ]);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([first.id]));
+  });
+
   it("nudges a selected outline with the same arrow steps as walls", () => {
     const outline = {
       id: "terrace",

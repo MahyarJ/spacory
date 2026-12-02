@@ -53,8 +53,8 @@ import {
   openingPlacementFromOffsets,
 } from "@geometry/opening";
 import {
-  hitOutdoorOutline,
   isOutdoorOutline,
+  nearestOutdoorOutline,
   OUTDOOR_STROKE_WIDTH,
   OUTDOOR_VERTEX_RADIUS_PX,
   outdoorOutlineIntersectsRect,
@@ -857,14 +857,17 @@ export function FloorPlan() {
 
     if (tool === "select") {
       const tolerance = outdoorHitTolerance(e.pointerType, view.scale);
+      const nearestStroke =
+        e.button === 0
+          ? nearestOutdoorOutline(plan.outdoorOutlines ?? [], world)
+          : undefined;
       if (e.button === 0 && selectedOutline) {
-        // A thin stroke still gets one screen pixel of reach. Over the
-        // stroke, only the painted handle can take precedence.
-        const onStroke = hitOutdoorOutline(
-          selectedOutline,
-          world,
-          Math.max(OUTDOOR_STROKE_WIDTH / 2, 1 / view.scale),
-        );
+        // A thin stroke still gets one screen pixel of reach. Over any outline
+        // stroke, only a painted handle can take precedence.
+        const onStroke =
+          nearestStroke &&
+          nearestStroke.distance <=
+            Math.max(OUTDOOR_STROKE_WIDTH / 2, 1 / view.scale);
         const radius = onStroke
           ? OUTDOOR_VERTEX_RADIUS_PX / view.scale
           : tolerance;
@@ -1055,16 +1058,11 @@ export function FloorPlan() {
         hitW && hitWall(world, hitW, 0)
           ? (e.pointerType === "touch" ? 4 : 2) / view.scale
           : tolerance;
-      const hitOutline =
-        e.button === 0 &&
-        plan.outdoorOutlines?.findLast((outline) =>
-          hitOutdoorOutline(
-            outline,
-            world,
-            OUTDOOR_STROKE_WIDTH / 2 + outlinePadding,
-          ),
-        );
-      if (hitOutline) {
+      if (
+        nearestStroke &&
+        nearestStroke.distance <= OUTDOOR_STROKE_WIDTH / 2 + outlinePadding
+      ) {
+        const hitOutline = nearestStroke.outline;
         if (!selectedOutlines.has(hitOutline.id))
           useApp.getState().selectOutdoorOutline(hitOutline.id, additive);
         startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
