@@ -124,6 +124,47 @@ describe("outlines", () => {
     expect(nearestOutlineStroke([closed, open], onBoth)?.outline).toBe(open);
   });
 
+  it("measures touch reach to the exposed run past overlapping wall fills", () => {
+    const diagonal = {
+      ...open,
+      points: [
+        { x: 100, y: 100 },
+        { x: 200, y: 200 },
+      ],
+    };
+    const wall = [
+      { x: 0, y: 85 },
+      { x: 300, y: 85 },
+      { x: 300, y: 115 },
+      { x: 0, y: 115 },
+    ];
+    const overlappingWall = [
+      { x: 102, y: 105 },
+      { x: 300, y: 105 },
+      { x: 300, y: 130 },
+      { x: 102, y: 130 },
+    ];
+    const touch = { x: 100, y: 125 };
+    expect(
+      nearestOutlineStroke([diagonal], touch, {
+        paintedWalls: [wall],
+        maxDistance: 25,
+      })?.distance,
+    ).toBeCloseTo(Math.hypot(15, 10));
+    expect(
+      nearestOutlineStroke([diagonal], touch, {
+        paintedWalls: [wall, overlappingWall],
+        maxDistance: 25,
+      }),
+    ).toBeUndefined();
+    expect(
+      nearestOutlineStroke([diagonal], touch, {
+        paintedWalls: [wall, overlappingWall],
+        maxDistance: 35,
+      })?.distance,
+    ).toBeCloseTo(Math.hypot(30, 5));
+  });
+
   it("marquee-selects the closing segment only on a closed outline", () => {
     const marquee = { x: 15, y: 155, w: 10, h: 10 };
     expect(outlineIntersectsRect(open, marquee)).toBe(false);

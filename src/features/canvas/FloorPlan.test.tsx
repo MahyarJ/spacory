@@ -555,6 +555,83 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it.each([
+    { offset: 5, movesOutline: false },
+    { offset: 8, movesOutline: true },
+  ])("drags the painted target $offset cm from a wall junction", ({
+    offset,
+    movesOutline,
+  }) => {
+    const outline = {
+      id: "terrace",
+      closed: false,
+      points: [
+        { x: 60, y: 100 },
+        { x: 300, y: 100 },
+        { x: 300, y: 240 },
+      ],
+    };
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        { ...wall(100, 100, 440, 100, "horizontal"), thickness: 30 },
+        { ...wall(100, 100, 100, 440, "vertical"), thickness: 30 },
+      ],
+      outdoorOutlines: [outline],
+    };
+    setup({ tool: "select", plan });
+    down(1, 300, 180, { pointerType: "mouse" });
+    up(1, 300, 180, "mouse");
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
+
+    down(1, 100 + offset, 100, { pointerType: "mouse" });
+    move(1, 140 + offset, 140, { pointerType: "mouse" });
+    up(1, 140 + offset, 140, "mouse");
+
+    if (movesOutline) {
+      expect(walls()).toEqual(plan.walls);
+      expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
+        { x: 100, y: 140 },
+        { x: 340, y: 140 },
+        { x: 340, y: 280 },
+      ]);
+    } else {
+      expect(walls().map(({ a }) => a)).toEqual([
+        { x: 140, y: 140 },
+        { x: 140, y: 140 },
+      ]);
+      expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
+    }
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("selects the exposed part of an outline within touch reach at low zoom", () => {
+    const outline = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 200, y: 200 },
+      ],
+    };
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [{ ...wall(0, 100, 440, 100, "wall"), thickness: 30 }],
+      outdoorOutlines: [outline],
+    };
+    setup({ tool: "select", plan });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+
+    down(1, 20, 25);
+    up(1, 20, 25);
+
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
+    expect(useApp.getState().selectedWalls.size).toBe(0);
+    expect(loadPersistedHistory()?.past ?? []).toHaveLength(0);
+  });
+
+  it.each([
     { pointerType: "mouse", closed: false },
     { pointerType: "touch", closed: true },
   ])("moves a whole outline with $pointerType and records one history entry", ({

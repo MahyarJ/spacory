@@ -1,9 +1,9 @@
 import { useApp } from "@app/store";
 
 /** Radius of a wall-endpoint handle, in world (cm) units at scale 1. */
-const HANDLE_RADIUS = 8;
+export const WALL_ENDPOINT_RADIUS = 8;
 /** Border weight of an endpoint handle — matches the selected-wall highlight. */
-const HANDLE_STROKE = 8;
+export const WALL_ENDPOINT_STROKE = 8;
 
 /**
  * Per-wall endpoint handles, shown only when exactly one wall is selected. Drawn
@@ -32,10 +32,10 @@ export function WallEndpointsLayer() {
             key={`we-${end}`}
             cx={p.x}
             cy={p.y}
-            r={HANDLE_RADIUS}
+            r={WALL_ENDPOINT_RADIUS}
             fill="var(--sp-bg)"
             stroke="var(--sp-accent)"
-            strokeWidth={HANDLE_STROKE}
+            strokeWidth={WALL_ENDPOINT_STROKE}
             vectorEffect="non-scaling-stroke"
           />
         );

@@ -23,6 +23,7 @@ import {
   getConnectionPoints,
   pickAnyWallEndpoint,
   pickWallEndpoint,
+  pointsEqual,
   type WallEndpointRef,
 } from "@geometry/connectivity";
 import {
@@ -92,7 +93,11 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
-import { ConnectionPointsLayer } from "./ConnectionPointsLayer";
+import {
+  CONNECTION_POINT_RADIUS,
+  ConnectionPointsLayer,
+  connectionPointStrokeWidth,
+} from "./ConnectionPointsLayer";
 import { DimensionsLayer } from "./DimensionsLayer";
 import { FixturesLayer, SinkPreview } from "./FixturesLayer";
 import styles from "./FloorPlan.module.css";
@@ -106,7 +111,11 @@ import { RoomFocusLayer } from "./RoomFocusLayer";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
 import { useCanvasWheel } from "./useCanvasWheel";
-import { WallEndpointsLayer } from "./WallEndpointsLayer";
+import {
+  WALL_ENDPOINT_RADIUS,
+  WALL_ENDPOINT_STROKE,
+  WallEndpointsLayer,
+} from "./WallEndpointsLayer";
 import { WallResizePreview } from "./WallResizePreview";
 import { WallsLayer } from "./WallsLayer";
 
@@ -1029,7 +1038,10 @@ export function FloorPlan() {
       if (selectedWalls.size === 1) {
         const [selId] = selectedWalls;
         const selWall = plan.walls.find((w) => w.id === selId);
-        const end = selWall ? pickWallEndpoint(selWall, world, 10) : null;
+        const radius = hitHighlight
+          ? WALL_ENDPOINT_RADIUS + WALL_ENDPOINT_STROKE / (2 * view.scale)
+          : 10;
+        const end = selWall ? pickWallEndpoint(selWall, world, radius) : null;
         if (selWall && end) {
           beginEndpointDrag(
             { wallId: selWall.id, end },
@@ -1061,10 +1073,19 @@ export function FloorPlan() {
         }
       }
 
-      // then connection points (corner/junction handles)
-      const hitP = getConnectionPoints(plan.walls).find((p) =>
-        hitConnectionPoint(world, p, 10),
-      );
+      // The visible junction handle sits above the highlight. Its extra hit
+      // padding only applies when the press isn't on the highlight itself.
+      const { selectedConnectionPoint } = useApp.getState();
+      const hitP = getConnectionPoints(plan.walls).find((p) => {
+        const isSelected =
+          selectedConnectionPoint !== null &&
+          pointsEqual(p, selectedConnectionPoint);
+        const radius = hitHighlight
+          ? CONNECTION_POINT_RADIUS +
+            connectionPointStrokeWidth(isSelected) / (2 * view.scale)
+          : 10;
+        return hitConnectionPoint(world, p, radius);
+      });
       if (hitP) {
         selectConnectionPoint(hitP);
         setMovingPoint({
