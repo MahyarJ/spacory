@@ -77,6 +77,7 @@ export function nearestOutlineStroke(
     maxDistance?: number;
   } = {},
 ): { outline: Outline; distance: number } | undefined {
+  const strokeRadius = OUTLINE_STROKE_WIDTH / 2;
   let nearest: { outline: Outline; distance: number } | undefined;
   for (const outline of outlines) {
     const { points, closed } = outline;
@@ -86,16 +87,23 @@ export function nearestOutlineStroke(
       if (!next) return closest;
 
       const projected = nearestPointOnSegment(world, point, next);
-      let distance = Math.hypot(world.x - projected.x, world.y - projected.y);
+      const dx = world.x - projected.x;
+      const dy = world.y - projected.y;
+      let distance = Math.hypot(dx, dy);
       if (distance > reach || distance >= closest) return closest;
-      // The pointer is outside the wall. A direct hit can still reach the
-      // exposed edge of the painted stroke. For padding, measure from the
-      // closest exposed run if the original projection sits behind a fill.
-      if (
-        distance > OUTLINE_STROKE_WIDTH / 2 &&
-        paintedWalls.some((wall) => pointInPolygon(projected, wall, true))
-      ) {
-        distance = distanceToExposedSegment(world, point, next, paintedWalls);
+      if (distance > strokeRadius && paintedWalls.length > 0) {
+        // Check the paint facing the pointer. The centerline can sit behind
+        // a wall while part of the round stroke still extends past its face.
+        const ratio = strokeRadius / distance;
+        const paintedPoint = {
+          x: projected.x + dx * ratio,
+          y: projected.y + dy * ratio,
+        };
+        if (
+          paintedWalls.some((wall) => pointInPolygon(paintedPoint, wall, true))
+        ) {
+          distance = distanceToExposedSegment(world, point, next, paintedWalls);
+        }
       }
       return distance <= reach ? Math.min(closest, distance) : closest;
     }, Infinity);

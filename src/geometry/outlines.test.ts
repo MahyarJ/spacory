@@ -165,6 +165,40 @@ describe("outlines", () => {
     ).toBeCloseTo(Math.hypot(30, 5));
   });
 
+  it.each([
+    { y: 120, exposed: true },
+    { y: 119, exposed: true },
+    { y: 118.5, exposed: false },
+  ])("uses the visible stroke width at y=$y next to a wall", ({
+    y,
+    exposed,
+  }) => {
+    const outline = {
+      ...open,
+      points: [
+        { x: 140, y },
+        { x: 300, y },
+      ],
+    };
+    const paintedWalls = [
+      [
+        { x: 0, y: 80 },
+        { x: 440, y: 80 },
+        { x: 440, y: 120 },
+        { x: 0, y: 120 },
+      ],
+    ];
+    const hit = nearestOutlineStroke(
+      [outline],
+      { x: 220, y: 125 },
+      {
+        paintedWalls,
+        maxDistance: 8,
+      },
+    );
+    expect(hit).toEqual(exposed ? { outline, distance: 125 - y } : undefined);
+  });
+
   it("marquee-selects the closing segment only on a closed outline", () => {
     const marquee = { x: 15, y: 155, w: 10, h: 10 };
     expect(outlineIntersectsRect(open, marquee)).toBe(false);
