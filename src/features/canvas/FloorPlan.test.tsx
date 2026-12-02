@@ -283,6 +283,44 @@ describe("FloorPlan touch gestures", () => {
     expect(panY + 681.5 * scale).toBeLessThan(600);
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("places a point near the start at low zoom with %s", (pointerType) => {
+    setup({ tool: "outdoor" });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+
+    tap(20, 20);
+    tap(60, 20);
+    tap(60, 60);
+    if (pointerType === "mouse") {
+      move(1, 20, 28, { pointerType, buttons: 0 });
+      const guide = canvas.querySelector('[data-layer="outdoor-draft"] line');
+      expect(guide?.getAttribute("y2")).toBe("140");
+    }
+    tap(20, 28);
+    expect(useApp.getState().plan.outdoorOutlines).toBeUndefined();
+    expect(
+      canvas
+        .querySelector('[data-layer="outdoor-draft"] polyline')
+        ?.getAttribute("points"),
+    ).toBe("100,100 300,100 300,300 100,140");
+
+    tap(21, 21);
+    expect(
+      canvas
+        .querySelector('[data-layer="outdoor-outlines"] polygon')
+        ?.getAttribute("points"),
+    ).toBe("100,100 300,100 300,300 100,140");
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it("keeps grid-placed outlines visible and selectable beside and over thick walls", () => {
     const plan = enclosedPlan();
     plan.walls[2] = { ...plan.walls[2], thickness: 30 };
@@ -481,6 +519,65 @@ describe("FloorPlan touch gestures", () => {
     if (reason !== "pointercancel") up(1, 340, 140);
     expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
+  });
+
+  it.each([
+    { key: "h", doorSelected: false },
+    { key: "s", doorSelected: false },
+    { key: "h", doorSelected: true },
+    { key: "s", doorSelected: true },
+  ])("ignores $key during an outline drag (door selected: $doorSelected)", ({
+    key,
+    doorSelected,
+  }) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 600, 100, "wall")],
+      items: [
+        {
+          id: "door",
+          type: "door",
+          thickness: 12,
+          wallAttach: { wallId: "wall", offset: 120, length: 80 },
+          props: { hingeEdge: "start", swingSide: "outside" },
+        },
+      ],
+      outdoorOutlines: [
+        {
+          id: "path",
+          closed: false,
+          points: [
+            { x: 100, y: 300 },
+            { x: 500, y: 300 },
+          ],
+        },
+      ],
+    };
+    setup({ tool: "select", plan });
+    if (doorSelected) {
+      down(1, 160, 100);
+      up(1, 160, 100);
+    }
+    down(1, 300, 300, { pointerType: "mouse", shiftKey: doorSelected });
+    move(1, 340, 340, { pointerType: "mouse" });
+    const live = useApp.getState();
+    expect(live.selectedItems.has("door")).toBe(doorSelected);
+    expect(live.plan.outdoorOutlines?.[0].points[0]).toEqual({
+      x: 140,
+      y: 340,
+    });
+
+    fireEvent.keyDown(window, { key });
+    expect(useApp.getState().plan.items).toEqual(plan.items);
+    fireEvent.keyDown(window, { key: "Escape" });
+    up(1, 340, 340, "mouse");
+    expect(useApp.getState().plan.outdoorOutlines).toEqual(
+      plan.outdoorOutlines,
+    );
+    const persisted = loadPersistedHistory();
+    expect(persisted?.present.outdoorOutlines).toEqual(plan.outdoorOutlines);
+    expect(persisted?.present.items).toEqual(plan.items);
+    expect(persisted?.past).toHaveLength(0);
   });
 
   it("nudges a selected outline with the same arrow steps as walls", () => {

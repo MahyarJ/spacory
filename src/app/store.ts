@@ -70,6 +70,7 @@ import {
   type WallMountedObject,
 } from "./schema";
 import {
+  hasSelectedDoor,
   isWallOnlySelection,
   type LabelMove,
   selectionCount,
@@ -1330,7 +1331,9 @@ export const useApp = create<AppState>((set, get) => ({
     set(commit(next, get()));
   },
   toggleSelectedDoorHingeEdge: () => {
-    const { plan, selectedItems } = get();
+    const state = get();
+    const { plan, selectedItems, liveDragItems } = state;
+    if (liveDragItems || !hasSelectedDoor(plan, selectedItems)) return;
     const next: Plan = {
       ...plan,
       items: plan.items.map((i) => {
@@ -1348,10 +1351,12 @@ export const useApp = create<AppState>((set, get) => ({
       }),
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     };
-    set(commit(next, get()));
+    set(commit(next, state));
   },
   toggleSelectedDoorSwingSide: () => {
-    const { plan, selectedItems } = get();
+    const state = get();
+    const { plan, selectedItems, liveDragItems } = state;
+    if (liveDragItems || !hasSelectedDoor(plan, selectedItems)) return;
     const next: Plan = {
       ...plan,
       items: plan.items.map((i) => {
@@ -1369,7 +1374,7 @@ export const useApp = create<AppState>((set, get) => ({
       }),
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     };
-    set(commit(next, get()));
+    set(commit(next, state));
   },
   themeMode: initialTheme,
   setThemeMode: (m) => {

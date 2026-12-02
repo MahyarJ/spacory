@@ -308,10 +308,7 @@ export function FloorPlan() {
     outdoorPress.current = null;
     setOutdoorPreview(undefined);
   }, []);
-  const [outdoorCursor, setOutdoorCursor] = useState<{
-    world: Point;
-    pointerType: string;
-  } | null>(null);
+  const [outdoorCursor, setOutdoorCursor] = useState<Point | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [dragging, setDragging] = useState<boolean>(false);
   const selectionDrag = useRef<{
@@ -782,20 +779,6 @@ export function FloorPlan() {
     useApp.getState().beginLiveDrag();
   };
 
-  const outdoorDraftTarget = (world: Point, pointerType: string) => {
-    const point = snapToGrid(world, plan.meta.gridSize);
-    const start = outdoorDraft[0];
-    const closes =
-      canCloseOutdoorDraft &&
-      (sameOutdoorPoint(point, start) ||
-        pickOutdoorVertex(
-          outdoorDraft,
-          world,
-          outdoorHitTolerance(pointerType, view.scale),
-        ) === 0);
-    return { point: closes ? start : point, closes };
-  };
-
   const outdoorDragPoints = (
     press: Extract<OutdoorPress, { outline: OutdoorOutline }>,
     event: React.PointerEvent<SVGSVGElement>,
@@ -1181,7 +1164,7 @@ export function FloorPlan() {
         (e.pointerType !== "touch" && e.buttons === 0) ||
         outdoorPress.current?.pointerId === e.pointerId
       ) {
-        setOutdoorCursor({ world, pointerType: e.pointerType });
+        setOutdoorCursor(world);
       }
       return;
     }
@@ -1337,8 +1320,9 @@ export function FloorPlan() {
         ) <= TAP_THRESHOLD
       ) {
         const world = toWorld(e.clientX, e.clientY);
-        const { point, closes } = outdoorDraftTarget(world, e.pointerType);
-        if (closes) state.finishOutdoorOutline(true);
+        const point = snapToGrid(world, plan.meta.gridSize);
+        if (canCloseOutdoorDraft && sameOutdoorPoint(point, outdoorDraft[0]))
+          state.finishOutdoorOutline(true);
         else state.addOutdoorPoint(point);
       }
       return;
@@ -1579,8 +1563,7 @@ export function FloorPlan() {
     if (tool !== "outdoor" || !last) return null;
     const next =
       outdoorCursor && !isPanning
-        ? outdoorDraftTarget(outdoorCursor.world, outdoorCursor.pointerType)
-            .point
+        ? snapToGrid(outdoorCursor, plan.meta.gridSize)
         : null;
     return (
       <g
