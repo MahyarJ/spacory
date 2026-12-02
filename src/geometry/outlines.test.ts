@@ -1,5 +1,5 @@
 import { coercePlan, parsePlan, serializePlan } from "@app/io";
-import { createInitialPlan } from "@app/schema";
+import { createInitialPlan, type Point } from "@app/schema";
 import { describe, expect, it } from "vitest";
 import { getPlanBounds } from "./bounds";
 import { buildExportSvg } from "./exportSvg";
@@ -150,7 +150,7 @@ describe("outlines", () => {
         paintedWalls: [wall],
         maxDistance: 25,
       })?.distance,
-    ).toBeCloseTo(Math.hypot(15, 10));
+    ).toBeCloseTo(Math.hypot(15 - 1.5 * Math.SQRT2, 10) + 1.5);
     expect(
       nearestOutlineStroke([diagonal], touch, {
         paintedWalls: [wall, overlappingWall],
@@ -162,7 +162,7 @@ describe("outlines", () => {
         paintedWalls: [wall, overlappingWall],
         maxDistance: 35,
       })?.distance,
-    ).toBeCloseTo(Math.hypot(30, 5));
+    ).toBeCloseTo(Math.hypot(30 - 1.5 * Math.SQRT2, 5) + 1.5);
   });
 
   it.each([
@@ -197,6 +197,54 @@ describe("outlines", () => {
       },
     );
     expect(hit).toEqual(exposed ? { outline, distance: 125 - y } : undefined);
+  });
+
+  it.each([
+    0,
+    Math.PI / 5,
+  ])("measures touch reach to the exposed round cap and rejects a buried seam at angle %f", (angle) => {
+    const rotate = ({ x, y }: Point) => ({
+      x: x * Math.cos(angle) - y * Math.sin(angle),
+      y: x * Math.sin(angle) + y * Math.cos(angle),
+    });
+    const outline = {
+      ...open,
+      points: [
+        { x: 140, y: 120 },
+        { x: 300, y: 120 },
+      ].map(rotate),
+    };
+    const wall = [
+      { x: 0, y: 79 },
+      { x: 440, y: 79 },
+      { x: 440, y: 121 },
+      { x: 0, y: 121 },
+    ].map(rotate);
+    const adjoiningWall = [
+      { x: 0, y: 121 },
+      { x: 0, y: 124 },
+      { x: 440, y: 124 },
+      { x: 440, y: 121 },
+    ].map(rotate);
+    const touch = rotate({ x: 310, y: 125 });
+    const capReach = Math.hypot(10 - Math.sqrt(1.5 ** 2 - 1), 4) + 1.5;
+    expect(
+      nearestOutlineStroke([outline], touch, {
+        paintedWalls: [wall],
+        maxDistance: capReach + 0.01,
+      })?.distance,
+    ).toBeCloseTo(capReach);
+    expect(
+      nearestOutlineStroke([outline], touch, {
+        paintedWalls: [wall],
+        maxDistance: capReach - 0.01,
+      }),
+    ).toBeUndefined();
+    expect(
+      nearestOutlineStroke([outline], touch, {
+        paintedWalls: [wall, adjoiningWall],
+      }),
+    ).toBeUndefined();
   });
 
   it("marquee-selects the closing segment only on a closed outline", () => {

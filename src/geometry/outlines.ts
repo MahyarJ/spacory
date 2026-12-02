@@ -1,7 +1,6 @@
 import type { Outline, Point } from "@app/schema";
-import { distToSegment, nearestPointOnSegment } from "./hit";
-import { pointInPolygon } from "./polygon";
 import { type rectFrom, segmentIntersectsRect } from "./rect";
+import { roundStrokeHitDistance } from "./roundStrokeHit";
 
 export const OUTLINE_STROKE_WIDTH = 3;
 export const OUTLINE_VERTEX_RADIUS_PX = 6;
@@ -21,48 +20,6 @@ export function isValidOutline(points: Point[], closed: boolean): boolean {
 
 export function translateOutlinePoints(points: Point[], delta: Point): Point[] {
   return points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }));
-}
-
-function distanceToExposedSegment(
-  world: Point,
-  a: Point,
-  b: Point,
-  paintedWalls: readonly (readonly Point[])[],
-): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const cuts = [0, 1];
-  for (const wall of paintedWalls) {
-    for (const [index, corner] of wall.entries()) {
-      const next = wall[(index + 1) % wall.length];
-      const ex = next.x - corner.x;
-      const ey = next.y - corner.y;
-      const cross = dx * ey - dy * ex;
-      if (cross === 0) continue;
-
-      const ox = corner.x - a.x;
-      const oy = corner.y - a.y;
-      const t = (ox * ey - oy * ex) / cross;
-      const u = (ox * dy - oy * dx) / cross;
-      if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
-    }
-  }
-  cuts.sort((x, y) => x - y);
-
-  // Between wall boundaries the segment is either exposed or inside the
-  // union of wall fills. Test the interior so a boundary can end an exposed run.
-  const at = (t: number) => ({ x: a.x + t * dx, y: a.y + t * dy });
-  let closest = Infinity;
-  for (let i = 1; i < cuts.length; i++) {
-    const start = cuts[i - 1];
-    const end = cuts[i];
-    if (start === end) continue;
-    const midpoint = at((start + end) / 2);
-    if (!paintedWalls.some((wall) => pointInPolygon(midpoint, wall, true))) {
-      closest = Math.min(closest, distToSegment(world, at(start), at(end)));
-    }
-  }
-  return closest;
 }
 
 /** Find the nearest stroke, preferring the topmost outline on exact ties. */
@@ -86,26 +43,15 @@ export function nearestOutlineStroke(
       const next = points[index + 1] ?? (closed ? points[0] : undefined);
       if (!next) return closest;
 
-      const projected = nearestPointOnSegment(world, point, next);
-      const dx = world.x - projected.x;
-      const dy = world.y - projected.y;
-      let distance = Math.hypot(dx, dy);
-      if (distance > reach || distance >= closest) return closest;
-      if (distance > strokeRadius && paintedWalls.length > 0) {
-        // Check the paint facing the pointer. The centerline can sit behind
-        // a wall while part of the round stroke still extends past its face.
-        const ratio = strokeRadius / distance;
-        const paintedPoint = {
-          x: projected.x + dx * ratio,
-          y: projected.y + dy * ratio,
-        };
-        if (
-          paintedWalls.some((wall) => pointInPolygon(paintedPoint, wall, true))
-        ) {
-          distance = distanceToExposedSegment(world, point, next, paintedWalls);
-        }
-      }
-      return distance <= reach ? Math.min(closest, distance) : closest;
+      const distance = roundStrokeHitDistance(
+        world,
+        point,
+        next,
+        strokeRadius,
+        paintedWalls,
+        Math.min(reach, closest),
+      );
+      return Math.min(closest, distance);
     }, Infinity);
     if (distance < Infinity && (!nearest || distance <= nearest.distance)) {
       nearest = { outline, distance };

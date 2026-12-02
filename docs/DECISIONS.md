@@ -1025,10 +1025,10 @@ field `outdoorOutlines`. Placement uses the same grid as walls. A shared
 coordinate creates no attachment, so moving an outline vertex only moves its
 own edges. Walls cover outlines in the editor and exports. A covered outline
 keeps its coordinates and becomes visible when the wall moves away. Hit
-testing gives wall fills priority over covered strokes. Touch reach accounts
-for the painted stroke width along a wall face and exposed runs of a partly
-covered segment. Once selected, the outline's highlight draws above wall
-fills in the same selection layer as walls and openings. Painted wall
+testing gives wall fills priority over covered strokes. Touch reach measures
+distance to exposed stroke paint, including round ends and joins. Once
+selected, the outline's highlight draws above wall fills in the same
+selection layer as walls and openings. Painted wall
 handles take priority over the highlight where they overlap. Elsewhere, a
 direct hit on the highlight can move the outline.
 

@@ -663,6 +663,38 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it("touch-drags a partly exposed round outline end at low zoom", () => {
+    const outline = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 140, y: 120 },
+        { x: 300, y: 120 },
+      ],
+    };
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [{ ...wall(0, 100, 440, 100, "wall"), thickness: 42 }],
+      outdoorOutlines: [outline],
+    };
+    setup({ tool: "select", plan });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+
+    down(1, 62, 25);
+    move(1, 62, 33);
+    up(1, 62, 33);
+
+    expect(walls()).toEqual(plan.walls);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
+      { x: 140, y: 160 },
+      { x: 300, y: 160 },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it.each([
     { pointerType: "mouse", closed: false },
     { pointerType: "touch", closed: true },
