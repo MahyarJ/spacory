@@ -102,10 +102,10 @@ export function HintBar() {
     text = hasOutdoorDraft ? (
       <span>
         Return to the first point to close. Press <kbd>Esc</kbd> or choose{" "}
-        <strong>Outdoor outline</strong> again to finish open.
+        <strong>Outline</strong> again to finish open.
       </span>
     ) : (
-      <span>Click or tap to start an outdoor outline.</span>
+      <span>Click or tap to start an outline.</span>
     );
   } else if (tool === "wall") {
     text = (

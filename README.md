@@ -18,9 +18,9 @@ connected room structures.
 
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
-- **Outdoor outlines** — choose **Outdoor outline** and click or tap to add
-  grid-snapped points for a terrace, path, or carport. Return to the first
-  point to close the shape. Press Esc or choose **Outdoor outline** again to
+- **Outlines** — choose **Outline** and click or tap to add grid-snapped
+  points for features such as a rug, platform, terrace, or path. Return to
+  the first point to close the shape. Press Esc or choose **Outline** again to
   finish it open. In **Select**, drag a segment to move the whole outline or
   drag a handle to move a point. Arrow keys move outlines on their own or with
   other objects selected by Shift-click or marquee. Use **Remove** to delete
@@ -125,7 +125,7 @@ Then open the printed local URL.
 | --- | --- |
 | `Cmd/Ctrl+Z` | Undo |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo |
-| `Esc` | Finish an open outdoor outline, or cancel the current draw / drag |
+| `Esc` | Finish an open outline, or cancel the current draw / drag |
 | `Space` + drag | Pan without switching tools |
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |

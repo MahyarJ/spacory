@@ -1018,14 +1018,14 @@ countertop edge for orientation. Earlier draft sinks migrate to a nearby wall
 when there is room, while plans without a suitable wall keep their remaining
 content. Autosave resets undo and redo for timelines containing draft sinks.
 
-## Keep outdoor outlines independent of wall topology
+## Keep outlines independent of wall topology
 
-Store an outdoor outline as world-space vertices and a closure flag. Placement
-uses the same grid as walls. A shared coordinate creates no attachment, so
-moving an outline vertex only moves its own edges. Outlines paint over wall
-fills so lines along walls remain visible in the editor and exports. Picking
-on a wall gives the outline a narrow target around its stroke so the rest of
-the wall remains selectable.
+Store outlines as world-space vertices and a closure flag under the saved-plan
+field `outdoorOutlines`. Placement uses the same grid as walls. A shared
+coordinate creates no attachment, so moving an outline vertex only moves its
+own edges. Outlines paint over wall fills so lines along walls remain visible
+in the editor and exports. Picking on a wall gives the outline a narrow target
+around its stroke so the rest of the wall remains selectable.
 
 Draft vertices are separate from plan history until the outline finishes.
 A vertex drag edits one point. Segment drags and arrow nudges use the shared

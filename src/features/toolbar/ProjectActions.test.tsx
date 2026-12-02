@@ -226,7 +226,7 @@ describe("ProjectActions — Export menu", () => {
     expect(useApp.getState().plan).toBe(plan);
   });
 
-  it("uses the same outdoor linework for SVG download and PNG rasterization", async () => {
+  it("uses the same outline linework for SVG download and PNG rasterization", async () => {
     const plan = roomPlan();
     useApp.getState().loadPlan({
       ...plan,

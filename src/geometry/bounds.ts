@@ -26,7 +26,7 @@ export interface Bounds {
  * the opening's own length — so a door also contributes the exact extent of that
  * arc and its leaf lines (`getDoorSweepPoints`), which are already-drawn points
  * and so need no further padding. Fixtures contribute their rotated footprint,
- * plan labels contribute their full text box, and outdoor outlines include their stroke.
+ * plan labels contribute their full text box, and outline bounds include their stroke.
  * Returns null for an empty plan so callers can fall back to a default view instead of
  * trying to frame nothing.
  */

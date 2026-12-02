@@ -167,7 +167,7 @@ describe("FloorPlan touch gestures", () => {
   it.each([
     "mouse",
     "touch",
-  ])("creates and edits outdoor outlines with %s beside a house", (pointerType) => {
+  ])("creates and edits outlines with %s beside a house", (pointerType) => {
     const plan = enclosedPlan();
     setup({ plan });
     render(<Toolbar />);
@@ -183,15 +183,15 @@ describe("FloorPlan touch gestures", () => {
     const roomText = canvas.querySelector('[data-layer="rooms"]')?.textContent;
     expect(roomText).toBeTruthy();
 
-    fireEvent.click(button("Outdoor outline"));
+    fireEvent.click(button("Outline"));
     tap(137, 304);
     tap(140, 460);
     tap(280, 460);
     tap(283, 304);
     expect(outlines()).toBeUndefined();
-    if (pointerType === "touch") fireEvent.click(button("Outdoor outline"));
+    if (pointerType === "touch") fireEvent.click(button("Outline"));
     else fireEvent.keyDown(window, { key: "Escape" });
-    expect(button("Outdoor outline").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Outline").getAttribute("aria-pressed")).toBe("true");
     const open = outlines()?.[0];
     expect(open).toMatchObject({
       closed: false,
@@ -221,7 +221,7 @@ describe("FloorPlan touch gestures", () => {
       expect(guide?.getAttribute("y2")).toBe("360");
     }
     tap(522, 359);
-    expect(button("Outdoor outline").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Outline").getAttribute("aria-pressed")).toBe("true");
     const closed = outlines()?.[1];
     expect(closed).toMatchObject({ closed: true });
     expect(
@@ -732,7 +732,7 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().selectedOutlines.has(outline.id)).toBe(true);
   });
 
-  it("marquees a room's walls and its outdoor outlines and moves them as one selection", () => {
+  it("marquees a room's walls and nearby outlines and moves them as one selection", () => {
     const plan = enclosedPlan();
     plan.walls = plan.walls.map((w) =>
       wall(w.a.x + 80, w.a.y + 80, w.b.x + 80, w.b.y + 80, w.id),

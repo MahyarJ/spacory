@@ -16,7 +16,7 @@ const c = { x: 80, y: 220 };
 const open = { id: "path", points: [a, b, c], closed: false };
 const closed = { ...open, id: "terrace", closed: true };
 
-describe("outdoor outlines", () => {
+describe("outlines", () => {
   it("preserves both shapes in JSON and accepts a legacy plan without them", () => {
     const legacy = createInitialPlan();
     expect(parsePlan(serializePlan(legacy))).not.toHaveProperty(

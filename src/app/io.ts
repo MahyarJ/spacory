@@ -275,7 +275,7 @@ export function coercePlan(raw: unknown): Plan {
     outlines &&
     new Set(outlines.map(({ id }) => id)).size !== outlines.length
   ) {
-    throw new PlanParseError("Outdoor outline ids must be unique.");
+    throw new PlanParseError("Outline ids must be unique.");
   }
 
   // Drop items whose wall no longer exists to keep the renderer safe.
