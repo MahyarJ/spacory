@@ -1019,6 +1019,8 @@ export const useApp = create<AppState>((set, get) => ({
         : { canvasSize: size },
     ),
   fitView: (measureLabel, insets) => {
+    const { liveDragItems, cancelLiveDrag } = get();
+    if (liveDragItems) cancelLiveDrag();
     const { plan, canvasSize, setView } = get();
     const next = computeFitView(
       getPlanBounds(plan, measureLabel),
@@ -1027,7 +1029,8 @@ export const useApp = create<AppState>((set, get) => ({
       0,
       insets,
     );
-    setView(() => next);
+    // Give Fit its own viewport object even when the transform stays the same.
+    setView(() => ({ ...next }));
   },
   setIsPanning: (p) => set({ isPanning: p }),
   selectNone: () => set(emptySelection()),

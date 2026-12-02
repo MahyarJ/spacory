@@ -580,6 +580,125 @@ describe("FloorPlan touch gestures", () => {
     expect(persisted?.past).toHaveLength(0);
   });
 
+  it("fits the original outline bounds after canceling a translated preview", () => {
+    const outline = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
+    });
+    render(<BottomControls />);
+    act(() => useApp.getState().setCanvasSize({ width: 400, height: 300 }));
+    const clickFit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+    clickFit();
+    const expected = view();
+    act(() => useApp.getState().setView(() => DEFAULT_VIEW));
+
+    down(1, 300, 100);
+    move(1, 600, 100);
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points[0].x).toBe(400);
+    clickFit();
+    up(1, 600, 100);
+
+    expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
+    expect(view()).toEqual(expected);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+  });
+
+  it.each([
+    "segment",
+    "vertex",
+  ])("cancels a %s drag when Fit leaves the viewport unchanged", (target) => {
+    const outline = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 100, y: 140 },
+        { x: 200, y: 140 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...enclosedPlan(), outdoorOutlines: [outline] },
+    });
+    render(<BottomControls />);
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    const clickFit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+    clickFit();
+    const expected = view();
+    const segmentX = Math.round(expected.panX + 150 * expected.scale);
+    const startY = Math.round(expected.panY + 140 * expected.scale);
+    down(1, segmentX, startY);
+    up(1, segmentX, startY);
+    const startX =
+      target === "segment"
+        ? segmentX
+        : Math.round(expected.panX + 100 * expected.scale);
+    const renderedPoints = () =>
+      canvas.querySelector('[data-outline-id="path"]')?.getAttribute("points");
+    const originalPoints = renderedPoints();
+    expect(originalPoints).toBe("100,140 200,140");
+    down(1, startX, startY);
+    move(1, startX + 80, startY + 80);
+    expect(renderedPoints()).not.toBe(originalPoints);
+
+    clickFit();
+    expect(view()).toEqual(expected);
+    expect(renderedPoints()).toBe(originalPoints);
+    up(1, startX + 80, startY + 80);
+    expect(useApp.getState().plan.outdoorOutlines).toEqual([outline]);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+  });
+
+  it.each([
+    100, 40,
+  ])("translates a selected %d cm segment at low zoom and keeps its handles editable", (length) => {
+    const outline = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 100 + length, y: 100 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const midpointX = 20 + length / 10;
+    down(1, midpointX, 20);
+    up(1, midpointX, 20);
+    expect(useApp.getState().selectedOutlines.has(outline.id)).toBe(true);
+
+    down(1, midpointX, 20);
+    move(1, midpointX + 8, 32);
+    up(1, midpointX + 8, 32);
+    const points = () => useApp.getState().plan.outdoorOutlines?.[0].points;
+    expect(points()).toEqual([
+      { x: 140, y: 160 },
+      { x: 140 + length, y: 160 },
+    ]);
+
+    down(1, 28, 32);
+    move(1, 28, 44);
+    up(1, 28, 44);
+    expect(points()).toEqual([
+      { x: 140, y: 220 },
+      { x: 140 + length, y: 160 },
+    ]);
+  });
+
   it("nudges a selected outline with the same arrow steps as walls", () => {
     const outline = {
       id: "terrace",

@@ -1,6 +1,9 @@
 import type { OutdoorOutline, Point } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
-import { OUTDOOR_STROKE_WIDTH } from "@geometry/outdoorOutlines";
+import {
+  OUTDOOR_STROKE_WIDTH,
+  outdoorVertexRadius,
+} from "@geometry/outdoorOutlines";
 
 export function OutdoorOutlinesLayer({
   outlines,
@@ -42,30 +45,35 @@ export function OutdoorOutlinesLayer({
 
 export function OutdoorPointHandles({
   points,
+  closed = false,
   scale,
   highlightedIndex,
 }: {
   points: Point[];
+  closed?: boolean;
   scale: number;
   highlightedIndex?: number;
 }) {
   return (
     <g data-layer="outdoor-point-handles" pointerEvents="none">
-      {points.map(({ x, y }, index) => (
-        <circle
-          // Point indices stay stable through a drag, including in the preview.
-          // biome-ignore lint/suspicious/noArrayIndexKey: Vertices are edited in place.
-          key={index}
-          cx={x}
-          cy={y}
-          r={5 / scale}
-          fill={
-            index === highlightedIndex ? "var(--sp-accent)" : "var(--sp-bg)"
-          }
-          stroke="var(--sp-accent)"
-          strokeWidth={2 / scale}
-        />
-      ))}
+      {points.map(({ x, y }, index) => {
+        const radius = outdoorVertexRadius(points, index, closed, 6 / scale);
+        return (
+          <circle
+            // Point indices stay stable through a drag, including in the preview.
+            // biome-ignore lint/suspicious/noArrayIndexKey: Vertices are edited in place.
+            key={index}
+            cx={x}
+            cy={y}
+            r={(5 * radius) / 6}
+            fill={
+              index === highlightedIndex ? "var(--sp-accent)" : "var(--sp-bg)"
+            }
+            stroke="var(--sp-accent)"
+            strokeWidth={radius / 3}
+          />
+        );
+      })}
     </g>
   );
 }

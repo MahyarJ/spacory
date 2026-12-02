@@ -6,6 +6,7 @@ import { buildExportSvg } from "./exportSvg";
 import {
   hitOutdoorOutline,
   outdoorOutlineIntersectsRect,
+  outdoorVertexRadius,
   pickOutdoorVertex,
 } from "./outdoorOutlines";
 
@@ -73,12 +74,17 @@ describe("outdoor outlines", () => {
     expect(outdoorOutlineIntersectsRect(closed, marquee)).toBe(true);
   });
 
+  it("caps both handles where a short closing edge meets them", () => {
+    const points = [a, b, { x: a.x, y: a.y + 12 }];
+    expect(outdoorVertexRadius(points, 0, false, 20)).toBe(20);
+    expect(outdoorVertexRadius(points, 0, true, 20)).toBe(4);
+    expect(outdoorVertexRadius(points, 2, true, 20)).toBe(4);
+  });
+
   it("picks the nearest vertex when multiple handles are within reach", () => {
-    expect(pickOutdoorVertex(open.points, b, 130)).toBe(1);
-    expect(pickOutdoorVertex(open.points, { x: 81, y: 210 }, 130)).toBe(2);
-    expect(pickOutdoorVertex(open.points, { x: 20, y: 100 }, 65)).toBe(0);
-    expect(
-      pickOutdoorVertex(open.points, { x: -40, y: 180 }, 7),
-    ).toBeUndefined();
+    expect(pickOutdoorVertex(open, b, 130)).toBe(1);
+    expect(pickOutdoorVertex(open, { x: 81, y: 210 }, 130)).toBe(2);
+    expect(pickOutdoorVertex(open, { x: 20, y: 100 }, 65)).toBeUndefined();
+    expect(pickOutdoorVertex(open, { x: -40, y: 180 }, 7)).toBeUndefined();
   });
 });

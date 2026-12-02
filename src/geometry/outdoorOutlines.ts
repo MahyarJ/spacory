@@ -49,9 +49,28 @@ export function outdoorOutlineIntersectsRect(
   return someOutlineEdge(outline, (a, b) => segmentIntersectsRect(a, b, rect));
 }
 
+/** Keep each edge’s middle third clear of its own vertex handles. */
+export function outdoorVertexRadius(
+  points: Point[],
+  index: number,
+  closed: boolean,
+  limit: number,
+): number {
+  const point = points[index];
+  const previous = points[index - 1] ?? (closed ? points.at(-1) : undefined);
+  const next = points[index + 1] ?? (closed ? points[0] : undefined);
+  return Math.min(
+    limit,
+    previous
+      ? Math.hypot(point.x - previous.x, point.y - previous.y) / 3
+      : Infinity,
+    next ? Math.hypot(point.x - next.x, point.y - next.y) / 3 : Infinity,
+  );
+}
+
 /** Pick the closest handle in range, keeping vertex order for exact ties. */
 export function pickOutdoorVertex(
-  points: Point[],
+  { points, closed }: OutdoorOutline,
   world: Point,
   tolerance: number,
 ): number | undefined {
@@ -59,7 +78,10 @@ export function pickOutdoorVertex(
   let bestDistance = Infinity;
   for (const [index, point] of points.entries()) {
     const distance = Math.hypot(point.x - world.x, point.y - world.y);
-    if (distance <= tolerance && distance < bestDistance) {
+    if (
+      distance < bestDistance &&
+      distance <= outdoorVertexRadius(points, index, closed, tolerance)
+    ) {
       nearest = index;
       bestDistance = distance;
     }

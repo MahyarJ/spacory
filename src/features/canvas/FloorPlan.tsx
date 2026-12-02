@@ -361,12 +361,8 @@ export function FloorPlan() {
   useEffect(
     () =>
       useApp.subscribe((state, previous) => {
-        const { view } = state;
-        const before = previous.view;
         if (
-          view.scale !== before.scale ||
-          view.panX !== before.panX ||
-          view.panY !== before.panY ||
+          state.view !== previous.view ||
           state.tool !== previous.tool ||
           state.outdoorDraft !== previous.outdoorDraft ||
           state.selectedOutlines !== previous.selectedOutlines
@@ -861,11 +857,7 @@ export function FloorPlan() {
     if (tool === "select") {
       const tolerance = outdoorHitTolerance(e.pointerType, view.scale);
       if (e.button === 0 && selectedOutline) {
-        const index = pickOutdoorVertex(
-          selectedOutline.points,
-          world,
-          tolerance,
-        );
+        const index = pickOutdoorVertex(selectedOutline, world, tolerance);
         if (index !== undefined) {
           outdoorPress.current = {
             pointerId: e.pointerId,
@@ -1720,6 +1712,7 @@ export function FloorPlan() {
           {selectedOutline && (
             <OutdoorPointHandles
               points={(editedOutline ?? selectedOutline).points}
+              closed={selectedOutline.closed}
               scale={view.scale}
             />
           )}

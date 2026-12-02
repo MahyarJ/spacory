@@ -1031,5 +1031,7 @@ Draft vertices are separate from plan history until the outline finishes.
 A vertex drag edits one point. Segment drags and arrow nudges use the shared
 selection path, moving outlines and selected walls together in one history
 entry. A drag computes each preview from the starting geometry so returning
-to the start restores it. Changing the viewport cancels an active outline
-drag and keeps any already placed draft vertices.
+to the start restores it. Fit rolls back a live edit before measuring the
+plan. Viewport changes cancel an active outline drag and keep any already
+placed draft vertices. Vertex handles leave the middle third of short edges
+available for segment drags.
