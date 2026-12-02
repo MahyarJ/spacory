@@ -37,7 +37,7 @@ function ToolButton({
 }: DrawingTool & { className?: string }) {
   const active = useApp((s) => s.tool === tool);
   const setTool = useApp((s) => s.setTool);
-  const finishOutdoorOutline = useApp((s) => s.finishOutdoorOutline);
+  const finishOutline = useApp((s) => s.finishOutline);
 
   return (
     <IconButton
@@ -45,7 +45,7 @@ function ToolButton({
       label={label}
       aria-pressed={active}
       onClick={() => {
-        if (active && tool === "outdoor") finishOutdoorOutline(false);
+        if (active && tool === "outline") finishOutline(false);
         else setTool(tool);
       }}
     >
@@ -92,7 +92,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="select" label="Select" icon={MousePointer2} />
       <ToolButton tool="pan" label="Pan" icon={Hand} />
       <ToolButton tool="wall" label="Wall" icon={BrickWall} />
-      <ToolButton tool="outdoor" label="Outline" icon={Route} />
+      <ToolButton tool="outline" label="Outline" icon={Route} />
       <ToolButton tool="door" label="Door" icon={DoorOpen} />
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>

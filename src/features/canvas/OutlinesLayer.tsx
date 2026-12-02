@@ -1,16 +1,16 @@
-import type { OutdoorOutline, Point } from "@app/schema";
+import type { Outline, Point } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
 import {
-  OUTDOOR_STROKE_WIDTH,
-  OUTDOOR_VERTEX_RADIUS_PX,
-  outdoorVertexRadius,
-} from "@geometry/outdoorOutlines";
+  OUTLINE_STROKE_WIDTH,
+  OUTLINE_VERTEX_RADIUS_PX,
+  outlineVertexRadius,
+} from "@geometry/outlines";
 
 export function OutlineStroke({
   outline,
   highlighted = false,
 }: {
-  outline: OutdoorOutline;
+  outline: Outline;
   highlighted?: boolean;
 }) {
   const { id, closed, points } = outline;
@@ -26,7 +26,7 @@ export function OutlineStroke({
           ? "var(--sp-accent)"
           : "color-mix(in srgb, var(--sp-wall) 65%, var(--sp-bg))"
       }
-      strokeWidth={OUTDOOR_STROKE_WIDTH}
+      strokeWidth={OUTLINE_STROKE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
       pointerEvents="none"
@@ -34,17 +34,17 @@ export function OutlineStroke({
   );
 }
 
-export function OutdoorOutlinesLayer({
+export function OutlinesLayer({
   outlines,
   preview,
 }: {
-  outlines?: OutdoorOutline[];
-  preview?: OutdoorOutline;
+  outlines?: Outline[];
+  preview?: Outline;
 }) {
   if (!outlines?.length) return null;
 
   return (
-    <g data-layer="outdoor-outlines">
+    <g data-layer="outlines">
       {outlines.map((outline) => (
         <OutlineStroke
           key={outline.id}
@@ -55,7 +55,7 @@ export function OutdoorOutlinesLayer({
   );
 }
 
-export function OutdoorPointHandles({
+export function OutlinePointHandles({
   points,
   closed = false,
   scale,
@@ -67,13 +67,13 @@ export function OutdoorPointHandles({
   highlightedIndex?: number;
 }) {
   return (
-    <g data-layer="outdoor-point-handles" pointerEvents="none">
+    <g data-layer="outline-point-handles" pointerEvents="none">
       {points.map(({ x, y }, index) => {
-        const radius = outdoorVertexRadius(
+        const radius = outlineVertexRadius(
           points,
           index,
           closed,
-          OUTDOOR_VERTEX_RADIUS_PX / scale,
+          OUTLINE_VERTEX_RADIUS_PX / scale,
         );
         return (
           <circle

@@ -5,7 +5,7 @@ export interface Point {
   y: number;
 }
 
-export interface OutdoorOutline {
+export interface Outline {
   id: string;
   points: Point[];
   closed: boolean;
@@ -98,7 +98,8 @@ export interface Plan {
   roomNames?: RoomName[];
   labels?: PlanLabel[];
   fixtures?: Fixture[];
-  outdoorOutlines?: OutdoorOutline[];
+  /** Saved plan field used by JSON exports and autosaved undo patches. */
+  outdoorOutlines?: Outline[];
 }
 
 export const DEFAULT_PLAN_NAME = "Untitled";

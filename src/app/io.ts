@@ -1,13 +1,13 @@
 import { pickFixtureMount } from "@geometry/fixtures";
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
-import { isOutdoorOutline } from "@geometry/outdoorOutlines";
+import { isValidOutline } from "@geometry/outlines";
 import { isPlanLabelText } from "./planLabel";
 import {
   createInitialPlan,
   type Fixture,
   type Item,
   MIN_FIXTURE_DIMENSION,
-  type OutdoorOutline,
+  type Outline,
   type Plan,
   type PlanLabel,
   type Point,
@@ -47,7 +47,7 @@ function asPoint(v: unknown, where: string): Point {
   return { x: v.x, y: v.y };
 }
 
-function asOutdoorOutline(v: unknown, i: number): OutdoorOutline {
+function asOutline(v: unknown, i: number): Outline {
   const where = `outdoorOutlines[${i}]`;
   if (
     !isObject(v) ||
@@ -63,7 +63,7 @@ function asOutdoorOutline(v: unknown, i: number): OutdoorOutline {
   const points = v.points.map((point, index) =>
     asPoint(point, `${where}.points[${index}]`),
   );
-  if (!isOutdoorOutline(points, v.closed)) {
+  if (!isValidOutline(points, v.closed)) {
     throw new PlanParseError(
       `${where} needs at least two distinct points if open or three if closed, with no zero-length edges`,
     );
@@ -266,11 +266,11 @@ export function coercePlan(raw: unknown): Plan {
     throw new PlanParseError("Fixture ids must be unique.");
   }
 
-  const { outdoorOutlines } = raw;
-  if (outdoorOutlines !== undefined && !Array.isArray(outdoorOutlines)) {
+  const { outdoorOutlines: rawOutlines } = raw;
+  if (rawOutlines !== undefined && !Array.isArray(rawOutlines)) {
     throw new PlanParseError('"outdoorOutlines" must be an array.');
   }
-  const outlines = outdoorOutlines?.map(asOutdoorOutline);
+  const outlines = rawOutlines?.map(asOutline);
   if (
     outlines &&
     new Set(outlines.map(({ id }) => id)).size !== outlines.length

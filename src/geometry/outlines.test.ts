@@ -4,16 +4,16 @@ import { describe, expect, it } from "vitest";
 import { getPlanBounds } from "./bounds";
 import { buildExportSvg } from "./exportSvg";
 import {
-  nearestOutdoorOutline,
-  outdoorOutlineIntersectsRect,
-  outdoorVertexRadius,
-  pickOutdoorVertex,
-} from "./outdoorOutlines";
+  nearestOutlineStroke,
+  outlineIntersectsRect,
+  outlineVertexRadius,
+  pickOutlineVertex,
+} from "./outlines";
 
 const a = { x: -40, y: 100 };
 const b = { x: 80, y: 100 };
 const c = { x: 80, y: 220 };
-const open = { id: "path", points: [a, b, c], closed: false };
+const open = { id: "outdoor_path", points: [a, b, c], closed: false };
 const closed = { ...open, id: "terrace", closed: true };
 
 describe("outlines", () => {
@@ -23,10 +23,9 @@ describe("outlines", () => {
       "outdoorOutlines",
     );
     const plan = { ...legacy, outdoorOutlines: [open, closed] };
-    expect(parsePlan(serializePlan(plan)).outdoorOutlines).toEqual([
-      open,
-      closed,
-    ]);
+    const json = serializePlan(plan);
+    expect(JSON.parse(json)).toHaveProperty("outdoorOutlines", [open, closed]);
+    expect(parsePlan(json).outdoorOutlines).toEqual([open, closed]);
   });
 
   it.each(
@@ -40,9 +39,9 @@ describe("outlines", () => {
       [{ ...open, closed: "false" }],
       [{ ...open, id: " " }],
     ].map((value) => [value]),
-  )("rejects malformed outline data (%j)", (outdoorOutlines) => {
+  )("rejects malformed outline data (%j)", (invalidOutlines) => {
     expect(() =>
-      coercePlan({ ...createInitialPlan(), outdoorOutlines }),
+      coercePlan({ ...createInitialPlan(), outdoorOutlines: invalidOutlines }),
     ).toThrow(/outline/i);
   });
 
@@ -57,18 +56,18 @@ describe("outlines", () => {
     const svg = buildExportSvg(plan, 0);
     expect(svg).toMatchObject({ width: 123, height: 123 });
     expect(svg.markup).toContain(
-      '<g data-layer="outdoor-outlines" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="-40,100 80,100 80,220" /><polygon points="-40,100 80,100 80,220" /></g>',
+      '<g data-layer="outlines" fill="none" stroke="#64748b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="-40,100 80,100 80,220" /><polygon points="-40,100 80,100 80,220" /></g>',
     );
     expect(svg.markup).toContain('<g data-layer="room-areas"></g>');
   });
 
   it("finds the nearer outline using the closing edge of a polygon", () => {
     const onClosingEdge = { x: 20, y: 160 };
-    expect(nearestOutdoorOutline([closed, open], onClosingEdge)).toEqual({
+    expect(nearestOutlineStroke([closed, open], onClosingEdge)).toEqual({
       outline: closed,
       distance: 0,
     });
-    expect(nearestOutdoorOutline([open], onClosingEdge)?.distance).toBe(60);
+    expect(nearestOutlineStroke([open], onClosingEdge)?.distance).toBe(60);
   });
 
   it("ignores padding behind a wall and keeps the exposed stroke edge hittable", () => {
@@ -96,10 +95,10 @@ describe("outlines", () => {
       ],
     };
     expect(
-      nearestOutdoorOutline([covered], { x: 100, y: 6 }, { paintedWalls }),
+      nearestOutlineStroke([covered], { x: 100, y: 6 }, { paintedWalls }),
     ).toBeUndefined();
     expect(
-      nearestOutdoorOutline(
+      nearestOutlineStroke(
         [exposed, covered],
         { x: 100, y: 6 },
         { paintedWalls },
@@ -114,34 +113,34 @@ describe("outlines", () => {
       ],
     };
     expect(
-      nearestOutdoorOutline([straddling], { x: 100, y: 5.5 }, { paintedWalls })
+      nearestOutlineStroke([straddling], { x: 100, y: 5.5 }, { paintedWalls })
         ?.outline,
     ).toBe(straddling);
   });
 
   it("breaks exact stroke ties by draw order", () => {
     const onBoth = { x: 20, y: 100 };
-    expect(nearestOutdoorOutline([open, closed], onBoth)?.outline).toBe(closed);
-    expect(nearestOutdoorOutline([closed, open], onBoth)?.outline).toBe(open);
+    expect(nearestOutlineStroke([open, closed], onBoth)?.outline).toBe(closed);
+    expect(nearestOutlineStroke([closed, open], onBoth)?.outline).toBe(open);
   });
 
   it("marquee-selects the closing segment only on a closed outline", () => {
     const marquee = { x: 15, y: 155, w: 10, h: 10 };
-    expect(outdoorOutlineIntersectsRect(open, marquee)).toBe(false);
-    expect(outdoorOutlineIntersectsRect(closed, marquee)).toBe(true);
+    expect(outlineIntersectsRect(open, marquee)).toBe(false);
+    expect(outlineIntersectsRect(closed, marquee)).toBe(true);
   });
 
   it("caps both handles where a short closing edge meets them", () => {
     const points = [a, b, { x: a.x, y: a.y + 12 }];
-    expect(outdoorVertexRadius(points, 0, false, 20)).toBe(20);
-    expect(outdoorVertexRadius(points, 0, true, 20)).toBe(4);
-    expect(outdoorVertexRadius(points, 2, true, 20)).toBe(4);
+    expect(outlineVertexRadius(points, 0, false, 20)).toBe(20);
+    expect(outlineVertexRadius(points, 0, true, 20)).toBe(4);
+    expect(outlineVertexRadius(points, 2, true, 20)).toBe(4);
   });
 
   it("picks the nearest vertex when multiple handles are within reach", () => {
-    expect(pickOutdoorVertex(open, b, 130)).toBe(1);
-    expect(pickOutdoorVertex(open, { x: 81, y: 210 }, 130)).toBe(2);
-    expect(pickOutdoorVertex(open, { x: 20, y: 100 }, 65)).toBeUndefined();
-    expect(pickOutdoorVertex(open, { x: -40, y: 180 }, 7)).toBeUndefined();
+    expect(pickOutlineVertex(open, b, 130)).toBe(1);
+    expect(pickOutlineVertex(open, { x: 81, y: 210 }, 130)).toBe(2);
+    expect(pickOutlineVertex(open, { x: 20, y: 100 }, 65)).toBeUndefined();
+    expect(pickOutlineVertex(open, { x: -40, y: 180 }, 7)).toBeUndefined();
   });
 });

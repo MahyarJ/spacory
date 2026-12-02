@@ -179,7 +179,7 @@ describe("FloorPlan touch gestures", () => {
     };
     const outlines = () => useApp.getState().plan.outdoorOutlines;
     const renderedLinework = () =>
-      canvas.querySelector('[data-layer="outdoor-outlines"]')!;
+      canvas.querySelector('[data-layer="outlines"]')!;
     const roomText = canvas.querySelector('[data-layer="rooms"]')?.textContent;
     expect(roomText).toBeTruthy();
 
@@ -215,7 +215,7 @@ describe("FloorPlan touch gestures", () => {
     tap(1100, 680);
     move(1, 522, 359, { pointerType, buttons: 0 });
     if (pointerType === "mouse") {
-      const guide = canvas.querySelector('[data-layer="outdoor-draft"] line');
+      const guide = canvas.querySelector('[data-layer="outline-draft"] line');
       expect(guide?.getAttribute("stroke-dasharray")).toBe("6 4");
       expect(guide?.getAttribute("x2")).toBe("520");
       expect(guide?.getAttribute("y2")).toBe("360");
@@ -235,7 +235,7 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.click(button("Select"));
     tap(210, 460);
     expect(
-      canvas.querySelectorAll('[data-layer="outdoor-point-handles"] circle'),
+      canvas.querySelectorAll('[data-layer="outline-point-handles"] circle'),
     ).toHaveLength(4);
 
     down(1, 140, 460, { pointerType });
@@ -287,7 +287,7 @@ describe("FloorPlan touch gestures", () => {
     "mouse",
     "touch",
   ])("places a point near the start at low zoom with %s", (pointerType) => {
-    setup({ tool: "outdoor" });
+    setup({ tool: "outline" });
     act(() =>
       useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
     );
@@ -301,21 +301,21 @@ describe("FloorPlan touch gestures", () => {
     tap(60, 60);
     if (pointerType === "mouse") {
       move(1, 20, 28, { pointerType, buttons: 0 });
-      const guide = canvas.querySelector('[data-layer="outdoor-draft"] line');
+      const guide = canvas.querySelector('[data-layer="outline-draft"] line');
       expect(guide?.getAttribute("y2")).toBe("140");
     }
     tap(20, 28);
     expect(useApp.getState().plan.outdoorOutlines).toBeUndefined();
     expect(
       canvas
-        .querySelector('[data-layer="outdoor-draft"] polyline')
+        .querySelector('[data-layer="outline-draft"] polyline')
         ?.getAttribute("points"),
     ).toBe("100,100 300,100 300,300 100,140");
 
     tap(21, 21);
     expect(
       canvas
-        .querySelector('[data-layer="outdoor-outlines"] polygon')
+        .querySelector('[data-layer="outlines"] polygon')
         ?.getAttribute("points"),
     ).toBe("100,100 300,100 300,300 100,140");
     expect(loadPersistedHistory()?.past).toHaveLength(1);
@@ -324,7 +324,7 @@ describe("FloorPlan touch gestures", () => {
   it("reveals a covered outline in place when the wall moves away", () => {
     const plan = enclosedPlan();
     plan.walls[2] = { ...plan.walls[2], thickness: 30 };
-    setup({ tool: "outdoor", plan });
+    setup({ tool: "outline", plan });
     const tap = (x: number, y: number) => {
       down(1, x, y);
       up(1, x, y);
@@ -348,10 +348,10 @@ describe("FloorPlan touch gestures", () => {
     ]);
     const wallsLayer = canvas.querySelector('[data-layer="walls"]');
     expect(wallsLayer?.previousElementSibling?.getAttribute("data-layer")).toBe(
-      "outdoor-outlines",
+      "outlines",
     );
     const exportMarkup = buildExportSvg(useApp.getState().plan).markup;
-    expect(exportMarkup.indexOf('data-layer="outdoor-outlines"')).toBeLessThan(
+    expect(exportMarkup.indexOf('data-layer="outlines"')).toBeLessThan(
       exportMarkup.indexOf('data-layer="walls"'),
     );
     expect(walls()).toEqual(plan.walls);
@@ -561,7 +561,7 @@ describe("FloorPlan touch gestures", () => {
     );
     expect(
       canvas
-        .querySelector('[data-layer="outdoor-point-handles"] circle')
+        .querySelector('[data-layer="outline-point-handles"] circle')
         ?.getAttribute("cx"),
     ).toBe("140.5");
     up(1, x + 33, y + 43, pointerType);
@@ -1120,7 +1120,7 @@ describe("FloorPlan touch gestures", () => {
       ),
     ).toHaveLength(2);
     expect(
-      canvas.querySelector('[data-layer="outdoor-point-handles"]'),
+      canvas.querySelector('[data-layer="outline-point-handles"]'),
     ).toBeNull();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
@@ -1292,7 +1292,7 @@ describe("FloorPlan touch gestures", () => {
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const points = () =>
       canvas
-        .querySelector('[data-layer="outdoor-outlines"] polyline')
+        .querySelector('[data-layer="outlines"] polyline')
         ?.getAttribute("points");
     down(1, 300, 100);
     up(1, 300, 100);
@@ -1312,7 +1312,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("keeps placed draft points through a pinch and discards an incomplete outline on Escape", () => {
-    setup({ tool: "outdoor" });
+    setup({ tool: "outline" });
     down(1, 100, 100);
     up(1, 100, 100);
     down(1, 200, 200);
@@ -1320,9 +1320,9 @@ describe("FloorPlan touch gestures", () => {
     move(1, 150, 200);
     up(2, 400, 200);
     up(1, 150, 200);
-    expect(useApp.getState().outdoorDraft).toEqual([{ x: 100, y: 100 }]);
+    expect(useApp.getState().outlineDraft).toEqual([{ x: 100, y: 100 }]);
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(useApp.getState().outdoorDraft).toHaveLength(0);
+    expect(useApp.getState().outlineDraft).toHaveLength(0);
     expect(useApp.getState().plan.outdoorOutlines).toBeUndefined();
     expect(loadPersistedHistory()?.past).toHaveLength(0);
   });

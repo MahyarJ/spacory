@@ -1,14 +1,14 @@
-import type { OutdoorOutline } from "@app/schema";
+import type { Outline } from "@app/schema";
 import { useApp } from "@app/store";
 import { computeWallGeometry, polygonToPoints } from "@geometry/junction";
 import { getPointOnWall, getWallAngle } from "@geometry/wall";
 import { useMemo } from "react";
-import { OutlineStroke } from "./OutdoorOutlinesLayer";
+import { OutlineStroke } from "./OutlinesLayer";
 
 export function SelectionLayer({
   outlinePreview,
 }: {
-  outlinePreview?: OutdoorOutline;
+  outlinePreview?: Outline;
 }) {
   const plan = useApp((s) => s.plan);
   const selW = useApp((s) => s.selectedWalls);

@@ -1,7 +1,7 @@
 import { isDoor, type Plan } from "@app/schema";
 import { getFixtureBounds } from "./fixtures";
 import { getDoorGeometry, getDoorSweepPoints } from "./itemGeometry";
-import { OUTDOOR_STROKE_WIDTH } from "./outdoorOutlines";
+import { OUTLINE_STROKE_WIDTH } from "./outlines";
 import { type MeasurePlanLabel, planLabelRect } from "./planLabels";
 import { getPointOnWall } from "./wall";
 
@@ -58,7 +58,7 @@ export function getPlanBounds(
 
   for (const outline of plan.outdoorOutlines ?? []) {
     for (const { x, y } of outline.points) {
-      include(x, y, OUTDOOR_STROKE_WIDTH / 2);
+      include(x, y, OUTLINE_STROKE_WIDTH / 2);
     }
   }
 

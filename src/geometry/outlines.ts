@@ -1,31 +1,31 @@
-import type { OutdoorOutline, Point } from "@app/schema";
+import type { Outline, Point } from "@app/schema";
 import { nearestPointOnSegment } from "./hit";
 import { pointInPolygon } from "./polygon";
 import { type rectFrom, segmentIntersectsRect } from "./rect";
 
-export const OUTDOOR_STROKE_WIDTH = 3;
-export const OUTDOOR_VERTEX_RADIUS_PX = 6;
+export const OUTLINE_STROKE_WIDTH = 3;
+export const OUTLINE_VERTEX_RADIUS_PX = 6;
 
-export function sameOutdoorPoint(a: Point, b: Point): boolean {
+export function sameOutlinePoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
-export function isOutdoorOutline(points: Point[], closed: boolean): boolean {
+export function isValidOutline(points: Point[], closed: boolean): boolean {
   const distinct = new Set(points.map(({ x, y }) => `${x},${y}`));
   if (distinct.size < (closed ? 3 : 2)) return false;
   return points.every((point, index) => {
     const next = points[index + 1] ?? (closed ? points[0] : undefined);
-    return !next || !sameOutdoorPoint(point, next);
+    return !next || !sameOutlinePoint(point, next);
   });
 }
 
-export function translateOutdoorPoints(points: Point[], delta: Point): Point[] {
+export function translateOutlinePoints(points: Point[], delta: Point): Point[] {
   return points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }));
 }
 
 /** Find the nearest stroke, preferring the topmost outline on exact ties. */
-export function nearestOutdoorOutline(
-  outlines: readonly OutdoorOutline[],
+export function nearestOutlineStroke(
+  outlines: readonly Outline[],
   world: Point,
   {
     paintedWalls = [],
@@ -34,8 +34,8 @@ export function nearestOutdoorOutline(
     paintedWalls?: readonly (readonly Point[])[];
     maxDistance?: number;
   } = {},
-): { outline: OutdoorOutline; distance: number } | undefined {
-  let nearest: { outline: OutdoorOutline; distance: number } | undefined;
+): { outline: Outline; distance: number } | undefined {
+  let nearest: { outline: Outline; distance: number } | undefined;
   for (const outline of outlines) {
     const { points, closed } = outline;
     const reach = nearest?.distance ?? maxDistance;
@@ -50,7 +50,7 @@ export function nearestOutdoorOutline(
       if (
         distance > reach ||
         distance >= closest ||
-        (distance > OUTDOOR_STROKE_WIDTH / 2 &&
+        (distance > OUTLINE_STROKE_WIDTH / 2 &&
           paintedWalls.some((wall) => pointInPolygon(projected, wall, true)))
       )
         return closest;
@@ -63,8 +63,8 @@ export function nearestOutdoorOutline(
   return nearest;
 }
 
-export function outdoorOutlineIntersectsRect(
-  { points, closed }: OutdoorOutline,
+export function outlineIntersectsRect(
+  { points, closed }: Outline,
   rect: ReturnType<typeof rectFrom>,
 ): boolean {
   return points.some((point, index) => {
@@ -74,7 +74,7 @@ export function outdoorOutlineIntersectsRect(
 }
 
 /** Keep each edge’s middle third clear of its own vertex handles. */
-export function outdoorVertexRadius(
+export function outlineVertexRadius(
   points: Point[],
   index: number,
   closed: boolean,
@@ -93,8 +93,8 @@ export function outdoorVertexRadius(
 }
 
 /** Pick the closest handle in range, keeping vertex order for exact ties. */
-export function pickOutdoorVertex(
-  { points, closed }: OutdoorOutline,
+export function pickOutlineVertex(
+  { points, closed }: Outline,
   world: Point,
   tolerance: number,
 ): number | undefined {
@@ -104,7 +104,7 @@ export function pickOutdoorVertex(
     const distance = Math.hypot(point.x - world.x, point.y - world.y);
     if (
       distance < bestDistance &&
-      distance <= outdoorVertexRadius(points, index, closed, tolerance)
+      distance <= outlineVertexRadius(points, index, closed, tolerance)
     ) {
       nearest = index;
       bestDistance = distance;

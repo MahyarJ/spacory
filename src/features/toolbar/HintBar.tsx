@@ -8,7 +8,7 @@ import styles from "./HintBar.module.css";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
-  const hasOutdoorDraft = useApp((s) => s.outdoorDraft.length > 0);
+  const hasOutlineDraft = useApp((s) => s.outlineDraft.length > 0);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
@@ -98,8 +98,8 @@ export function HintBar() {
         <strong>Select</strong> to finish.
       </span>
     );
-  } else if (tool === "outdoor") {
-    text = hasOutdoorDraft ? (
+  } else if (tool === "outline") {
+    text = hasOutlineDraft ? (
       <span>
         Return to the first point to close. Press <kbd>Esc</kbd> or choose{" "}
         <strong>Outline</strong> again to finish open.
