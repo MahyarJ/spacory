@@ -11,6 +11,7 @@ import {
   Grid2x2,
   Hand,
   MousePointer2,
+  Route,
   Type,
 } from "lucide-react";
 import { type ComponentType, useState } from "react";
@@ -36,13 +37,17 @@ function ToolButton({
 }: DrawingTool & { className?: string }) {
   const active = useApp((s) => s.tool === tool);
   const setTool = useApp((s) => s.setTool);
+  const finishOutline = useApp((s) => s.finishOutline);
 
   return (
     <IconButton
       className={className}
       label={label}
       aria-pressed={active}
-      onClick={() => setTool(tool)}
+      onClick={() => {
+        if (active && tool === "outline") finishOutline(false);
+        else setTool(tool);
+      }}
     >
       <Icon size={ICON_SIZE} />
     </IconButton>
@@ -87,6 +92,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="select" label="Select" icon={MousePointer2} />
       <ToolButton tool="pan" label="Pan" icon={Hand} />
       <ToolButton tool="wall" label="Wall" icon={BrickWall} />
+      <ToolButton tool="outline" label="Outline" icon={Route} />
       <ToolButton tool="door" label="Door" icon={DoorOpen} />
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>

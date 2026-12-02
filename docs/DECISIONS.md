@@ -1017,3 +1017,30 @@ The wall anchor applies to this basin. A future countertop sink can use a
 countertop edge for orientation. Earlier draft sinks migrate to a nearby wall
 when there is room, while plans without a suitable wall keep their remaining
 content. Autosave resets undo and redo for timelines containing draft sinks.
+
+## Keep outlines independent of wall topology
+
+Store outlines as world-space vertices and a closure flag under the saved-plan
+field `outdoorOutlines`. Placement uses the same grid as walls. A shared
+coordinate creates no attachment, so moving an outline vertex only moves its
+own edges. Walls cover outlines in the editor and exports. A covered outline
+keeps its coordinates and becomes visible when the wall moves away. Hit
+testing gives wall fills priority over covered strokes. Touch reach measures
+distance to exposed stroke paint, including round ends and joins. Once
+selected, the outline's highlight draws above wall fills in the same
+selection layer as walls and openings. Painted wall
+handles take priority over the highlight where they overlap. Elsewhere, a
+direct hit on the highlight can move the outline.
+
+Draft vertices are separate from plan history until the outline finishes.
+The closing marker fits inside the starting grid cell. The drawing toolbar
+offers a Close outline action for when that cell is small on the screen.
+A vertex drag edits one point. Segment drags and arrow nudges use the shared
+selection path, moving outlines and selected walls together in one history
+entry. A drag computes each preview from the starting geometry so returning
+to the start restores it. Fit rolls back a live edit before measuring the
+plan. Viewport changes cancel an active outline drag and keep any already
+placed draft vertices. Vertex handles leave the middle third of short edges
+available for segment drags. A direct hit on any outline stroke takes
+precedence over extra handle padding. Stroke hits use the nearest stroke,
+with the topmost outline winning exact ties.

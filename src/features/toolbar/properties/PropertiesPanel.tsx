@@ -28,6 +28,7 @@ import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -48,6 +49,7 @@ export function PropertiesPanel() {
     selectedItems,
     selectedLabels,
     selectedFixtures,
+    selectedOutlines,
   );
   const rooms = useMemo(
     () => (selectedRoomPoint ? detectRooms(walls) : []),
@@ -80,6 +82,7 @@ export function PropertiesPanel() {
           selectedItems,
           selectedLabels,
           selectedFixtures,
+          selectedOutlines,
         )
       : [];
 

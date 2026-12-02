@@ -1,11 +1,13 @@
 import { pickFixtureMount } from "@geometry/fixtures";
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
+import { isValidOutline } from "@geometry/outlines";
 import { isPlanLabelText } from "./planLabel";
 import {
   createInitialPlan,
   type Fixture,
   type Item,
   MIN_FIXTURE_DIMENSION,
+  type Outline,
   type Plan,
   type PlanLabel,
   type Point,
@@ -43,6 +45,30 @@ function asPoint(v: unknown, where: string): Point {
     throw new PlanParseError(`${where} must be a point with numeric x and y`);
   }
   return { x: v.x, y: v.y };
+}
+
+function asOutline(v: unknown, i: number): Outline {
+  const where = `outdoorOutlines[${i}]`;
+  if (
+    !isObject(v) ||
+    typeof v.id !== "string" ||
+    !v.id.trim() ||
+    typeof v.closed !== "boolean" ||
+    !Array.isArray(v.points)
+  ) {
+    throw new PlanParseError(
+      `${where} must have an id, points array, and boolean closed flag`,
+    );
+  }
+  const points = v.points.map((point, index) =>
+    asPoint(point, `${where}.points[${index}]`),
+  );
+  if (!isValidOutline(points, v.closed)) {
+    throw new PlanParseError(
+      `${where} needs at least two distinct points if open or three if closed, with no zero-length edges`,
+    );
+  }
+  return { id: v.id, points, closed: v.closed };
 }
 
 function asRoomName(v: unknown, i: number): RoomName {
@@ -240,6 +266,18 @@ export function coercePlan(raw: unknown): Plan {
     throw new PlanParseError("Fixture ids must be unique.");
   }
 
+  const { outdoorOutlines: rawOutlines } = raw;
+  if (rawOutlines !== undefined && !Array.isArray(rawOutlines)) {
+    throw new PlanParseError('"outdoorOutlines" must be an array.');
+  }
+  const outlines = rawOutlines?.map(asOutline);
+  if (
+    outlines &&
+    new Set(outlines.map(({ id }) => id)).size !== outlines.length
+  ) {
+    throw new PlanParseError("Outline ids must be unique.");
+  }
+
   // Drop items whose wall no longer exists to keep the renderer safe.
   const wallIds = new Set(walls.map((w) => w.id));
   const validItems = items.filter((it) => wallIds.has(it.wallAttach.wallId));
@@ -266,6 +304,7 @@ export function coercePlan(raw: unknown): Plan {
     },
     walls,
     items: validItems,
+    ...(outlines === undefined ? {} : { outdoorOutlines: outlines }),
     // Keep the field absent for older plans so their saved history still applies.
     ...(roomNames === undefined
       ? {}

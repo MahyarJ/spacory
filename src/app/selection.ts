@@ -44,12 +44,14 @@ export function selectionCount(
   selItems: ReadonlySet<string>,
   selLabels?: ReadonlySet<string>,
   selFixtures?: ReadonlySet<string>,
+  selOutlines?: ReadonlySet<string>,
 ) {
   return (
     selWalls.size +
     selItems.size +
     (selLabels?.size ?? 0) +
-    (selFixtures?.size ?? 0)
+    (selFixtures?.size ?? 0) +
+    (selOutlines?.size ?? 0)
   );
 }
 
@@ -58,10 +60,12 @@ export function isWallOnlySelection(
   selItems: ReadonlySet<string>,
   selLabels: ReadonlySet<string>,
   selFixtures?: ReadonlySet<string>,
+  selOutlines?: ReadonlySet<string>,
 ) {
   return (
     selWalls.size > 0 &&
-    selectionCount(selWalls, selItems, selLabels, selFixtures) === selWalls.size
+    selectionCount(selWalls, selItems, selLabels, selFixtures, selOutlines) ===
+      selWalls.size
   );
 }
 
@@ -89,8 +93,15 @@ export function selectionActions(
   selItems: Set<string>,
   selLabels?: ReadonlySet<string>,
   selFixtures?: ReadonlySet<string>,
+  selOutlines?: ReadonlySet<string>,
 ): SelectionAction[] {
-  const count = selectionCount(selWalls, selItems, selLabels, selFixtures);
+  const count = selectionCount(
+    selWalls,
+    selItems,
+    selLabels,
+    selFixtures,
+    selOutlines,
+  );
   if (count === 0) return [];
   if (count === 1 && selFixtures?.size === 1) return ["duplicate", "remove"];
   return hasSelectedDoor(plan, selItems)

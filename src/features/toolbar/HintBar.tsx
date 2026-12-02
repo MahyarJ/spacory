@@ -4,10 +4,15 @@ import {
   selectionCount,
 } from "@app/selection";
 import { useApp } from "@app/store";
+import { isValidOutline } from "@geometry/outlines";
+import { Button } from "@ui/Button";
 import styles from "./HintBar.module.css";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
+  const outlineDraft = useApp((s) => s.outlineDraft);
+  const finishOutline = useApp((s) => s.finishOutline);
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -15,7 +20,13 @@ export function HintBar() {
   const labelEditor = useApp((s) => s.labelEditor);
   const plan = useApp((s) => s.plan);
 
-  const count = selectionCount(selW, selI, selectedLabels, selectedFixtures);
+  const count = selectionCount(
+    selW,
+    selI,
+    selectedLabels,
+    selectedFixtures,
+    selectedOutlines,
+  );
   const labelsOnly = count === selectedLabels.size;
   const fixturesOnly =
     selectedFixtures.size > 0 && count === selectedFixtures.size;
@@ -24,6 +35,7 @@ export function HintBar() {
     selI,
     selectedLabels,
     selectedFixtures,
+    selectedOutlines,
   );
   const isDoorSelected = hasSelectedDoor(plan, selI);
 
@@ -37,7 +49,14 @@ export function HintBar() {
       </span>
     );
   } else if (tool === "select") {
-    if (count > 0) {
+    if (count === 1 && selectedOutlines.size) {
+      text = (
+        <span>
+          Drag a segment or use <kbd>Arrows</kbd> to move. Drag a handle to move
+          a point.
+        </span>
+      );
+    } else if (count > 0) {
       text = (
         <span>
           {labelsOnly && (
@@ -54,6 +73,11 @@ export function HintBar() {
           {wallsOnly && (
             <>
               <kbd>[</kbd> <kbd>]</kbd> adjust wall thickness{" · "}
+            </>
+          )}
+          {selectedOutlines.size > 0 && (
+            <>
+              Drag or use <kbd>Arrows</kbd> to move{" · "}
             </>
           )}
           {isDoorSelected && (
@@ -76,6 +100,27 @@ export function HintBar() {
         another spot to save and place another, or choose{" "}
         <strong>Select</strong> to finish.
       </span>
+    );
+  } else if (tool === "outline") {
+    const canClose = isValidOutline(outlineDraft, true);
+    text = outlineDraft.length ? (
+      <>
+        <span>
+          {canClose && "Return to the first point to close. "}
+          Press <kbd>Esc</kbd> or choose <strong>Outline</strong> again to
+          finish open.
+        </span>
+        {canClose && (
+          <Button
+            className={styles.closeOutline}
+            onClick={() => finishOutline(true)}
+          >
+            Close outline
+          </Button>
+        )}
+      </>
+    ) : (
+      <span>Click or tap to start an outline.</span>
     );
   } else if (tool === "wall") {
     text = (

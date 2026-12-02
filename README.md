@@ -18,6 +18,17 @@ connected room structures.
 
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
+- **Outlines** — choose **Outline** and click or tap to add grid-snapped
+  points for features such as a rug, platform, terrace, or path. Return to
+  the first point or choose **Close outline** to close the shape. Press Esc
+  or choose **Outline** again to finish it open. In **Select**, drag a segment
+  to move the whole outline or drag a handle to move a point. Arrow keys move
+  outlines on their own or with other objects selected by Shift-click or
+  marquee. Use **Remove** to delete the selection. Walls can cover outlines
+  in the editor and image exports.
+  Moving a wall away reveals the outline in place. Selected outlines show
+  their full shape while editing. Fit, autosave, and JSON include outlines.
+  Rooms and their areas are calculated from walls.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits
@@ -117,12 +128,12 @@ Then open the printed local URL.
 | --- | --- |
 | `Cmd/Ctrl+Z` | Undo |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo |
-| `Esc` | Cancel the current draw / drag |
+| `Esc` | Finish an open outline, or cancel the current draw / drag |
 | `Space` + drag | Pan without switching tools |
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |
 | `H` / `S` | Toggle selected door hinge / swing |
-| Arrows | Nudge selected walls, labels, fixtures, or a junction (Shift = ×10, Alt = raw 1 unit) |
+| Arrows | Nudge selected walls, labels, fixtures, outlines, or a junction (Shift = ×10, Alt = raw 1 unit) |
 
 ---
 

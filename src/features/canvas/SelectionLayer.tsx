@@ -1,12 +1,19 @@
+import type { Outline } from "@app/schema";
 import { useApp } from "@app/store";
 import { computeWallGeometry, polygonToPoints } from "@geometry/junction";
 import { getPointOnWall, getWallAngle } from "@geometry/wall";
 import { useMemo } from "react";
+import { OutlineStroke } from "./OutlinesLayer";
 
-export function SelectionLayer() {
+export function SelectionLayer({
+  outlinePreview,
+}: {
+  outlinePreview?: Outline;
+}) {
   const plan = useApp((s) => s.plan);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
   const { walls: polygons } = useMemo(
     () => computeWallGeometry(plan.walls),
     [plan.walls],
@@ -53,6 +60,18 @@ export function SelectionLayer() {
           />
         );
       })}
+      {plan.outdoorOutlines?.map(
+        (outline) =>
+          selectedOutlines.has(outline.id) && (
+            <OutlineStroke
+              key={outline.id}
+              outline={
+                outlinePreview?.id === outline.id ? outlinePreview : outline
+              }
+              highlighted
+            />
+          ),
+      )}
     </g>
   );
 }

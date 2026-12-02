@@ -1,18 +1,20 @@
 import type { Item, Point, Wall } from "@app/schema";
 import { getPointOnWall, getWallAngle } from "./wall";
 
-export function distToSegment(p: Point, a: Point, b: Point) {
-  const vx = b.x - a.x,
-    vy = b.y - a.y;
-  const wx = p.x - a.x,
-    wy = p.y - a.y;
-  const c1 = vx * wx + vy * wy;
-  if (c1 <= 0) return Math.hypot(p.x - a.x, p.y - a.y);
+export function nearestPointOnSegment(p: Point, a: Point, b: Point): Point {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const c1 = vx * (p.x - a.x) + vy * (p.y - a.y);
+  if (c1 <= 0) return a;
   const c2 = vx * vx + vy * vy;
-  if (c2 <= c1) return Math.hypot(p.x - b.x, p.y - b.y);
+  if (c2 <= c1) return b;
   const t = c1 / c2;
-  const proj = { x: a.x + t * vx, y: a.y + t * vy };
-  return Math.hypot(p.x - proj.x, p.y - proj.y);
+  return { x: a.x + t * vx, y: a.y + t * vy };
+}
+
+export function distToSegment(p: Point, a: Point, b: Point) {
+  const nearest = nearestPointOnSegment(p, a, b);
+  return Math.hypot(p.x - nearest.x, p.y - nearest.y);
 }
 
 export function hitWall(p: Point, wall: Wall, tolerance = 6) {

@@ -1,6 +1,7 @@
 import { isDoor, type Plan } from "@app/schema";
 import { getFixtureBounds } from "./fixtures";
 import { getDoorGeometry, getDoorSweepPoints } from "./itemGeometry";
+import { OUTLINE_STROKE_WIDTH } from "./outlines";
 import { type MeasurePlanLabel, planLabelRect } from "./planLabels";
 import { getPointOnWall } from "./wall";
 
@@ -25,7 +26,7 @@ export interface Bounds {
  * the opening's own length — so a door also contributes the exact extent of that
  * arc and its leaf lines (`getDoorSweepPoints`), which are already-drawn points
  * and so need no further padding. Fixtures contribute their rotated footprint,
- * and plan labels contribute their full text box.
+ * plan labels contribute their full text box, and outline bounds include their stroke.
  * Returns null for an empty plan so callers can fall back to a default view instead of
  * trying to frame nothing.
  */
@@ -53,6 +54,12 @@ export function getPlanBounds(
     const pad = w.thickness / 2;
     include(w.a.x, w.a.y, pad);
     include(w.b.x, w.b.y, pad);
+  }
+
+  for (const outline of plan.outdoorOutlines ?? []) {
+    for (const { x, y } of outline.points) {
+      include(x, y, OUTLINE_STROKE_WIDTH / 2);
+    }
   }
 
   for (const item of plan.items) {

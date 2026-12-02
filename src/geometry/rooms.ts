@@ -1,5 +1,6 @@
 import type { Point, RoomName, Wall } from "@app/schema";
 import { pointsEqual } from "./connectivity";
+import { pointInPolygon } from "./polygon";
 
 const EPS = 1e-6;
 
@@ -55,40 +56,10 @@ function centroid(polygon: Point[], area: number): Point {
   return { x: origin.x + x / (6 * area), y: origin.y + y / (6 * area) };
 }
 
-/** Boundary points are excluded: a label anchor must be strictly inside. */
-function isInterior(
-  point: Point,
-  polygon: Point[],
-  includeBoundary = false,
-): boolean {
-  let inside = false;
-  for (let i = 1; i < polygon.length; i++) {
-    const a = polygon[i - 1];
-    const b = polygon[i];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const cross = (point.x - a.x) * dy - (point.y - a.y) * dx;
-    if (
-      Math.abs(cross) <= EPS * Math.hypot(dx, dy) &&
-      point.x >= Math.min(a.x, b.x) - EPS &&
-      point.x <= Math.max(a.x, b.x) + EPS &&
-      point.y >= Math.min(a.y, b.y) - EPS &&
-      point.y <= Math.max(a.y, b.y) + EPS
-    )
-      return includeBoundary;
-    if (
-      a.y > point.y !== b.y > point.y &&
-      point.x < a.x + ((point.y - a.y) * dx) / dy
-    )
-      inside = !inside;
-  }
-  return inside;
-}
-
 function ownsPoint(room: Room, point: Point): boolean {
   return (
-    isInterior(point, room.polygon) &&
-    !room.nested.some((nested) => isInterior(point, nested, true))
+    pointInPolygon(point, room.polygon) &&
+    !room.nested.some((nested) => pointInPolygon(point, nested, true))
   );
 }
 
@@ -121,7 +92,7 @@ export function resolveRoomNames(
 /** Prefer the visual centre; concave faces may need a guaranteed interior fallback. */
 function labelPoint(polygon: Point[], area: number): Point {
   const centre = centroid(polygon, area);
-  return isInterior(centre, polygon) ? centre : interiorPoint(polygon);
+  return pointInPolygon(centre, polygon) ? centre : interiorPoint(polygon);
 }
 
 /** Pick the midpoint of an interior horizontal interval; works for concave faces. */
@@ -178,7 +149,7 @@ function assignNestedRooms(rooms: Room[]) {
         child.right <= parent.right &&
         child.top >= parent.top &&
         child.bottom <= parent.bottom &&
-        isInterior(child.room.labelPoint, parent.room.polygon)
+        pointInPolygon(child.room.labelPoint, parent.room.polygon)
       ) {
         parent.room.nested.push(child.room.polygon);
         break;

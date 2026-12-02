@@ -1,6 +1,7 @@
 import {
   assertNever,
   type Fixture,
+  type Outline,
   type PlanLabel,
   type Point,
   type Wall,
@@ -8,6 +9,7 @@ import {
 import {
   getFixtureLabelSelection,
   type LabelMove,
+  selectionCount,
   translateLabelSelection,
 } from "@app/selection";
 import { useApp } from "@app/store";
@@ -21,6 +23,7 @@ import {
   getConnectionPoints,
   pickAnyWallEndpoint,
   pickWallEndpoint,
+  pointsEqual,
   type WallEndpointRef,
 } from "@geometry/connectivity";
 import {
@@ -41,12 +44,26 @@ import {
   slideFixtureGroup,
 } from "@geometry/fixtures";
 import { hitConnectionPoint, hitItem, hitWall } from "@geometry/hit";
-import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
+import {
+  computeWallGeometry,
+  paintedWallPolygons,
+  polygonToPoints,
+} from "@geometry/junction";
 import {
   MIN_OPENING_WIDTH,
   openingPlacementFromOffsets,
 } from "@geometry/opening";
+import {
+  isValidOutline,
+  nearestOutlineStroke,
+  OUTLINE_STROKE_WIDTH,
+  OUTLINE_VERTEX_RADIUS_PX,
+  outlineIntersectsRect,
+  pickOutlineVertex,
+  sameOutlinePoint,
+} from "@geometry/outlines";
 import { planLabelRect } from "@geometry/planLabels";
+import { pointInPolygon } from "@geometry/polygon";
 import {
   pointInRect,
   rectFrom,
@@ -73,10 +90,14 @@ import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { createRoomLabelMeasurer } from "@ui/roomLabelMeasurer";
 import clsx from "clsx";
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
-import { ConnectionPointsLayer } from "./ConnectionPointsLayer";
+import {
+  CONNECTION_POINT_RADIUS,
+  ConnectionPointsLayer,
+  connectionPointStrokeWidth,
+} from "./ConnectionPointsLayer";
 import { DimensionsLayer } from "./DimensionsLayer";
 import { FixturesLayer, SinkPreview } from "./FixturesLayer";
 import styles from "./FloorPlan.module.css";
@@ -84,12 +105,17 @@ import { GridLayer } from "./GridLayer";
 import { InlineLabelEditor } from "./InlineLabelEditor";
 import { ItemsLayer } from "./ItemsLayer";
 import { MarqueeLayer } from "./MarqueeLayer";
+import { OutlinePointHandles, OutlinesLayer } from "./OutlinesLayer";
 import { PlanLabelsLayer } from "./PlanLabelsLayer";
 import { RoomFocusLayer } from "./RoomFocusLayer";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
 import { useCanvasWheel } from "./useCanvasWheel";
-import { WallEndpointsLayer } from "./WallEndpointsLayer";
+import {
+  WALL_ENDPOINT_RADIUS,
+  WALL_ENDPOINT_STROKE,
+  WallEndpointsLayer,
+} from "./WallEndpointsLayer";
 import { WallResizePreview } from "./WallResizePreview";
 import { WallsLayer } from "./WallsLayer";
 
@@ -117,6 +143,20 @@ type FixtureProposal = {
   labels?: LabelMove;
   conflict?: FixtureMoveConflict;
 };
+
+type OutlinePress = { pointerId: number; client: Point } & (
+  | { draft: Point[] }
+  | {
+      outline: Outline;
+      index: number;
+      grabWorld: Point;
+      snap: boolean;
+    }
+);
+
+function outlineHitTolerance(pointerType: string, scale: number) {
+  return (pointerType === "touch" ? 14 : 8) / scale;
+}
 
 const TAP_THRESHOLD = 5; // CSS pixels, regardless of zoom
 
@@ -243,8 +283,40 @@ export function FloorPlan() {
     document.getElementById(ROOM_NAME_FIELD_ID)?.focus();
   };
 
+  const outlineDraft = useApp((s) => s.outlineDraft);
+  const canCloseOutlineDraft = useMemo(
+    () => isValidOutline(outlineDraft, true),
+    [outlineDraft],
+  );
+  const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const selectedOutline =
+    tool === "select" &&
+    selectedOutlines.size === 1 &&
+    selectionCount(
+      selectedWalls,
+      selectedItems,
+      selectedLabels,
+      selectedFixtures,
+      selectedOutlines,
+    ) === 1
+      ? plan.outdoorOutlines?.find(({ id }) => selectedOutlines.has(id))
+      : undefined;
+  const outlinePressRef = useRef<OutlinePress | null>(null);
+  const [outlinePreview, setOutlinePreview] = useState<Outline>();
+  const editedOutline =
+    outlinePressRef.current &&
+    "outline" in outlinePressRef.current &&
+    outlinePressRef.current.outline === selectedOutline
+      ? outlinePreview
+      : undefined;
+
   const [drawingWall, setDrawingWall] = useState<Point | null>(null);
   const [cursor, setCursor] = useState<Point | null>(null);
+  const clearOutlinePress = useCallback(() => {
+    outlinePressRef.current = null;
+    setOutlinePreview(undefined);
+  }, []);
+  const [outlineCursor, setOutlineCursor] = useState<Point | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
   const [dragging, setDragging] = useState<boolean>(false);
   const selectionDrag = useRef<{
@@ -252,7 +324,14 @@ export function FloorPlan() {
     applied: Point;
     snap: boolean;
     threshold: number;
+    includesOutlines: boolean;
   } | null>(null);
+  const cancelOutlineSelectionDrag = useCallback(() => {
+    if (!selectionDrag.current?.includesOutlines) return;
+    selectionDrag.current = null;
+    const state = useApp.getState();
+    if (state.liveDragItems) state.cancelLiveDrag();
+  }, []);
   const [movingPoint, setMovingPoint] = useState<null | {
     start: Point; // pointer position where drag began
     last: Point; // last applied pointer position
@@ -284,6 +363,26 @@ export function FloorPlan() {
   // lifts. Keeps a leftover finger from resuming the tool gesture that the
   // second finger abandoned.
   const multiTouch = useRef(false);
+
+  // Tool and viewport changes invalidate the press's world-space origin, even
+  // if Fit or a toolbar zoom happens before the pointer moves again.
+  useEffect(
+    () =>
+      useApp.subscribe((state, previous) => {
+        if (
+          state.view !== previous.view ||
+          state.tool !== previous.tool ||
+          state.outlineDraft !== previous.outlineDraft ||
+          state.selectedOutlines !== previous.selectedOutlines
+        ) {
+          if (outlinePressRef.current) clearOutlinePress();
+          cancelOutlineSelectionDrag();
+          if (state.tool === "outline" || previous.tool === "outline")
+            setOutlineCursor(null);
+        }
+      }),
+    [cancelOutlineSelectionDrag, clearOutlinePress],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the preview when the active tool changes.
   useEffect(() => {
@@ -378,6 +477,7 @@ export function FloorPlan() {
       switch (e.key.toLowerCase()) {
         case "escape":
           if (
+            useApp.getState().selectedOutlines.size ||
             useApp.getState().selectedRoomPoint ||
             useApp.getState().selectedLabels.size ||
             useApp.getState().selectedFixtures.size ||
@@ -389,6 +489,9 @@ export function FloorPlan() {
             useApp.getState().liveDragItems
           )
             useApp.getState().cancelLiveDrag();
+          useApp.getState().finishOutline(false);
+          clearOutlinePress();
+          setOutlineCursor(null);
           labelPress.current = null;
           fixturePress.current = null;
           setFixturePointer(null);
@@ -443,13 +546,19 @@ export function FloorPlan() {
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp, true);
-    window.addEventListener("blur", releaseSpace);
+    const onBlur = () => {
+      releaseSpace();
+      cancelOutlineSelectionDrag();
+      clearOutlinePress();
+      setOutlineCursor(null);
+    };
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp, true);
-      window.removeEventListener("blur", releaseSpace);
+      window.removeEventListener("blur", onBlur);
     };
-  }, []);
+  }, [cancelOutlineSelectionDrag, clearOutlinePress]);
 
   const toWorld = (clientX: number, clientY: number) => {
     return applyInverseViewTransform(
@@ -494,6 +603,8 @@ export function FloorPlan() {
   const abortGesture = () => {
     if (useApp.getState().liveDragItems) useApp.getState().cancelLiveDrag();
     roomTap.current = false;
+    clearOutlinePress();
+    setOutlineCursor(null);
     labelPress.current = null;
     fixturePress.current = null;
     setFixturePointer(null);
@@ -514,6 +625,7 @@ export function FloorPlan() {
       applied: { x: 0, y: 0 },
       snap,
       threshold,
+      includesOutlines: useApp.getState().selectedOutlines.size > 0,
     };
     useApp.getState().beginLiveDrag();
   };
@@ -532,10 +644,11 @@ export function FloorPlan() {
         : drag.snap
           ? snapToGrid(delta, plan.meta.gridSize)
           : delta;
-    const dx = target.x - drag.applied.x;
-    const dy = target.y - drag.applied.y;
-    if (dx === 0 && dy === 0) return;
-    state.translateSelectionLive(dx, dy);
+    if (sameOutlinePoint(target, drag.applied)) return;
+    state.translateSelectionLive(
+      drag.includesOutlines ? target.x : target.x - drag.applied.x,
+      drag.includesOutlines ? target.y : target.y - drag.applied.y,
+    );
     drag.applied = target;
   };
 
@@ -670,6 +783,31 @@ export function FloorPlan() {
     useApp.getState().beginLiveDrag();
   };
 
+  const outlineDragPoints = (
+    press: Extract<OutlinePress, { outline: Outline }>,
+    event: React.PointerEvent<SVGSVGElement>,
+  ) => {
+    if (
+      Math.hypot(
+        event.clientX - press.client.x,
+        event.clientY - press.client.y,
+      ) <= TAP_THRESHOLD
+    )
+      return;
+    const world = toWorld(event.clientX, event.clientY);
+    const delta = {
+      x: world.x - press.grabWorld.x,
+      y: world.y - press.grabWorld.y,
+    };
+    const point = press.outline.points[press.index];
+    const target = { x: point.x + delta.x, y: point.y + delta.y };
+    const nextPoint = press.snap
+      ? snapToGrid(target, plan.meta.gridSize)
+      : target;
+    if (sameOutlinePoint(point, nextPoint)) return;
+    return press.outline.points.with(press.index, nextPoint);
+  };
+
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current) return;
     // Capture on the <svg> itself (currentTarget), not e.target — a clicked
@@ -695,6 +833,7 @@ export function FloorPlan() {
     ) {
       if (e.button === 0 && spacePressed) usedSpaceToPan.current = true;
       setFixturePointer(null);
+      setOutlineCursor(null);
       panPointer.current = e.pointerId;
       setIsPanning(true);
       return;
@@ -702,6 +841,15 @@ export function FloorPlan() {
 
     const world = toWorld(e.clientX, e.clientY);
     const additive = e.shiftKey;
+
+    if (tool === "outline" && e.button === 0) {
+      outlinePressRef.current = {
+        pointerId: e.pointerId,
+        client: { x: e.clientX, y: e.clientY },
+        draft: outlineDraft,
+      };
+      return;
+    }
 
     if (tool === "label" && e.button === 0) {
       labelPress.current = { pointerId: e.pointerId, start: world };
@@ -715,6 +863,59 @@ export function FloorPlan() {
     }
 
     if (tool === "select") {
+      const tolerance = outlineHitTolerance(e.pointerType, view.scale);
+      const outlines = plan.outdoorOutlines ?? [];
+      const overWall =
+        e.button === 0 &&
+        outlines.length > 0 &&
+        paintedWalls.some((wall) => pointInPolygon(world, wall, true));
+      const directStrokeReach = Math.max(
+        OUTLINE_STROKE_WIDTH / 2,
+        1 / view.scale,
+      );
+      const visibleStroke =
+        e.button === 0 && !overWall
+          ? nearestOutlineStroke(outlines, world, {
+              paintedWalls,
+              maxDistance: OUTLINE_STROKE_WIDTH / 2 + tolerance,
+            })
+          : undefined;
+      // The selection highlight is painted above walls. A direct hit on it
+      // can grab the outline through the wall, leaving nearby fills hittable.
+      const highlightedStroke =
+        e.button === 0 && selectedOutlines.size
+          ? nearestOutlineStroke(
+              outlines.filter(({ id }) => selectedOutlines.has(id)),
+              world,
+              { maxDistance: directStrokeReach },
+            )
+          : undefined;
+      const hitHighlight =
+        highlightedStroke &&
+        (!visibleStroke ||
+          highlightedStroke.distance <= visibleStroke.distance);
+      const nearestStroke = hitHighlight ? highlightedStroke : visibleStroke;
+      if (e.button === 0 && selectedOutline) {
+        const onStroke =
+          nearestStroke && nearestStroke.distance <= directStrokeReach;
+        const radius =
+          onStroke || overWall
+            ? OUTLINE_VERTEX_RADIUS_PX / view.scale
+            : tolerance;
+        const index = pickOutlineVertex(selectedOutline, world, radius);
+        if (index !== undefined) {
+          outlinePressRef.current = {
+            pointerId: e.pointerId,
+            client: { x: e.clientX, y: e.clientY },
+            grabWorld: world,
+            snap: !e.altKey,
+            outline: selectedOutline,
+            index,
+          };
+          return;
+        }
+      }
+
       const hitLabel =
         e.button === 0 &&
         labelFrames.findLast(({ rect }) => {
@@ -735,10 +936,13 @@ export function FloorPlan() {
           selectedLabels.size === 1 &&
           selectedWalls.size === 0 &&
           selectedItems.size === 0 &&
-          selectedFixtures.size === 0;
+          selectedFixtures.size === 0 &&
+          selectedOutlines.size === 0;
         if (!alreadySelected) selectLabels([label.id], additive);
         const state = useApp.getState();
-        const mixed = getFixtureLabelSelection(state);
+        const mixed = state.selectedOutlines.size
+          ? null
+          : getFixtureLabelSelection(state);
         const anchor =
           mixed && nearestFixtureCenter(mixed.fixtures, world, wallsById);
         if (mixed && anchor) {
@@ -765,7 +969,8 @@ export function FloorPlan() {
         };
         startSelectionDrag(
           world,
-          !e.altKey && useApp.getState().selectedWalls.size > 0,
+          !e.altKey &&
+            (state.selectedWalls.size > 0 || state.selectedOutlines.size > 0),
           TAP_THRESHOLD,
         );
         return;
@@ -774,6 +979,7 @@ export function FloorPlan() {
       // Clicking away from a dimension field can commit its draft before the
       // canvas handles the same press. Grab the newly committed footprint.
       const fixture =
+        !hitHighlight &&
         e.button === 0 &&
         useApp.getState().plan.fixtures?.findLast((item) => {
           const wall = wallsById.get(item.wallAttach.wallId);
@@ -791,6 +997,10 @@ export function FloorPlan() {
         if (!selectedFixtures.has(fixture.id))
           selectFixture(fixture.id, additive);
         const state = useApp.getState();
+        if (state.selectedOutlines.size) {
+          startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
+          return;
+        }
         const mixed = getFixtureLabelSelection(state);
         fixturePress.current = {
           pointerId: e.pointerId,
@@ -809,11 +1019,13 @@ export function FloorPlan() {
         return;
       }
 
-      // test items first
-      const hitI = [...plan.items].findLast((i) => {
-        const w = plan.walls.find((w) => w.id === i.wallAttach.wallId);
-        return w ? hitItem(world, i, w, 6) : false;
-      });
+      // A direct selection highlight sits above the opening geometry.
+      const hitI =
+        !hitHighlight &&
+        plan.items.findLast((i) => {
+          const w = plan.walls.find((w) => w.id === i.wallAttach.wallId);
+          return w ? hitItem(world, i, w, 6) : false;
+        });
       if (hitI) {
         selectItem(hitI.id, additive);
         return;
@@ -826,7 +1038,10 @@ export function FloorPlan() {
       if (selectedWalls.size === 1) {
         const [selId] = selectedWalls;
         const selWall = plan.walls.find((w) => w.id === selId);
-        const end = selWall ? pickWallEndpoint(selWall, world, 10) : null;
+        const radius = hitHighlight
+          ? WALL_ENDPOINT_RADIUS + WALL_ENDPOINT_STROKE / (2 * view.scale)
+          : 10;
+        const end = selWall ? pickWallEndpoint(selWall, world, radius) : null;
         if (selWall && end) {
           beginEndpointDrag(
             { wallId: selWall.id, end },
@@ -858,10 +1073,19 @@ export function FloorPlan() {
         }
       }
 
-      // then connection points (corner/junction handles)
-      const hitP = getConnectionPoints(plan.walls).find((p) =>
-        hitConnectionPoint(world, p, 10),
-      );
+      // The visible junction handle sits above the highlight. Its extra hit
+      // padding only applies when the press isn't on the highlight itself.
+      const { selectedConnectionPoint } = useApp.getState();
+      const hitP = getConnectionPoints(plan.walls).find((p) => {
+        const isSelected =
+          selectedConnectionPoint !== null &&
+          pointsEqual(p, selectedConnectionPoint);
+        const radius = hitHighlight
+          ? CONNECTION_POINT_RADIUS +
+            connectionPointStrokeWidth(isSelected) / (2 * view.scale)
+          : 10;
+        return hitConnectionPoint(world, p, radius);
+      });
       if (hitP) {
         selectConnectionPoint(hitP);
         setMovingPoint({
@@ -873,8 +1097,22 @@ export function FloorPlan() {
         return;
       }
 
-      // then walls
-      const hitW = [...plan.walls].findLast((w) => hitWall(world, w, 6));
+      const coveringWall = overWall
+        ? plan.walls.findLast(({ id }) => {
+            const polygon = wallGeometry.walls.get(id);
+            return polygon && pointInPolygon(world, polygon, true);
+          })
+        : undefined;
+      const hitW =
+        coveringWall ?? plan.walls.findLast((wall) => hitWall(world, wall, 6));
+      if (nearestStroke) {
+        const hitOutline = nearestStroke.outline;
+        if (!selectedOutlines.has(hitOutline.id))
+          useApp.getState().selectOutline(hitOutline.id, additive);
+        startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
+        return;
+      }
+
       if (hitW) {
         // Select first, then snapshot: `selectWall` clears any connection-point
         // selection, and `beginLiveDrag` records the selection as it stands so
@@ -966,7 +1204,28 @@ export function FloorPlan() {
     }
 
     const world = toWorld(e.clientX, e.clientY);
+    if (tool === "outline") {
+      if (
+        (e.pointerType !== "touch" && e.buttons === 0) ||
+        outlinePressRef.current?.pointerId === e.pointerId
+      ) {
+        setOutlineCursor(world);
+      }
+      return;
+    }
     setCursor(world);
+    const outlinePress = outlinePressRef.current;
+    if (outlinePress?.pointerId === e.pointerId && "outline" in outlinePress) {
+      if (outlinePress.outline === selectedOutline && e.buttons === 1) {
+        const points = outlineDragPoints(outlinePress, e);
+        setOutlinePreview(
+          points && isValidOutline(points, selectedOutline.closed)
+            ? { ...selectedOutline, points }
+            : undefined,
+        );
+      }
+      return;
+    }
     const basinPress = fixturePress.current;
     if (basinPress?.pointerId === e.pointerId && basinPress.drag) {
       if (e.buttons === 1 && tool === "select") setFixturePointer(local);
@@ -1089,6 +1348,30 @@ export function FloorPlan() {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
+    const outlinePress = outlinePressRef.current;
+    if (outlinePress?.pointerId === e.pointerId) {
+      clearOutlinePress();
+      setOutlineCursor(null);
+      const state = useApp.getState();
+      if ("outline" in outlinePress) {
+        const points = outlineDragPoints(outlinePress, e);
+        if (points) state.commitOutlinePoints(outlinePress.outline, points);
+      } else if (
+        state.tool === "outline" &&
+        state.outlineDraft === outlinePress.draft &&
+        Math.hypot(
+          e.clientX - outlinePress.client.x,
+          e.clientY - outlinePress.client.y,
+        ) <= TAP_THRESHOLD
+      ) {
+        const world = toWorld(e.clientX, e.clientY);
+        const point = snapToGrid(world, plan.meta.gridSize);
+        if (canCloseOutlineDraft && sameOutlinePoint(point, outlineDraft[0]))
+          state.finishOutline(true);
+        else state.addOutlinePoint(point);
+      }
+      return;
+    }
     const basinPress = fixturePress.current;
     if (basinPress?.pointerId === e.pointerId) {
       const world = toWorld(e.clientX, e.clientY);
@@ -1211,6 +1494,10 @@ export function FloorPlan() {
       for (const wall of plan.walls) {
         if (segmentIntersectsRect(wall.a, wall.b, r)) selectWall(wall.id, true);
       }
+      for (const outline of plan.outdoorOutlines ?? []) {
+        if (outlineIntersectsRect(outline, r))
+          useApp.getState().selectOutline(outline.id, true);
+      }
       for (const fixture of plan.fixtures ?? []) {
         const wall = wallsById.get(fixture.wallAttach.wallId);
         if (wall && pointInRect(getFixtureGeometry(fixture, wall).center, r))
@@ -1226,6 +1513,8 @@ export function FloorPlan() {
       return;
     }
     if (selectionDrag.current) {
+      if (selectionDrag.current.includesOutlines)
+        moveSelectionDrag(toWorld(e.clientX, e.clientY));
       finishSelectionDrag();
       return;
     }
@@ -1314,6 +1603,45 @@ export function FloorPlan() {
     ),
   );
 
+  const outlineDraftPreview = (() => {
+    const last = outlineDraft.at(-1);
+    if (tool !== "outline" || !last) return null;
+    const next =
+      outlineCursor && !isPanning
+        ? snapToGrid(outlineCursor, plan.meta.gridSize)
+        : null;
+    return (
+      <g
+        data-layer="outline-draft"
+        fill="none"
+        stroke="var(--sp-accent)"
+        pointerEvents="none"
+      >
+        <polyline
+          points={polygonToPoints(outlineDraft)}
+          strokeWidth={OUTLINE_STROKE_WIDTH}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {next && !sameOutlinePoint(last, next) && (
+          <line
+            x1={last.x}
+            y1={last.y}
+            x2={next.x}
+            y2={next.y}
+            strokeDasharray="6 4"
+            strokeWidth={2}
+          />
+        )}
+        <OutlinePointHandles
+          points={outlineDraft}
+          scale={view.scale}
+          startCellSize={canCloseOutlineDraft ? plan.meta.gridSize : undefined}
+        />
+      </g>
+    );
+  })();
+
   const wallPreview = (() => {
     if (tool !== "wall" || !drawingWall || !cursor) return null;
     const snapped = snapToGrid(cursor, plan.meta.gridSize);
@@ -1360,8 +1688,9 @@ export function FloorPlan() {
         className={clsx(
           styles.floorplan,
           tool === "select" &&
+            (editedOutline ||
             (hasLiveDrag &&
-            (selectionDrag.current || fixturePress.current?.drag)
+              (selectionDrag.current || fixturePress.current?.drag))
               ? styles.moving
               : styles.select),
           (spacePressed || tool === "pan") && styles.pan,
@@ -1373,6 +1702,7 @@ export function FloorPlan() {
         onPointerDown={onPointerDown}
         onPointerLeave={() => {
           if (!fixturePress.current) setFixturePointer(null);
+          if (tool === "outline") setOutlineCursor(null);
         }}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1389,6 +1719,10 @@ export function FloorPlan() {
             activateRoom={activateRoom}
             onRoomFocus={setFocusedRoomOutline}
           />
+          <OutlinesLayer
+            outlines={plan.outdoorOutlines}
+            preview={editedOutline}
+          />
           <WallsLayer geometry={wallGeometry} />
           <ItemsLayer />
           <FixturesLayer
@@ -1398,7 +1732,7 @@ export function FloorPlan() {
             hiddenIds={hiddenFixtureIds}
           />
           <DimensionsLayer dimensions={dimensions} scale={view.scale} />
-          <SelectionLayer />
+          <SelectionLayer outlinePreview={editedOutline} />
           {tool === "select" && focusedRoomOutline && (
             <RoomFocusLayer outline={focusedRoomOutline} />
           )}
@@ -1427,6 +1761,14 @@ export function FloorPlan() {
             aria-hidden="true"
           />
           <MarqueeLayer />
+          {selectedOutline && (
+            <OutlinePointHandles
+              points={(editedOutline ?? selectedOutline).points}
+              closed={selectedOutline.closed}
+              scale={view.scale}
+            />
+          )}
+          {outlineDraftPreview}
           {wallPreview}
           {openingPreview}
           {fixturePreviews.map(({ footprint, wall }) => (
