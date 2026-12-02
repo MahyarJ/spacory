@@ -6,40 +6,51 @@ import {
   outdoorVertexRadius,
 } from "@geometry/outdoorOutlines";
 
+export function OutlineStroke({
+  outline,
+  highlighted = false,
+}: {
+  outline: OutdoorOutline;
+  highlighted?: boolean;
+}) {
+  const { id, closed, points } = outline;
+  const Shape = closed ? "polygon" : "polyline";
+  return (
+    <Shape
+      data-outline-id={highlighted ? undefined : id}
+      data-selected-outline-id={highlighted ? id : undefined}
+      points={polygonToPoints(points)}
+      fill="none"
+      stroke={
+        highlighted
+          ? "var(--sp-accent)"
+          : "color-mix(in srgb, var(--sp-wall) 65%, var(--sp-bg))"
+      }
+      strokeWidth={OUTDOOR_STROKE_WIDTH}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      pointerEvents="none"
+    />
+  );
+}
+
 export function OutdoorOutlinesLayer({
   outlines,
-  selectedIds,
   preview,
 }: {
   outlines?: OutdoorOutline[];
-  selectedIds: ReadonlySet<string>;
   preview?: OutdoorOutline;
 }) {
   if (!outlines?.length) return null;
 
   return (
-    <g
-      data-layer="outdoor-outlines"
-      fill="none"
-      stroke="color-mix(in srgb, var(--sp-wall) 65%, var(--sp-bg))"
-      strokeWidth={OUTDOOR_STROKE_WIDTH}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      pointerEvents="none"
-    >
-      {outlines.map((outline) => {
-        const { id, closed, points } =
-          preview?.id === outline.id ? preview : outline;
-        const Shape = closed ? "polygon" : "polyline";
-        return (
-          <Shape
-            key={id}
-            data-outline-id={id}
-            points={polygonToPoints(points)}
-            stroke={selectedIds.has(id) ? "var(--sp-accent)" : undefined}
-          />
-        );
-      })}
+    <g data-layer="outdoor-outlines">
+      {outlines.map((outline) => (
+        <OutlineStroke
+          key={outline.id}
+          outline={preview?.id === outline.id ? preview : outline}
+        />
+      ))}
     </g>
   );
 }

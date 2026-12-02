@@ -25,8 +25,9 @@ connected room structures.
   drag a handle to move a point. Arrow keys move outlines on their own or with
   other objects selected by Shift-click or marquee. Use **Remove** to delete
   the selection. Walls can cover outlines in the editor and image exports.
-  Moving a wall away reveals the outline in place. Fit, autosave, and JSON
-  include outlines. Rooms and their areas are calculated from walls.
+  Moving a wall away reveals the outline in place. Selected outlines show
+  their full shape while editing. Fit, autosave, and JSON include outlines.
+  Rooms and their areas are calculated from walls.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits

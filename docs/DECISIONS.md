@@ -1025,8 +1025,9 @@ field `outdoorOutlines`. Placement uses the same grid as walls. A shared
 coordinate creates no attachment, so moving an outline vertex only moves its
 own edges. Walls cover outlines in the editor and exports. A covered outline
 keeps its coordinates and becomes visible when the wall moves away. Hit
-testing gives wall fills priority over covered strokes. Exposed vertex
-handles can still be grabbed.
+testing gives wall fills priority over covered strokes. Once selected, the
+outline's highlight draws above wall fills in the same selection layer as
+walls and openings. A direct hit on the highlight can still move the outline.
 
 Draft vertices are separate from plan history until the outline finishes.
 A vertex drag edits one point. Segment drags and arrow nudges use the shared

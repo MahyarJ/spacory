@@ -863,20 +863,35 @@ export function FloorPlan() {
         e.button === 0 &&
         outlines.length > 0 &&
         paintedWalls.some((wall) => pointInPolygon(world, wall, true));
-      const nearestStroke =
+      const directStrokeReach = Math.max(
+        OUTDOOR_STROKE_WIDTH / 2,
+        1 / view.scale,
+      );
+      const visibleStroke =
         e.button === 0 && !overWall
           ? nearestOutdoorOutline(outlines, world, {
               paintedWalls,
               maxDistance: OUTDOOR_STROKE_WIDTH / 2 + tolerance,
             })
           : undefined;
+      // The selection highlight is painted above walls. A direct hit on it
+      // can grab the outline through the wall, leaving nearby fills hittable.
+      const highlightedStroke =
+        e.button === 0 && selectedOutlines.size
+          ? nearestOutdoorOutline(
+              outlines.filter(({ id }) => selectedOutlines.has(id)),
+              world,
+              { maxDistance: directStrokeReach },
+            )
+          : undefined;
+      const hitHighlight =
+        highlightedStroke &&
+        (!visibleStroke ||
+          highlightedStroke.distance <= visibleStroke.distance);
+      const nearestStroke = hitHighlight ? highlightedStroke : visibleStroke;
       if (e.button === 0 && selectedOutline) {
-        // A thin stroke still gets one screen pixel of reach. Over any outline
-        // stroke, only a painted handle can take precedence.
         const onStroke =
-          nearestStroke &&
-          nearestStroke.distance <=
-            Math.max(OUTDOOR_STROKE_WIDTH / 2, 1 / view.scale);
+          nearestStroke && nearestStroke.distance <= directStrokeReach;
         const radius =
           onStroke || overWall
             ? OUTDOOR_VERTEX_RADIUS_PX / view.scale
@@ -958,6 +973,7 @@ export function FloorPlan() {
       // Clicking away from a dimension field can commit its draft before the
       // canvas handles the same press. Grab the newly committed footprint.
       const fixture =
+        !hitHighlight &&
         e.button === 0 &&
         useApp.getState().plan.fixtures?.findLast((item) => {
           const wall = wallsById.get(item.wallAttach.wallId);
@@ -997,11 +1013,13 @@ export function FloorPlan() {
         return;
       }
 
-      // test items first
-      const hitI = [...plan.items].findLast((i) => {
-        const w = plan.walls.find((w) => w.id === i.wallAttach.wallId);
-        return w ? hitItem(world, i, w, 6) : false;
-      });
+      // A direct selection highlight sits above the opening geometry.
+      const hitI =
+        !hitHighlight &&
+        plan.items.findLast((i) => {
+          const w = plan.walls.find((w) => w.id === i.wallAttach.wallId);
+          return w ? hitItem(world, i, w, 6) : false;
+        });
       if (hitI) {
         selectItem(hitI.id, additive);
         return;
@@ -1685,7 +1703,6 @@ export function FloorPlan() {
           />
           <OutdoorOutlinesLayer
             outlines={plan.outdoorOutlines}
-            selectedIds={selectedOutlines}
             preview={editedOutline}
           />
           <WallsLayer geometry={wallGeometry} />
@@ -1697,7 +1714,7 @@ export function FloorPlan() {
             hiddenIds={hiddenFixtureIds}
           />
           <DimensionsLayer dimensions={dimensions} scale={view.scale} />
-          <SelectionLayer />
+          <SelectionLayer outlinePreview={editedOutline} />
           {tool === "select" && focusedRoomOutline && (
             <RoomFocusLayer outline={focusedRoomOutline} />
           )}

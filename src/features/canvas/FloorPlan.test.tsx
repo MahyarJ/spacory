@@ -390,6 +390,124 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it.each([
+    "wall",
+    "opening",
+  ])("drags an outline highlighted over a %s in the shared selection layer", (cover) => {
+    const outline = {
+      id: "terrace",
+      closed: false,
+      points: [
+        { x: 140, y: 100 },
+        { x: 280, y: 100 },
+        { x: 280, y: 240 },
+      ],
+    };
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [{ ...wall(0, 100, 440, 100, "wall"), thickness: 30 }],
+      items:
+        cover === "opening"
+          ? [
+              {
+                id: "window",
+                type: "window",
+                thickness: 24,
+                wallAttach: { wallId: "wall", offset: 175, length: 70 },
+                props: {},
+              },
+            ]
+          : [],
+      outdoorOutlines: [outline],
+    };
+    setup({ tool: "select", plan });
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    const highlight = () =>
+      canvas.querySelector(
+        '[data-layer="selection"] [data-selected-outline-id="terrace"]',
+      );
+    expect(highlight()).toBeNull();
+
+    tap(280, 180);
+    const layers = [...canvas.querySelectorAll("svg > g > [data-layer]")];
+    const selectionIndex = layers.indexOf(
+      canvas.querySelector('[data-layer="selection"]')!,
+    );
+    for (const layer of ["walls", "items"]) {
+      expect(selectionIndex).toBeGreaterThan(
+        layers.indexOf(canvas.querySelector(`[data-layer="${layer}"]`)!),
+      );
+    }
+    expect(highlight()?.getAttribute("points")).toBe("140,100 280,100 280,240");
+    expect(highlight()?.getAttribute("stroke")).toBe("var(--sp-accent)");
+
+    tap(350, 110);
+    expect(useApp.getState().selectedWalls).toEqual(new Set(["wall"]));
+    expect(highlight()).toBeNull();
+
+    tap(280, 180);
+    down(1, 210, 100);
+    move(1, 250, 140);
+    expect(highlight()?.getAttribute("points")).toBe("180,140 320,140 320,280");
+    up(1, 250, 140);
+
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
+      { x: 180, y: 140 },
+      { x: 320, y: 140 },
+      { x: 320, y: 280 },
+    ]);
+    expect(walls()).toEqual(plan.walls);
+    expect(useApp.getState().plan.items).toEqual(plan.items);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("picks the highlighted stroke where it overlaps another outline", () => {
+    const selected = {
+      id: "terrace",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 300, y: 100 },
+        { x: 300, y: 320 },
+      ],
+    };
+    const later = {
+      id: "path",
+      closed: false,
+      points: [
+        { x: 150, y: 100 },
+        { x: 260, y: 100 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [selected, later] },
+    });
+    down(1, 300, 200);
+    up(1, 300, 200);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([selected.id]));
+
+    down(1, 200, 100);
+    move(1, 240, 160);
+    up(1, 240, 160);
+
+    expect(useApp.getState().plan.outdoorOutlines).toEqual([
+      {
+        ...selected,
+        points: [
+          { x: 140, y: 160 },
+          { x: 340, y: 160 },
+          { x: 340, y: 380 },
+        ],
+      },
+      later,
+    ]);
+  });
+
+  it.each([
     { pointerType: "mouse", closed: false },
     { pointerType: "touch", closed: true },
   ])("moves a whole outline with $pointerType and records one history entry", ({
@@ -998,7 +1116,7 @@ describe("FloorPlan touch gestures", () => {
     expect(selected().selectedOutlines).toEqual(new Set(["terrace", "path"]));
     expect(
       canvas.querySelectorAll(
-        '[data-layer="outdoor-outlines"] [stroke="var(--sp-accent)"]',
+        '[data-layer="selection"] [data-selected-outline-id]',
       ),
     ).toHaveLength(2);
     expect(
