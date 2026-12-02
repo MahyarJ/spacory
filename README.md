@@ -20,11 +20,12 @@ connected room structures.
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
 - **Outlines** — choose **Outline** and click or tap to add grid-snapped
   points for features such as a rug, platform, terrace, or path. Return to
-  the first point to close the shape. Press Esc or choose **Outline** again to
-  finish it open. In **Select**, drag a segment to move the whole outline or
-  drag a handle to move a point. Arrow keys move outlines on their own or with
-  other objects selected by Shift-click or marquee. Use **Remove** to delete
-  the selection. Walls can cover outlines in the editor and image exports.
+  the first point or choose **Close outline** to close the shape. Press Esc
+  or choose **Outline** again to finish it open. In **Select**, drag a segment
+  to move the whole outline or drag a handle to move a point. Arrow keys move
+  outlines on their own or with other objects selected by Shift-click or
+  marquee. Use **Remove** to delete the selection. Walls can cover outlines
+  in the editor and image exports.
   Moving a wall away reveals the outline in place. Selected outlines show
   their full shape while editing. Fit, autosave, and JSON include outlines.
   Rooms and their areas are calculated from walls.

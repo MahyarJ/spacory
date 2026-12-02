@@ -4,11 +4,14 @@ import {
   selectionCount,
 } from "@app/selection";
 import { useApp } from "@app/store";
+import { isValidOutline } from "@geometry/outlines";
+import { Button } from "@ui/Button";
 import styles from "./HintBar.module.css";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
-  const hasOutlineDraft = useApp((s) => s.outlineDraft.length > 0);
+  const outlineDraft = useApp((s) => s.outlineDraft);
+  const finishOutline = useApp((s) => s.finishOutline);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
@@ -99,11 +102,23 @@ export function HintBar() {
       </span>
     );
   } else if (tool === "outline") {
-    text = hasOutlineDraft ? (
-      <span>
-        Return to the first point to close. Press <kbd>Esc</kbd> or choose{" "}
-        <strong>Outline</strong> again to finish open.
-      </span>
+    const canClose = isValidOutline(outlineDraft, true);
+    text = outlineDraft.length ? (
+      <>
+        <span>
+          {canClose && "Return to the first point to close. "}
+          Press <kbd>Esc</kbd> or choose <strong>Outline</strong> again to
+          finish open.
+        </span>
+        {canClose && (
+          <Button
+            className={styles.closeOutline}
+            onClick={() => finishOutline(true)}
+          >
+            Close outline
+          </Button>
+        )}
+      </>
     ) : (
       <span>Click or tap to start an outline.</span>
     );

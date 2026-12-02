@@ -286,7 +286,7 @@ describe("FloorPlan touch gestures", () => {
   it.each([
     "mouse",
     "touch",
-  ])("places a point near the start at low zoom with %s", (pointerType) => {
+  ])("distinguishes closing from nearby placement at low zoom with %s", (pointerType) => {
     setup({ tool: "outline" });
     act(() =>
       useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
@@ -299,6 +299,16 @@ describe("FloorPlan touch gestures", () => {
     tap(20, 20);
     tap(60, 20);
     tap(60, 60);
+    const start = canvas.querySelector(
+      '[data-layer="outline-draft"] [data-layer="outline-point-handles"] circle',
+    );
+    expect(start?.getAttribute("fill")).toBe("var(--sp-accent)");
+    const startRadius =
+      Number(start?.getAttribute("r")) +
+      Number(start?.getAttribute("stroke-width")) / 2;
+    expect(startRadius * view().scale).toBeCloseTo(2);
+
+    tap(23, 20);
     if (pointerType === "mouse") {
       move(1, 20, 28, { pointerType, buttons: 0 });
       const guide = canvas.querySelector('[data-layer="outline-draft"] line');
@@ -310,15 +320,52 @@ describe("FloorPlan touch gestures", () => {
       canvas
         .querySelector('[data-layer="outline-draft"] polyline')
         ?.getAttribute("points"),
-    ).toBe("100,100 300,100 300,300 100,140");
+    ).toBe("100,100 300,100 300,300 120,100 100,140");
 
     tap(21, 21);
     expect(
       canvas
         .querySelector('[data-layer="outlines"] polygon')
         ?.getAttribute("points"),
-    ).toBe("100,100 300,100 300,300 100,140");
+    ).toBe("100,100 300,100 300,300 120,100 100,140");
     expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("offers a touch action to close a valid outline at low zoom", () => {
+    setup({ tool: "outline" });
+    render(<Toolbar />);
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    const close = { name: "Close outline" };
+
+    tap(20, 20);
+    tap(60, 20);
+    expect(screen.queryByRole("button", close)).toBeNull();
+    tap(60, 60);
+    fireEvent.click(screen.getByRole("button", close));
+
+    expect(useApp.getState().plan.outdoorOutlines).toMatchObject([
+      {
+        closed: true,
+        points: [
+          { x: 100, y: 100 },
+          { x: 300, y: 100 },
+          { x: 300, y: 300 },
+        ],
+      },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    expect(screen.queryByRole("button", close)).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "Outline" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 
   it("reveals a covered outline in place when the wall moves away", () => {

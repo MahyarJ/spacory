@@ -59,21 +59,26 @@ export function OutlinePointHandles({
   points,
   closed = false,
   scale,
-  highlightedIndex,
+  startCellSize,
 }: {
   points: Point[];
   closed?: boolean;
   scale: number;
-  highlightedIndex?: number;
+  startCellSize?: number;
 }) {
   return (
     <g data-layer="outline-point-handles" pointerEvents="none">
       {points.map(({ x, y }, index) => {
+        // Keep the entire highlighted start marker within its snap cell.
+        const cellRadius =
+          index === 0 && startCellSize !== undefined
+            ? startCellSize / 2
+            : undefined;
         const radius = outlineVertexRadius(
           points,
           index,
           closed,
-          OUTLINE_VERTEX_RADIUS_PX / scale,
+          Math.min(OUTLINE_VERTEX_RADIUS_PX / scale, cellRadius ?? Infinity),
         );
         return (
           <circle
@@ -84,7 +89,7 @@ export function OutlinePointHandles({
             cy={y}
             r={(5 * radius) / 6}
             fill={
-              index === highlightedIndex ? "var(--sp-accent)" : "var(--sp-bg)"
+              cellRadius !== undefined ? "var(--sp-accent)" : "var(--sp-bg)"
             }
             stroke="var(--sp-accent)"
             strokeWidth={radius / 3}

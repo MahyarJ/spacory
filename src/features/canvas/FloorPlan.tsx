@@ -1615,7 +1615,7 @@ export function FloorPlan() {
         <OutlinePointHandles
           points={outlineDraft}
           scale={view.scale}
-          highlightedIndex={canCloseOutlineDraft ? 0 : undefined}
+          startCellSize={canCloseOutlineDraft ? plan.meta.gridSize : undefined}
         />
       </g>
     );

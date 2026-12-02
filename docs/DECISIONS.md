@@ -1030,6 +1030,8 @@ outline's highlight draws above wall fills in the same selection layer as
 walls and openings. A direct hit on the highlight can still move the outline.
 
 Draft vertices are separate from plan history until the outline finishes.
+The closing marker fits inside the starting grid cell. The drawing toolbar
+offers a Close outline action for when that cell is small on the screen.
 A vertex drag edits one point. Segment drags and arrow nudges use the shared
 selection path, moving outlines and selected walls together in one history
 entry. A drag computes each preview from the starting geometry so returning

@@ -12,3 +12,12 @@
     font-size: 0.85em;
   }
 }
+
+.hintbar .closeOutline {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  min-height: var(--sp-touch-target);
+  margin: 4px auto 0;
+  pointer-events: auto;
+}
