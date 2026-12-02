@@ -3,6 +3,7 @@ import { distToSegment } from "./hit";
 import { type rectFrom, segmentIntersectsRect } from "./rect";
 
 export const OUTDOOR_STROKE_WIDTH = 3;
+export const OUTDOOR_VERTEX_RADIUS_PX = 6;
 
 export function sameOutdoorPoint(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;

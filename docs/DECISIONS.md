@@ -1034,4 +1034,5 @@ entry. A drag computes each preview from the starting geometry so returning
 to the start restores it. Fit rolls back a live edit before measuring the
 plan. Viewport changes cancel an active outline drag and keep any already
 placed draft vertices. Vertex handles leave the middle third of short edges
-available for segment drags.
+available for segment drags. A visible stroke takes precedence over extra
+handle padding so a nearby vertex cannot capture a segment drag.

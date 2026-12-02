@@ -56,6 +56,7 @@ import {
   hitOutdoorOutline,
   isOutdoorOutline,
   OUTDOOR_STROKE_WIDTH,
+  OUTDOOR_VERTEX_RADIUS_PX,
   outdoorOutlineIntersectsRect,
   pickOutdoorVertex,
   sameOutdoorPoint,
@@ -857,7 +858,17 @@ export function FloorPlan() {
     if (tool === "select") {
       const tolerance = outdoorHitTolerance(e.pointerType, view.scale);
       if (e.button === 0 && selectedOutline) {
-        const index = pickOutdoorVertex(selectedOutline, world, tolerance);
+        // A thin stroke still gets one screen pixel of reach. Over the
+        // stroke, only the painted handle can take precedence.
+        const onStroke = hitOutdoorOutline(
+          selectedOutline,
+          world,
+          Math.max(OUTDOOR_STROKE_WIDTH / 2, 1 / view.scale),
+        );
+        const radius = onStroke
+          ? OUTDOOR_VERTEX_RADIUS_PX / view.scale
+          : tolerance;
+        const index = pickOutdoorVertex(selectedOutline, world, radius);
         if (index !== undefined) {
           outdoorPress.current = {
             pointerId: e.pointerId,

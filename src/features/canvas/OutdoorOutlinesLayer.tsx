@@ -2,6 +2,7 @@ import type { OutdoorOutline, Point } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
 import {
   OUTDOOR_STROKE_WIDTH,
+  OUTDOOR_VERTEX_RADIUS_PX,
   outdoorVertexRadius,
 } from "@geometry/outdoorOutlines";
 
@@ -57,7 +58,12 @@ export function OutdoorPointHandles({
   return (
     <g data-layer="outdoor-point-handles" pointerEvents="none">
       {points.map(({ x, y }, index) => {
-        const radius = outdoorVertexRadius(points, index, closed, 6 / scale);
+        const radius = outdoorVertexRadius(
+          points,
+          index,
+          closed,
+          OUTDOOR_VERTEX_RADIUS_PX / scale,
+        );
         return (
           <circle
             // Point indices stay stable through a drag, including in the preview.

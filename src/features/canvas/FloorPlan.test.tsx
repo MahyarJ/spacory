@@ -699,6 +699,69 @@ describe("FloorPlan touch gestures", () => {
     ]);
   });
 
+  it.each([
+    {
+      target: "stroke beside another vertex",
+      vertexY: 140,
+      x: 30,
+      y: 20,
+      vertex: null,
+    },
+    {
+      target: "handle painted over the stroke",
+      vertexY: 120,
+      x: 30,
+      y: 20,
+      vertex: 3,
+    },
+    {
+      target: "touch padding clear of the stroke",
+      vertexY: 140,
+      x: 80,
+      y: 30,
+      vertex: 2,
+    },
+  ])("touch-drags the $target of a folded outline at low zoom", ({
+    vertexY,
+    x,
+    y,
+    vertex,
+  }) => {
+    const outline = {
+      id: "folded",
+      closed: false,
+      points: [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+        { x: 400, y: 200 },
+        { x: 140, y: vertexY },
+        { x: 140, y: 300 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    down(1, 30, 20);
+    up(1, 30, 20);
+    expect(useApp.getState().selectedOutlines.has(outline.id)).toBe(true);
+
+    down(1, x, y);
+    move(1, x + 8, y + 12);
+    up(1, x + 8, y + 12);
+
+    expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual(
+      outline.points.map((point, index) =>
+        vertex === null || index === vertex
+          ? { x: point.x + 40, y: point.y + 60 }
+          : point,
+      ),
+    );
+  });
+
   it("nudges a selected outline with the same arrow steps as walls", () => {
     const outline = {
       id: "terrace",
