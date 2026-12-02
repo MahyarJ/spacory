@@ -62,6 +62,7 @@ import {
   sameOutdoorPoint,
 } from "@geometry/outdoorOutlines";
 import { planLabelRect } from "@geometry/planLabels";
+import { pointInPolygon } from "@geometry/polygon";
 import {
   pointInRect,
   rectFrom,
@@ -857,9 +858,17 @@ export function FloorPlan() {
 
     if (tool === "select") {
       const tolerance = outdoorHitTolerance(e.pointerType, view.scale);
+      const outlines = plan.outdoorOutlines ?? [];
+      const overWall =
+        e.button === 0 &&
+        outlines.length > 0 &&
+        paintedWalls.some((wall) => pointInPolygon(world, wall, true));
       const nearestStroke =
-        e.button === 0
-          ? nearestOutdoorOutline(plan.outdoorOutlines ?? [], world)
+        e.button === 0 && !overWall
+          ? nearestOutdoorOutline(outlines, world, {
+              paintedWalls,
+              maxDistance: OUTDOOR_STROKE_WIDTH / 2 + tolerance,
+            })
           : undefined;
       if (e.button === 0 && selectedOutline) {
         // A thin stroke still gets one screen pixel of reach. Over any outline
@@ -868,9 +877,10 @@ export function FloorPlan() {
           nearestStroke &&
           nearestStroke.distance <=
             Math.max(OUTDOOR_STROKE_WIDTH / 2, 1 / view.scale);
-        const radius = onStroke
-          ? OUTDOOR_VERTEX_RADIUS_PX / view.scale
-          : tolerance;
+        const radius =
+          onStroke || overWall
+            ? OUTDOOR_VERTEX_RADIUS_PX / view.scale
+            : tolerance;
         const index = pickOutdoorVertex(selectedOutline, world, radius);
         if (index !== undefined) {
           outdoorPress.current = {
@@ -1051,17 +1061,15 @@ export function FloorPlan() {
         return;
       }
 
-      const hitW = plan.walls.findLast((wall) => hitWall(world, wall, 6));
-      // A stroke drawn over a wall can be picked directly. On the wall body
-      // keep the extra outline hit area narrow so the wall stays selectable.
-      const outlinePadding =
-        hitW && hitWall(world, hitW, 0)
-          ? (e.pointerType === "touch" ? 4 : 2) / view.scale
-          : tolerance;
-      if (
-        nearestStroke &&
-        nearestStroke.distance <= OUTDOOR_STROKE_WIDTH / 2 + outlinePadding
-      ) {
+      const coveringWall = overWall
+        ? plan.walls.findLast(({ id }) => {
+            const polygon = wallGeometry.walls.get(id);
+            return polygon && pointInPolygon(world, polygon, true);
+          })
+        : undefined;
+      const hitW =
+        coveringWall ?? plan.walls.findLast((wall) => hitWall(world, wall, 6));
+      if (nearestStroke) {
         const hitOutline = nearestStroke.outline;
         if (!selectedOutlines.has(hitOutline.id))
           useApp.getState().selectOutdoorOutline(hitOutline.id, additive);
@@ -1675,12 +1683,12 @@ export function FloorPlan() {
             activateRoom={activateRoom}
             onRoomFocus={setFocusedRoomOutline}
           />
-          <WallsLayer geometry={wallGeometry} />
           <OutdoorOutlinesLayer
             outlines={plan.outdoorOutlines}
             selectedIds={selectedOutlines}
             preview={editedOutline}
           />
+          <WallsLayer geometry={wallGeometry} />
           <ItemsLayer />
           <FixturesLayer
             fixtures={plan.fixtures}

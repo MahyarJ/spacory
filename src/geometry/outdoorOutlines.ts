@@ -1,5 +1,6 @@
 import type { OutdoorOutline, Point } from "@app/schema";
-import { distToSegment } from "./hit";
+import { nearestPointOnSegment } from "./hit";
+import { pointInPolygon } from "./polygon";
 import { type rectFrom, segmentIntersectsRect } from "./rect";
 
 export const OUTDOOR_STROKE_WIDTH = 3;
@@ -26,15 +27,34 @@ export function translateOutdoorPoints(points: Point[], delta: Point): Point[] {
 export function nearestOutdoorOutline(
   outlines: readonly OutdoorOutline[],
   world: Point,
+  {
+    paintedWalls = [],
+    maxDistance = Infinity,
+  }: {
+    paintedWalls?: readonly (readonly Point[])[];
+    maxDistance?: number;
+  } = {},
 ): { outline: OutdoorOutline; distance: number } | undefined {
   let nearest: { outline: OutdoorOutline; distance: number } | undefined;
   for (const outline of outlines) {
     const { points, closed } = outline;
+    const reach = nearest?.distance ?? maxDistance;
     const distance = points.reduce((closest, point, index) => {
       const next = points[index + 1] ?? (closed ? points[0] : undefined);
-      return next
-        ? Math.min(closest, distToSegment(world, point, next))
-        : closest;
+      if (!next) return closest;
+
+      const projected = nearestPointOnSegment(world, point, next);
+      const distance = Math.hypot(world.x - projected.x, world.y - projected.y);
+      // The pointer is outside the wall. A direct hit can still reach the
+      // exposed edge of the stroke, but padding can't reach behind the fill.
+      if (
+        distance > reach ||
+        distance >= closest ||
+        (distance > OUTDOOR_STROKE_WIDTH / 2 &&
+          paintedWalls.some((wall) => pointInPolygon(projected, wall, true)))
+      )
+        return closest;
+      return distance;
     }, Infinity);
     if (distance < Infinity && (!nearest || distance <= nearest.distance)) {
       nearest = { outline, distance };

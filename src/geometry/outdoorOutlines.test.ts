@@ -71,6 +71,54 @@ describe("outlines", () => {
     expect(nearestOutdoorOutline([open], onClosingEdge)?.distance).toBe(60);
   });
 
+  it("ignores padding behind a wall and keeps the exposed stroke edge hittable", () => {
+    const paintedWalls = [
+      [
+        { x: 0, y: -5 },
+        { x: 300, y: -5 },
+        { x: 300, y: 5 },
+        { x: 0, y: 5 },
+      ],
+    ];
+    const covered = {
+      ...open,
+      points: [
+        { x: 40, y: 0 },
+        { x: 160, y: 0 },
+      ],
+    };
+    const exposed = {
+      ...covered,
+      id: "exposed",
+      points: [
+        { x: 40, y: 9 },
+        { x: 160, y: 9 },
+      ],
+    };
+    expect(
+      nearestOutdoorOutline([covered], { x: 100, y: 6 }, { paintedWalls }),
+    ).toBeUndefined();
+    expect(
+      nearestOutdoorOutline(
+        [exposed, covered],
+        { x: 100, y: 6 },
+        { paintedWalls },
+      )?.outline,
+    ).toBe(exposed);
+
+    const straddling = {
+      ...covered,
+      points: [
+        { x: 40, y: 4.5 },
+        { x: 160, y: 4.5 },
+      ],
+    };
+    expect(
+      nearestOutdoorOutline([straddling], { x: 100, y: 5.5 }, { paintedWalls })
+        ?.outline,
+    ).toBe(straddling);
+  });
+
   it("breaks exact stroke ties by draw order", () => {
     const onBoth = { x: 20, y: 100 };
     expect(nearestOutdoorOutline([open, closed], onBoth)?.outline).toBe(closed);

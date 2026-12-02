@@ -321,7 +321,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("keeps grid-placed outlines visible and selectable beside and over thick walls", () => {
+  it("reveals a covered outline in place when the wall moves away", () => {
     const plan = enclosedPlan();
     plan.walls[2] = { ...plan.walls[2], thickness: 30 };
     setup({ tool: "outdoor", plan });
@@ -337,22 +337,22 @@ describe("FloorPlan touch gestures", () => {
     tap(137, 304);
     tap(283, 304);
     finish();
-    const [beside, over] = useApp.getState().plan.outdoorOutlines!;
+    const [beside, covered] = useApp.getState().plan.outdoorOutlines!;
     expect(beside.points).toEqual([
       { x: 140, y: 320 },
       { x: 280, y: 320 },
     ]);
-    expect(over.points).toEqual([
+    expect(covered.points).toEqual([
       { x: 140, y: 300 },
       { x: 280, y: 300 },
     ]);
     const wallsLayer = canvas.querySelector('[data-layer="walls"]');
-    expect(wallsLayer?.nextElementSibling?.getAttribute("data-layer")).toBe(
+    expect(wallsLayer?.previousElementSibling?.getAttribute("data-layer")).toBe(
       "outdoor-outlines",
     );
     const exportMarkup = buildExportSvg(useApp.getState().plan).markup;
-    expect(exportMarkup.indexOf('data-layer="walls"')).toBeLessThan(
-      exportMarkup.indexOf('data-layer="outdoor-outlines"'),
+    expect(exportMarkup.indexOf('data-layer="outdoor-outlines"')).toBeLessThan(
+      exportMarkup.indexOf('data-layer="walls"'),
     );
     expect(walls()).toEqual(plan.walls);
 
@@ -368,10 +368,25 @@ describe("FloorPlan touch gestures", () => {
     });
 
     tap(210, 300);
-    expect(useApp.getState().selectedOutlines).toEqual(new Set([over.id]));
-    tap(210, 290);
     expect(useApp.getState().selectedOutlines.size).toBe(0);
-    expect(useApp.getState().selectedWalls.has(plan.walls[2].id)).toBe(true);
+    expect(useApp.getState().selectedWalls).toEqual(
+      new Set([plan.walls[2].id]),
+    );
+
+    down(1, 210, 300);
+    move(1, 210, 380);
+    up(1, 210, 380);
+    const movedWall = walls().find(({ id }) => id === plan.walls[2].id);
+    expect(movedWall?.a.y).toBe(380);
+    expect(movedWall?.b.y).toBe(380);
+    expect(useApp.getState().plan.outdoorOutlines?.[1]).toEqual(covered);
+    expect(loadPersistedHistory()?.present.outdoorOutlines?.[1]).toEqual(
+      covered,
+    );
+
+    tap(210, 300);
+    expect(useApp.getState().selectedOutlines).toEqual(new Set([covered.id]));
+    expect(useApp.getState().selectedWalls.size).toBe(0);
   });
 
   it.each([
@@ -399,21 +414,22 @@ describe("FloorPlan touch gestures", () => {
     render(<BottomControls />);
     const line = () => canvas.querySelector('[data-outline-id="terrace"]');
     const button = (name: string) => screen.getByRole("button", { name });
-    // Touch grabs the polygon's closing edge. Mouse uses the edge over the wall.
-    const y = closed ? 180 : 100;
-    down(1, 200, y, { pointerType });
-    up(1, 200, y, pointerType);
+    // Touch grabs the polygon's closing edge. Mouse uses the exposed vertical edge.
+    const x = closed ? 200 : 300;
+    const y = 180;
+    down(1, x, y, { pointerType });
+    up(1, x, y, pointerType);
     expect(useApp.getState().selectedOutlines).toEqual(new Set([outline.id]));
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
-    down(1, 200, y, { pointerType });
-    move(1, 215, y + 23, { pointerType });
+    down(1, x, y, { pointerType });
+    move(1, x + 15, y + 23, { pointerType });
     expect(line()?.getAttribute("points")).toBe(
       "120.5,120.5 320.5,120.5 320.5,280.5",
     );
     expect(loadPersistedHistory()?.present.outdoorOutlines).toEqual([outline]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
-    move(1, 233, y + 43, { pointerType });
+    move(1, x + 33, y + 43, { pointerType });
     const translated = {
       ...outline,
       points: [
@@ -430,7 +446,7 @@ describe("FloorPlan touch gestures", () => {
         .querySelector('[data-layer="outdoor-point-handles"] circle')
         ?.getAttribute("cx"),
     ).toBe("140.5");
-    up(1, 233, y + 43, pointerType);
+    up(1, x + 33, y + 43, pointerType);
     expect(useApp.getState().plan.outdoorOutlines).toEqual([translated]);
     expect(walls()).toEqual(plan.walls);
     expect(loadPersistedHistory()?.past).toHaveLength(1);

@@ -264,6 +264,9 @@ describe("ProjectActions — Export menu", () => {
       .calls;
     const markup = await readBlobText(downloadedSvg[0] as Blob);
     expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
+    expect(markup.indexOf('data-layer="outdoor-outlines"')).toBeLessThan(
+      markup.indexOf('data-layer="walls"'),
+    );
     expect(markup).toContain('<polyline points="80,300 80,460 300,460"');
     expect(markup).toContain('<polygon points="400,300 600,300 600,460"');
   });

@@ -1023,9 +1023,10 @@ content. Autosave resets undo and redo for timelines containing draft sinks.
 Store outlines as world-space vertices and a closure flag under the saved-plan
 field `outdoorOutlines`. Placement uses the same grid as walls. A shared
 coordinate creates no attachment, so moving an outline vertex only moves its
-own edges. Outlines paint over wall fills so lines along walls remain visible
-in the editor and exports. Picking on a wall gives the outline a narrow target
-around its stroke so the rest of the wall remains selectable.
+own edges. Walls cover outlines in the editor and exports. A covered outline
+keeps its coordinates and becomes visible when the wall moves away. Hit
+testing gives wall fills priority over covered strokes. Exposed vertex
+handles can still be grabbed.
 
 Draft vertices are separate from plan history until the outline finishes.
 A vertex drag edits one point. Segment drags and arrow nudges use the shared
