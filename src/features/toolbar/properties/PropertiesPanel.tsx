@@ -12,6 +12,7 @@ import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import optionsStyles from "@ui/OptionsPanel.module.css";
 import {
+  ArrowLeftRight,
   Copy,
   Pencil,
   SquareCenterlineDashedHorizontal,
@@ -45,6 +46,7 @@ export function PropertiesPanel() {
   const setOpeningWidth = useApp((s) => s.setSelectedOpeningWidth);
   const updateFixture = useApp((s) => s.updateFixture);
   const duplicateFixture = useApp((s) => s.duplicateFixture);
+  const updateStair = useApp((s) => s.updateStair);
 
   const count = selectionCount(
     selectedWalls,
@@ -214,6 +216,13 @@ export function PropertiesPanel() {
             onDuplicate={
               selectedFixture && (() => duplicateFixture(selectedFixture.id))
             }
+            onReverseStair={
+              selectedStair &&
+              (() =>
+                updateStair(selectedStair.id, {
+                  upTo: selectedStair.upTo === "a" ? "b" : "a",
+                }))
+            }
           />
         )}
       </div>
@@ -258,9 +267,11 @@ function FixtureResizeDraft({
 function SelectionActionButtons({
   actions,
   onDuplicate,
+  onReverseStair,
 }: {
   actions: SelectionAction[];
   onDuplicate?: () => void;
+  onReverseStair?: () => void;
 }) {
   const deleteSelected = useApp((s) => s.deleteSelected);
   const toggleHinge = useApp((s) => s.toggleSelectedDoorHingeEdge);
@@ -307,6 +318,12 @@ function SelectionActionButtons({
       title: "Duplicate",
       icon: <Copy size={ICON_SIZE} />,
       onClick: onDuplicate,
+    },
+    "reverse-stair": {
+      label: "Reverse direction",
+      title: "Reverse direction",
+      icon: <ArrowLeftRight size={ICON_SIZE} aria-hidden="true" />,
+      onClick: onReverseStair,
     },
   };
 

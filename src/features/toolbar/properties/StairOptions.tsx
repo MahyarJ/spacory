@@ -6,7 +6,6 @@ import {
   MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
 } from "@geometry/stairs";
-import { Button } from "@ui/Button";
 import { useRef, useState } from "react";
 import { parseDraft } from "./draftField";
 import { LengthField } from "./LengthField";
@@ -52,15 +51,6 @@ export function StairOptions({
           stair ? update(stair.id, { treadCount }) : setDefaults({ treadCount })
         }
       />
-      {stair && (
-        <Button
-          onClick={() =>
-            update(stair.id, { upTo: stair.upTo === "a" ? "b" : "a" })
-          }
-        >
-          Reverse direction
-        </Button>
-      )}
     </>
   );
 }

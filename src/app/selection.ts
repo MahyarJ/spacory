@@ -86,7 +86,12 @@ export function hasSelectedDoor(plan: Plan, selItems: Set<string>) {
 }
 
 /** A verb the floating options bar can offer for the current selection. */
-export type SelectionAction = "remove" | "hinge" | "swing" | "duplicate";
+export type SelectionAction =
+  | "remove"
+  | "hinge"
+  | "swing"
+  | "duplicate"
+  | "reverse-stair";
 
 /**
  * The action controls that apply to a selection, in the order the bar shows
@@ -94,7 +99,7 @@ export type SelectionAction = "remove" | "hinge" | "swing" | "duplicate";
  * testable without a DOM.
  *
  * `Delete` removes any selection. `H`/`S` apply when a door is selected.
- * A single fixture also offers Duplicate.
+ * A single fixture offers Duplicate. A single stair offers Reverse direction.
  */
 export function selectionActions(
   plan: Plan,
@@ -115,6 +120,7 @@ export function selectionActions(
   );
   if (count === 0) return [];
   if (count === 1 && selFixtures?.size === 1) return ["duplicate", "remove"];
+  if (count === 1 && selStairs?.size === 1) return ["reverse-stair", "remove"];
   return hasSelectedDoor(plan, selItems)
     ? ["remove", "hinge", "swing"]
     : ["remove"];

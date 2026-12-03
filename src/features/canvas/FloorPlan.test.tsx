@@ -371,7 +371,10 @@ describe("FloorPlan touch gestures", () => {
         ?.getAttribute("cy");
     expect(arrowTail()).toBe("200");
     const beforeReverse = footprint();
-    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
+    const reverse = screen.getByRole("button", { name: "Reverse direction" });
+    expect(reverse.textContent).toBe("");
+    expect(reverse.getAttribute("title")).toBe("Reverse direction");
+    fireEvent.click(reverse);
     expect(footprint()).toBe(beforeReverse);
     expect(arrowTail()).toBe("460");
     expect(stairs()?.[0]).toEqual({
@@ -415,6 +418,9 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().selectedStairs).toEqual(new Set(["flight"]));
     expect(
       screen.queryByRole("spinbutton", { name: "Flight width" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Reverse direction" }),
     ).toBeNull();
     // Marquee crosses only the edge of the footprint, away from the centerline.
     down(1, 40, 350);

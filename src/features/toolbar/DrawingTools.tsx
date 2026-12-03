@@ -8,11 +8,11 @@ import { SinkIcon } from "@ui/SinkSymbol";
 import {
   BrickWall,
   DoorOpen,
-  Footprints,
   Grid2x2,
   Hand,
   MousePointer2,
   Route,
+  StairsArrowUpRight,
   Type,
 } from "lucide-react";
 import { type ComponentType, useState } from "react";
@@ -94,7 +94,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="pan" label="Pan" icon={Hand} />
       <ToolButton tool="wall" label="Wall" icon={BrickWall} />
       <ToolButton tool="outline" label="Outline" icon={Route} />
-      <ToolButton tool="stairs" label="Stairs" icon={Footprints} />
+      <ToolButton tool="stairs" label="Stairs" icon={StairsArrowUpRight} />
       <ToolButton tool="door" label="Door" icon={DoorOpen} />
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>
