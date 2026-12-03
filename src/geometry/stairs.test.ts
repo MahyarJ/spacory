@@ -112,6 +112,7 @@ describe("straight stair flights", () => {
   it.each([
     { b: flight.a },
     { b: { x: 10.1, y: 30 } },
+    { b: { x: 10.999, y: 30 } },
     { b: { x: Infinity, y: 30 } },
     { width: 0 },
     { width: Number.NaN },

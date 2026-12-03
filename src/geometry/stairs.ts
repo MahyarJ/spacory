@@ -11,6 +11,9 @@ export const STAIR_STROKE_WIDTH = 2;
 export const STAIR_TREAD_STROKE_WIDTH = STAIR_STROKE_WIDTH / 2;
 export const STAIR_HANDLE_RADIUS_PX = 6;
 
+// Reconstructing a diagonal endpoint can round a 1 cm run slightly down.
+const RUN_ROUNDING_TOLERANCE = 1e-6;
+
 export const getStairRun = ({ a, b }: Pick<Flight, "a" | "b">) =>
   Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -48,7 +51,7 @@ export function isValidStair(flight: Flight) {
   const run = getStairRun(flight);
   if (
     !Number.isFinite(run) ||
-    run < MIN_STAIR_DIMENSION ||
+    run < MIN_STAIR_DIMENSION - RUN_ROUNDING_TOLERANCE ||
     !Number.isFinite(width) ||
     width < MIN_STAIR_DIMENSION ||
     !isValidTreadCount(treadCount) ||

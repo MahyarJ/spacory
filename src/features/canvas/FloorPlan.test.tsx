@@ -19,7 +19,7 @@ import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
 import { detectRooms, findRoomAt } from "@geometry/rooms";
-import { getStairFootprint } from "@geometry/stairs";
+import { getStairFootprint, getStairRun } from "@geometry/stairs";
 import {
   act,
   cleanup,
@@ -261,6 +261,56 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toEqual(saved);
   });
 
+  it("hides a stale stair preview after trackpad pan and uses the updated endpoint", () => {
+    setup({ tool: "stairs" });
+    const pointerType = "mouse";
+    const preview = () =>
+      canvas
+        .querySelector("[data-stair-draft] polygon")
+        ?.getAttribute("points");
+    down(1, 80, 120, { pointerType });
+    up(1, 80, 120, pointerType);
+    move(1, 280, 120, { pointerType, buttons: 0 });
+    expect(preview()).toBe("80,70 280,70 280,170 80,170");
+
+    fireEvent.wheel(canvas, { deltaX: 100, clientX: 280, clientY: 120 });
+    expect(view().panX).toBe(-100);
+    expect(preview()).toBeUndefined();
+    expect(canvas.querySelector("[data-stair-start]")).toBeTruthy();
+
+    move(1, 280, 120, { pointerType, buttons: 0 });
+    expect(preview()).toBe("80,70 380,70 380,170 80,170");
+    down(1, 280, 120, { pointerType });
+    up(1, 280, 120, pointerType);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 380, y: 120 },
+    });
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("commits a one-grid-step stair drag at low zoom with %s", (pointerType) => {
+    setup({ tool: "stairs" });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+
+    down(1, 16, 24, { pointerType });
+    move(1, 20, 24, { pointerType });
+    const preview = canvas.querySelector("[data-stair-draft] polygon");
+    expect(preview?.getAttribute("points")).toBe("80,70 100,70 100,170 80,170");
+
+    up(1, 20, 24, pointerType);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 100, y: 120 },
+    });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it("cancels stairs on Escape, tool changes and interrupted touch drags", () => {
     setup();
     render(<Toolbar />);
@@ -402,6 +452,29 @@ describe("FloorPlan touch gestures", () => {
     down(1, 470, 200);
     up(1, 470, 200);
     expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
+  });
+
+  it("resizes a diagonal stair to the minimum run in Properties", () => {
+    const stair = { ...straightStair, b: { x: 200, y: 280 } };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<PropertiesPanel />);
+    down(1, 140, 200);
+    up(1, 140, 200);
+
+    const input = screen.getByRole("spinbutton", {
+      name: "Run length",
+    }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "1" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    const resized = stairs()![0];
+    expect(getStairRun(resized)).toBeCloseTo(1, 12);
+    expect(resized.a).toEqual(stair.a);
+    expect(input.value).toBe("1");
+    expect(loadPersistedHistory()?.present.stairs).toEqual([resized]);
   });
 
   it("combines stairs with walls and outlines in marquee, additive drag, nudge and deletion", () => {

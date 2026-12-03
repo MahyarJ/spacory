@@ -408,8 +408,10 @@ export function FloorPlan() {
   useEffect(
     () =>
       useApp.subscribe((state, previous) => {
+        const viewportChanged = state.view !== previous.view;
+        if (viewportChanged && state.tool === "stairs") setCursor(null);
         if (
-          state.view !== previous.view ||
+          viewportChanged ||
           state.tool !== previous.tool ||
           state.outlineDraft !== previous.outlineDraft ||
           state.selectedOutlines !== previous.selectedOutlines ||
@@ -425,8 +427,7 @@ export function FloorPlan() {
           state.selectedStairs !== previous.selectedStairs ||
           (state.stairStart === null && previous.stairStart !== null) ||
           (stairPressRef.current?.kind === "endpoint" &&
-            (state.view !== previous.view ||
-              state.plan.stairs !== previous.plan.stairs))
+            (viewportChanged || state.plan.stairs !== previous.plan.stairs))
         )
           clearStairPress();
       }),
@@ -1515,9 +1516,13 @@ export function FloorPlan() {
             e.clientY - stairPress.client.y,
           ) > TAP_THRESHOLD;
         const world = toWorld(e.clientX, e.clientY);
+        const end = snapToGrid(world, plan.meta.gridSize);
         setCursor(world);
-        if (stairPress.continuing || dragged) {
-          const end = snapToGrid(world, plan.meta.gridSize);
+        if (
+          stairPress.continuing ||
+          dragged ||
+          !sameOutlinePoint(stairPress.start, end)
+        ) {
           if (state.addStair(stairPress.start, end) || dragged)
             setStairStart(null);
         }
