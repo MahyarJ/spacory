@@ -31,7 +31,8 @@ connected room structures.
   Rooms and their areas are calculated from walls.
 - **Stairs** — choose **Stairs**, then click or tap the two ends of the flight
   or drag from one end to the other. The arrow points up in the drawing
-  direction. Set flight width and tread count in **Properties** while drawing.
+  direction. Set flight width and tread count in **Properties** after placing
+  the first endpoint.
   Press Esc to cancel an unfinished flight.
   In **Select**, drag the flight to move it, drag either endpoint to resize or
   rotate it, or use **Properties** to edit the dimensions and reverse the arrow.

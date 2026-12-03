@@ -141,6 +141,8 @@ interface AppState {
   finishOutline: (closed: boolean) => void;
   selectOutline: (id: string, additive?: boolean) => void;
   commitOutlinePoints: (outline: Outline, points: Point[]) => void;
+  stairStart: Point | null;
+  setStairStart: (point: Point | null) => void;
   stairDefaults: StairDefaults;
   setStairDefaults: (edit: Partial<StairDefaults>) => void;
   selectedStairs: Set<string>;
@@ -829,11 +831,12 @@ export const useApp = create<AppState>((set, get) => ({
       tool === "outline" ||
       tool === "stairs"
     ) {
-      set({ ...emptySelection(), outlineDraft: [], tool });
+      set({ ...emptySelection(), outlineDraft: [], stairStart: null, tool });
     } else
       set({
         tool,
         outlineDraft: [],
+        stairStart: null,
         selectedOutlines: new Set(),
         selectedStairs: new Set(),
         selectedRoomPoint: null,
@@ -843,6 +846,9 @@ export const useApp = create<AppState>((set, get) => ({
       });
   },
   outlineDraft: [],
+  stairStart: null,
+  setStairStart: (stairStart) =>
+    set((state) => (state.stairStart === stairStart ? state : { stairStart })),
   stairDefaults: DEFAULT_STAIR,
   setStairDefaults: (edit) => {
     const stairDefaults = { ...get().stairDefaults, ...edit };
@@ -1561,6 +1567,7 @@ export const useApp = create<AppState>((set, get) => ({
         history.present.stairs ?? [],
       ),
       outlineDraft: [],
+      stairStart: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1593,6 +1600,7 @@ export const useApp = create<AppState>((set, get) => ({
         history.present.stairs ?? [],
       ),
       outlineDraft: [],
+      stairStart: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1621,6 +1629,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedOutlines: new Set(),
       selectedStairs: new Set(),
       outlineDraft: [],
+      stairStart: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,

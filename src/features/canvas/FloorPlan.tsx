@@ -329,13 +329,17 @@ export function FloorPlan() {
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
       : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
-  const [stairStart, setStairStart] = useState<Point | null>(null);
+  const stairStart = useApp((s) => s.stairStart);
+  const setStairStart = useApp((s) => s.setStairStart);
   const [stairPreview, setStairPreview] = useState<StairFlight>();
-  const clearStairGesture = useCallback(() => {
+  const clearStairPress = useCallback(() => {
     stairPressRef.current = null;
-    setStairStart(null);
     setStairPreview(undefined);
   }, []);
+  const clearStairGesture = useCallback(() => {
+    clearStairPress();
+    setStairStart(null);
+  }, [clearStairPress, setStairStart]);
   const outlinePressRef = useRef<OutlinePress | null>(null);
   const [outlinePreview, setOutlinePreview] = useState<Outline>();
   const editedOutline =
@@ -419,13 +423,14 @@ export function FloorPlan() {
         if (
           state.tool !== previous.tool ||
           state.selectedStairs !== previous.selectedStairs ||
+          (state.stairStart === null && previous.stairStart !== null) ||
           (stairPressRef.current?.kind === "endpoint" &&
             (state.view !== previous.view ||
               state.plan.stairs !== previous.plan.stairs))
         )
-          clearStairGesture();
+          clearStairPress();
       }),
-    [cancelDrawnSelectionDrag, clearOutlinePress, clearStairGesture],
+    [cancelDrawnSelectionDrag, clearOutlinePress, clearStairPress],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the preview when the active tool changes.
