@@ -1,6 +1,7 @@
 import { pickFixtureMount } from "@geometry/fixtures";
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
 import { isValidOutline } from "@geometry/outlines";
+import { isValidStair } from "@geometry/stairs";
 import { isPlanLabelText } from "./planLabel";
 import {
   createInitialPlan,
@@ -12,6 +13,7 @@ import {
   type PlanLabel,
   type Point,
   type RoomName,
+  type StairFlight,
   type Wall,
   type WallAttachment,
 } from "./schema";
@@ -78,6 +80,43 @@ function asRoomName(v: unknown, i: number): RoomName {
     throw new PlanParseError(`roomNames[${i}].name must be a non-blank string`);
   }
   return { anchor: asPoint(v.anchor, `roomNames[${i}].anchor`), name: v.name };
+}
+
+function asStair(v: unknown, index: number): StairFlight {
+  const where = `stairs[${index}]`;
+  if (
+    !isObject(v) ||
+    typeof v.id !== "string" ||
+    !v.id.trim() ||
+    !isFiniteNumber(v.width) ||
+    !isFiniteNumber(v.treadCount) ||
+    (v.upTo !== "a" && v.upTo !== "b")
+  ) {
+    throw new PlanParseError(
+      `${where} must have an id, width, tread count and upward endpoint`,
+    );
+  }
+  const stair: StairFlight = {
+    id: v.id,
+    a: asPoint(v.a, `${where}.a`),
+    b: asPoint(v.b, `${where}.b`),
+    width: v.width,
+    treadCount: v.treadCount,
+    upTo: v.upTo,
+  };
+  if (!isValidStair(stair))
+    throw new PlanParseError(`${where} has invalid flight geometry`);
+  return stair;
+}
+
+export function coerceStairs(raw: unknown): StairFlight[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw))
+    throw new PlanParseError('"stairs" must be an array.');
+  const stairs = raw.map(asStair);
+  if (new Set(stairs.map(({ id }) => id)).size !== stairs.length)
+    throw new PlanParseError("Stair ids must be unique.");
+  return stairs;
 }
 
 function asLabel(v: unknown, i: number): PlanLabel {
@@ -271,6 +310,7 @@ export function coercePlan(raw: unknown): Plan {
     throw new PlanParseError('"outdoorOutlines" must be an array.');
   }
   const outlines = rawOutlines?.map(asOutline);
+  const stairs = coerceStairs(raw.stairs);
   if (
     outlines &&
     new Set(outlines.map(({ id }) => id)).size !== outlines.length
@@ -305,6 +345,7 @@ export function coercePlan(raw: unknown): Plan {
     walls,
     items: validItems,
     ...(outlines === undefined ? {} : { outdoorOutlines: outlines }),
+    ...(stairs === undefined ? {} : { stairs }),
     // Keep the field absent for older plans so their saved history still applies.
     ...(roomNames === undefined
       ? {}

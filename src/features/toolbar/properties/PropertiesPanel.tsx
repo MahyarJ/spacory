@@ -23,12 +23,14 @@ import { flushSync } from "react-dom";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { RoomNameOptions } from "./RoomNameOptions";
+import { StairOptions } from "./StairOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
 import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const selectedStairs = useApp((s) => s.selectedStairs);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -50,6 +52,7 @@ export function PropertiesPanel() {
     selectedLabels,
     selectedFixtures,
     selectedOutlines,
+    selectedStairs,
   );
   const rooms = useMemo(
     () => (selectedRoomPoint ? detectRooms(walls) : []),
@@ -74,6 +77,10 @@ export function PropertiesPanel() {
     canEditSelection && selectedLabels.size === 1
       ? plan.labels?.find((label) => selectedLabels.has(label.id))
       : undefined;
+  const selectedStair =
+    canEditSelection && selectedStairs.size === 1
+      ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
+      : undefined;
   const actions =
     tool === "select"
       ? selectionActions(
@@ -83,11 +90,13 @@ export function PropertiesPanel() {
           selectedLabels,
           selectedFixtures,
           selectedOutlines,
+          selectedStairs,
         )
       : [];
 
   if (
     tool !== "wall" &&
+    tool !== "stairs" &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
     return null;
@@ -101,6 +110,13 @@ export function PropertiesPanel() {
     >
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
+        {(tool === "stairs" || selectedStair) && (
+          <StairOptions
+            key={selectedStair?.id ?? "drawing-stairs"}
+            stair={selectedStair}
+            system={system}
+          />
+        )}
         {room && tool === "select" && (
           <RoomNameOptions
             key={`${room.labelPoint.x},${room.labelPoint.y}`}

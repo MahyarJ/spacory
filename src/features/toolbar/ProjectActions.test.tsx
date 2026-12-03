@@ -271,6 +271,56 @@ describe("ProjectActions — Export menu", () => {
     expect(markup).toContain('<polygon points="400,300 600,300 600,460"');
   });
 
+  it("preserves the stair footprint, treads and reversed arrow in SVG and PNG", async () => {
+    useApp.getState().loadPlan({
+      ...createInitialPlan(),
+      stairs: [
+        {
+          id: "flight",
+          a: { x: 0, y: 0 },
+          b: { x: 200, y: 0 },
+          width: 80,
+          treadCount: 4,
+          upTo: "a",
+        },
+      ],
+    });
+    const drawImage = mockPngRasterizer();
+    render(<ProjectActions />);
+    const dialog = openImageDialog();
+    const controls = within(dialog);
+    fireEvent.click(controls.getByRole("button", { name: "Download SVG" }));
+    fireEvent.click(controls.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(downloads).toHaveLength(2));
+    expect(downloads[1].blob.type).toBe("image/png");
+    const [downloadedSvg, rasterSource] = vi.mocked(URL.createObjectURL).mock
+      .calls;
+    const markup = await readBlobText(downloadedSvg[0] as Blob);
+    expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
+    expect(previewMarkup(dialog)).toBe(markup);
+    expect(drawImage).toHaveBeenCalledOnce();
+    const svg = new DOMParser().parseFromString(
+      markup,
+      "image/svg+xml",
+    ).documentElement;
+    expect(svg.getAttribute("viewBox")).toBe("-41 -81 282 162");
+    const flight = svg.querySelector('[data-layer="stairs"]');
+    expect(flight?.querySelector("polygon")?.getAttribute("points")).toBe(
+      "0,-40 200,-40 200,40 0,40",
+    );
+    expect(
+      Array.from(
+        flight?.querySelectorAll('[data-stair-part="treads"] polyline') ?? [],
+        (line) => line.getAttribute("points"),
+      ),
+    ).toEqual(["50,-40 50,40", "100,-40 100,40", "150,-40 150,40"]);
+    const arrow = flight?.querySelector('[data-stair-part="direction"]');
+    expect(arrow?.querySelector("circle")?.getAttribute("cx")).toBe("180");
+    expect(
+      arrow?.querySelector("polyline:last-child")?.getAttribute("points"),
+    ).toBe("40,-10 20,0 40,10");
+  });
+
   it.each([
     true,
     false,

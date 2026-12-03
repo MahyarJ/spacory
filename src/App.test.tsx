@@ -33,6 +33,7 @@ describe("App shell", () => {
     for (const name of [
       "Select",
       "Wall",
+      "Stairs",
       "Door",
       "Window",
       "Sink",

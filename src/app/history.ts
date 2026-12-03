@@ -1,4 +1,5 @@
 import { applyPatch, compare, type Operation } from "fast-json-patch";
+import { coerceStairs } from "./io";
 import type { Plan } from "./schema";
 
 /**
@@ -34,7 +35,16 @@ export const canRedo = (h: History): boolean => h.future.length > 0;
 /** Apply a patch to a copy of `plan` (never mutates the input). */
 function patched(plan: Plan, ops: Operation[]): Plan {
   // mutateDocument=false → fast-json-patch clones internally and returns a new doc.
-  return applyPatch(plan, ops, false, false).newDocument;
+  const next = applyPatch(plan, ops, false, false).newDocument;
+  // Persisted history may contain stale or corrupt stair edits.
+  if (
+    ops.some(
+      ({ path }) =>
+        path === "" || path === "/stairs" || path.startsWith("/stairs/"),
+    )
+  )
+    coerceStairs(next.stairs);
+  return next;
 }
 
 /** Record a new committed state, clearing the redo stack. */

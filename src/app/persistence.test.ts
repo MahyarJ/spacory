@@ -7,7 +7,7 @@ import {
   loadPersistedHistory,
   savePersistedHistory,
 } from "./persistence";
-import { createInitialPlan, type Plan } from "./schema";
+import { createInitialPlan, type Plan, type StairFlight } from "./schema";
 
 /** Minimal in-memory localStorage stand-in for the node test environment. */
 function makeStorage(overrides: Partial<Storage> = {}): Storage {
@@ -71,6 +71,64 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.present.walls).toEqual(sampleHistory().present.walls);
     expect(loaded?.past).toEqual([undoPatch]);
     expect(loaded?.future).toEqual([redoPatch]);
+  });
+
+  it("restores stairs and reapplies creation and direction patches across reloads", () => {
+    const plan = createInitialPlan();
+    const flight: StairFlight = {
+      id: "main-flight",
+      a: { x: 30, y: 40 },
+      b: { x: 250, y: 30 },
+      width: 95,
+      treadCount: 12,
+      upTo: "b",
+    };
+    const placed = commit(createHistory(plan), { ...plan, stairs: [flight] });
+    const reversed = commit(placed, {
+      ...placed.present,
+      stairs: [{ ...flight, upTo: "a" }],
+    });
+    savePersistedHistory(reversed);
+    const restored = loadPersistedHistory()!;
+    expect(restored.present.stairs).toEqual([{ ...flight, upTo: "a" }]);
+    const beforeReverse = undo(restored);
+    expect(beforeReverse.present.stairs).toEqual([flight]);
+    const beforePlacement = undo(beforeReverse);
+    expect(beforePlacement.present).not.toHaveProperty("stairs");
+    savePersistedHistory(beforePlacement);
+    expect(redo(redo(loadPersistedHistory()!)).present.stairs).toEqual(
+      restored.present.stairs,
+    );
+  });
+
+  it("rejects an invalid flight in a restored history patch", () => {
+    const plan = createInitialPlan();
+    savePersistedHistory({
+      present: plan,
+      past: [],
+      future: [
+        [
+          {
+            op: "add",
+            path: "/stairs",
+            value: [
+              {
+                id: "invalid",
+                a: { x: 0, y: 0 },
+                b: { x: 0, y: 0 },
+                width: 100,
+                treadCount: 12,
+                upTo: "b",
+              },
+            ],
+          },
+        ],
+      ],
+    });
+    const restored = loadPersistedHistory()!;
+    const attempted = redo(restored);
+    expect(attempted.present).toBe(restored.present);
+    expect(attempted.future).toEqual([]);
   });
 
   it("writes under the documented key", () => {

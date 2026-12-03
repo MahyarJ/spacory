@@ -1044,3 +1044,19 @@ placed draft vertices. Vertex handles leave the middle third of short edges
 available for segment drags. A direct hit on any outline stroke takes
 precedence over extra handle padding. Stroke hits use the nearest stroke,
 with the topmost outline winning exact ties.
+
+## Define a straight stair flight by its centerline
+
+Each flight stores two world-space centerline endpoints, a width, a tread
+count, and the endpoint that represents up. Dragging a handle changes the
+corresponding endpoint. Editing the run length in Properties holds the first
+endpoint and preserves the angle. Reversing up changes which end the arrow
+points to. Each completed flight is independent and leaves the drawing tool
+active. The optional saved-plan field keeps older plans and undo patches
+compatible.
+
+The canvas and exports derive the same rectangular footprint, equally spaced
+treads, and centerline arrow. The open tail circle and open arrowhead follow
+the ascent convention in [ISO 7519](https://www.iso.org/obp/ui/#iso:std:iso:7519:ed-3:v1:en).
+The symbol shows the full flight. Fit uses its footprint, and room detection
+continues to use wall topology.

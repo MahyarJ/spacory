@@ -29,6 +29,7 @@ import {
   roomAnnotationTransform,
 } from "./roomLabels";
 import { detectRooms, resolveRoomNames } from "./rooms";
+import { getStairGeometry, STAIR_STROKE_WIDTH } from "./stairs";
 import { WALL_DIMENSION_FONT_SIZE, wallDimensions } from "./wallDimensions";
 
 /** Margin (cm) left around the plan's content on every side of the export. */
@@ -104,6 +105,18 @@ export function buildExportSvg(
     ?.map(({ closed, points }) => {
       const tag = closed ? "polygon" : "polyline";
       return `<${tag} points="${polygonToPoints(points)}" />`;
+    })
+    .join("");
+
+  const stairShapes = plan.stairs
+    ?.map((stair) => {
+      const { footprint, treads, arrow } = getStairGeometry(stair);
+      return (
+        `<g><polygon data-stair-part="footprint" points="${polygonToPoints(footprint)}" />` +
+        `<g data-stair-part="treads" stroke-opacity="0.55">${treads.map((line) => `<polyline points="${polygonToPoints(line)}" />`).join("")}</g>` +
+        `<g data-stair-part="direction" stroke-width="${arrow.strokeWidth}"><circle cx="${arrow.tail.x}" cy="${arrow.tail.y}" r="${arrow.radius}" />` +
+        `<polyline points="${polygonToPoints(arrow.shaft)}" /><polyline points="${polygonToPoints(arrow.head)}" /></g></g>`
+      );
     })
     .join("");
 
@@ -227,6 +240,9 @@ export function buildExportSvg(
     `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="${EXPORT_BACKGROUND}" />` +
     (outlineShapes
       ? `<g data-layer="outlines" fill="none" stroke="#64748b" stroke-width="${OUTLINE_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${outlineShapes}</g>`
+      : "") +
+    (stairShapes
+      ? `<g data-layer="stairs" fill="none" stroke="${EXPORT_WALL_COLOR}" stroke-width="${STAIR_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${stairShapes}</g>`
       : "") +
     `<g data-layer="walls">${wallShapes}${junctionShapes}</g>` +
     `<g data-layer="items">${itemShapes}</g>` +
