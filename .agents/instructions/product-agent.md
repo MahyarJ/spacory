@@ -185,8 +185,8 @@ input.
 
 ### Step 4 — Write the issues
 
-Create each issue with `gh issue create`. Every issue MUST contain these sections,
-in this order:
+Create each issue with `gh issue create`. Use these sections in order, omitting
+optional sections when they do not apply.
 
 1. **Title** — short, action-oriented, specific (e.g. "Export the current plan as
    a PNG image").
@@ -200,7 +200,16 @@ in this order:
    shortcut row, which "Not yet" item to remove — so the Engineer, who reads only
    this issue, can do it precisely. Omit this for purely internal issues (bug
    fixes with no visible change, refactors, automation/tooling).
-4. **Technical context** — write the issue to be **fully self-contained**, because
+4. **Interaction context (optional)** — For a user-facing change, check the
+   closest shipped workflow. Include this section when that precedent clarifies
+   how the new capability fits into the editor. Name or link the precedent and
+   briefly describe what should feel familiar to the user and any intended
+   difference. Put required behavior in the acceptance criteria. Leave technical
+   choices to Engineer and skip details already covered by shared conventions or
+   the criteria. If a consequential UX choice remains open, use the mode's
+   existing deferral or needs-input path before presenting the issue as ready to
+   implement.
+5. **Technical context** — write the issue to be **fully self-contained**, because
    whoever implements it works from the issue text alone. Include: which
    files/modules are relevant and what they do, the relevant data model (`Plan` /
    `Wall` / `Item`), the `commit()` chokepoint and single-store rule, the
@@ -219,7 +228,7 @@ in this order:
    repo they're in. Lead straight with the relevant files, and mention a stack or
    platform fact only where it directly bears on *this* change (e.g. "runs in the
    browser, so use the File System Access API's fallback").
-5. **Out of scope** — explicitly list what this issue does NOT include, to prevent
+6. **Out of scope** — explicitly list what this issue does NOT include, to prevent
    scope creep and keep the issue thin. Reference related/follow-up issues.
 
 Guidance:
@@ -483,21 +492,15 @@ Always post a single comment with the header `🪐 **Product triage**` and an ex
 
 ```bash
 gh issue edit <N> --title "<action-oriented, specific title>" \
-  --body "<User story · Acceptance criteria · Technical context · Out of scope —
-           the same five-section shape a cycle issue uses>"
+  --body "<issue body using the cycle template>"
 gh issue comment <N> --body "🪐 **Product triage**
 Enriched this idea into an implementable issue (rewrote the title & body).
 **Verdict:** accepted — <one-line why it's worth building>."
 ```
 
-Use the exact issue structure from *cycle → Step 4* (User story; Acceptance
-criteria; Technical context incl. the relevant files/data model, the `commit()`
-chokepoint & single-store rule, the pure-module-with-tests convention, and the
-definition of done; Out of scope). Make it fully self-contained — whoever
-implements it works from the issue text alone — but per Step 4, write the technical
-context as plain prose about Spacory and the code; do **not** narrate the agent
-workflow or name "the Engineer Agent" inside the issue body. Do **not** add
-`agent:ready` yourself; a human promotes it.
+Use the issue template from *cycle → Step 4*, including its guidance on when to
+add **Interaction context**. Do **not** add `agent:ready` yourself. A human
+promotes it.
 
 **On reject** — comment the rationale and close:
 
