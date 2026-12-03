@@ -210,9 +210,10 @@ describe("FloorPlan touch gestures", () => {
       expect(draft?.querySelector("polygon")?.getAttribute("points")).toBe(
         "80,70 280,70 280,170 80,170",
       );
-      expect(
-        draft?.querySelectorAll('[data-stair-part="treads"] polyline'),
-      ).toHaveLength(11);
+      const treads = draft?.querySelector('[data-stair-part="treads"]');
+      expect(treads?.querySelectorAll("polyline")).toHaveLength(11);
+      expect(treads?.getAttribute("stroke-width")).toBe("1");
+      expect(treads?.getAttribute("stroke-opacity")).toBeNull();
       expect(
         draft?.querySelector('[data-stair-part="direction"] circle'),
       ).toBeTruthy();

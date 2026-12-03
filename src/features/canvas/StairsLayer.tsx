@@ -3,6 +3,7 @@ import { polygonToPoints } from "@geometry/junction";
 import {
   getStairGeometry,
   STAIR_STROKE_WIDTH,
+  STAIR_TREAD_STROKE_WIDTH,
   stairHandleRadius,
 } from "@geometry/stairs";
 
@@ -32,7 +33,7 @@ export function StairSymbol({
         data-stair-part="footprint"
         points={polygonToPoints(footprint)}
       />
-      <g data-stair-part="treads" strokeOpacity={0.55}>
+      <g data-stair-part="treads" strokeWidth={STAIR_TREAD_STROKE_WIDTH}>
         {treads.map((line) => {
           const points = polygonToPoints(line);
           return <polyline key={points} points={points} />;

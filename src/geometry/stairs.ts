@@ -8,6 +8,7 @@ export const DEFAULT_STAIR = { width: 100, treadCount: 12 };
 export const MIN_STAIR_DIMENSION = 1;
 export const MAX_STAIR_TREADS = 1000;
 export const STAIR_STROKE_WIDTH = 2;
+export const STAIR_TREAD_STROKE_WIDTH = STAIR_STROKE_WIDTH / 2;
 export const STAIR_HANDLE_RADIUS_PX = 6;
 
 export const getStairRun = ({ a, b }: Pick<Flight, "a" | "b">) =>

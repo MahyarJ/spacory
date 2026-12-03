@@ -308,10 +308,12 @@ describe("ProjectActions — Export menu", () => {
     expect(flight?.querySelector("polygon")?.getAttribute("points")).toBe(
       "0,-40 200,-40 200,40 0,40",
     );
+    const treads = flight?.querySelector('[data-stair-part="treads"]');
+    expect(treads?.getAttribute("stroke-width")).toBe("1");
+    expect(treads?.getAttribute("stroke-opacity")).toBeNull();
     expect(
-      Array.from(
-        flight?.querySelectorAll('[data-stair-part="treads"] polyline') ?? [],
-        (line) => line.getAttribute("points"),
+      Array.from(treads?.querySelectorAll("polyline") ?? [], (line) =>
+        line.getAttribute("points"),
       ),
     ).toEqual(["50,-40 50,40", "100,-40 100,40", "150,-40 150,40"]);
     const arrow = flight?.querySelector('[data-stair-part="direction"]');
