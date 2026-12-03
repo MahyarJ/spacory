@@ -144,7 +144,7 @@ case "$MODE" in
     echo "→ Product Agent  [clarify] #$NUM  (permission-mode: $PERMISSION_MODE)" >&2
     ;;
   triage)
-    TASK="Triage GitHub issue #$NUM (Product Agent triage mode): judge this human-submitted idea against project-memory.md and post one 'Product triage' verdict comment. On accept, rewrite the issue into a full spec (title, user story, acceptance criteria, technical context, out of scope). On reject, comment the rationale and close the issue. If you need a product decision you can't infer, ask on the issue and stop. Make no code changes and do not touch agent:* labels."
+    TASK="Triage GitHub issue #$NUM (Product Agent triage mode): judge this human-submitted idea against project-memory.md and post one 'Product triage' verdict comment. On accept, rewrite the issue using the cycle issue template in the Product Agent contract. On reject, comment the rationale and close the issue. If you need a product decision you can't infer, ask on the issue and stop. Make no code changes and do not touch agent:* labels."
     [ -n "$EXTRA" ] && TASK="$TASK Note for this run: $EXTRA"
     echo "→ Product Agent  [triage] #$NUM  (permission-mode: $PERMISSION_MODE)" >&2
     ;;
