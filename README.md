@@ -31,11 +31,10 @@ connected room structures.
   Rooms and their areas are calculated from walls.
 - **Stairs** — choose **Stairs**, then click or tap the two ends of the flight
   or drag from one end to the other. The arrow points up in the drawing
-  direction. Set flight width and tread count in **Properties** after placing
-  the first endpoint.
-  Press Esc to cancel an unfinished flight.
+  direction. Press Esc to cancel an unfinished flight.
   In **Select**, drag the flight to move it, drag either endpoint to resize or
-  rotate it, or use **Properties** to edit the dimensions and reverse the arrow.
+  rotate it, or use **Properties** to edit flight width, run length, and tread
+  count or reverse the arrow.
   Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
   SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners

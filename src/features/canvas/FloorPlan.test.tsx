@@ -190,11 +190,6 @@ describe("FloorPlan touch gestures", () => {
     const stairsTool = screen.getByRole("button", { name: "Stairs" });
     const properties = () =>
       screen.queryByRole("region", { name: "Properties" });
-    const changeProperty = (name: string, value: string) => {
-      const input = screen.getByRole("spinbutton", { name });
-      fireEvent.change(input, { target: { value } });
-      fireEvent.keyDown(input, { key: "Enter" });
-    };
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType });
       up(1, x, y, pointerType);
@@ -205,9 +200,7 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.click(stairsTool);
     expect(properties()).toBeNull();
     tap(82, 118);
-    expect(properties()).toBeTruthy();
-    changeProperty("Flight width", "80");
-    changeProperty("Tread count", "8");
+    expect(properties()).toBeNull();
     expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
       "80",
     );
@@ -215,11 +208,11 @@ describe("FloorPlan touch gestures", () => {
       move(1, 279, 122, { pointerType, buttons: 0 });
       const draft = canvas.querySelector("[data-stair-draft]");
       expect(draft?.querySelector("polygon")?.getAttribute("points")).toBe(
-        "80,80 280,80 280,160 80,160",
+        "80,70 280,70 280,170 80,170",
       );
       expect(
         draft?.querySelectorAll('[data-stair-part="treads"] polyline'),
-      ).toHaveLength(7);
+      ).toHaveLength(11);
       expect(
         draft?.querySelector('[data-stair-part="direction"] circle'),
       ).toBeTruthy();
@@ -230,8 +223,8 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()?.[0]).toMatchObject({
       a: straightStair.a,
       b: straightStair.b,
-      width: 80,
-      treadCount: 8,
+      width: 100,
+      treadCount: 12,
       upTo: "b",
     });
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
@@ -240,12 +233,12 @@ describe("FloorPlan touch gestures", () => {
 
     down(1, 463, 100, { pointerType });
     move(1, 460, 243, { pointerType });
-    expect(properties()).toBeTruthy();
+    expect(properties()).toBeNull();
     expect(
       canvas
         .querySelector("[data-stair-draft] polygon")
         ?.getAttribute("points"),
-    ).toBe("500,100 500,240 420,240 420,100");
+    ).toBe("510,100 510,240 410,240 410,100");
     expect(stairs()).toHaveLength(1);
     up(1, 460, 260, pointerType);
     expect(properties()).toBeNull();
@@ -279,7 +272,7 @@ describe("FloorPlan touch gestures", () => {
     };
     fireEvent.click(stairsTool);
     tap(80, 120);
-    expect(properties()).toBeTruthy();
+    expect(properties()).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(properties()).toBeNull();
     tap(280, 120);
@@ -338,6 +331,7 @@ describe("FloorPlan touch gestures", () => {
       symbol().querySelector("polygon")?.getAttribute("points");
     down(1, 160, 142);
     up(1, 160, 142);
+    expect(screen.getByRole("region", { name: "Properties" })).toBeTruthy();
     expect(symbol().getAttribute("data-stair-selected")).toBe("true");
     expect(
       canvas.querySelectorAll('[data-layer="stair-endpoint-handles"] circle'),
@@ -404,6 +398,9 @@ describe("FloorPlan touch gestures", () => {
     expect(arrowTail()).toBe("200");
     fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
     expect(arrowTail()).toBe("460");
+    down(1, 470, 200);
+    up(1, 470, 200);
+    expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
   });
 
   it("combines stairs with walls and outlines in marquee, additive drag, nudge and deletion", () => {

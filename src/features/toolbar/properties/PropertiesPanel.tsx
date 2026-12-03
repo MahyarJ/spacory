@@ -30,9 +30,6 @@ import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
-  const isDrawingStair = useApp(
-    (s) => s.tool === "stairs" && s.stairStart !== null,
-  );
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selectedStairs = useApp((s) => s.selectedStairs);
   const selectedWalls = useApp((s) => s.selectedWalls);
@@ -101,7 +98,6 @@ export function PropertiesPanel() {
 
   if (
     tool !== "wall" &&
-    !isDrawingStair &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
     return null;
@@ -115,9 +111,9 @@ export function PropertiesPanel() {
     >
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
-        {(isDrawingStair || selectedStair) && (
+        {selectedStair && (
           <StairOptions
-            key={selectedStair?.id ?? "drawing-stairs"}
+            key={selectedStair.id}
             stair={selectedStair}
             system={system}
           />

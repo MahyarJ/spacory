@@ -80,6 +80,7 @@ import {
 } from "@geometry/rooms";
 import { applyInverseViewTransform, snapToGrid } from "@geometry/snap";
 import {
+  DEFAULT_STAIR,
   hitStair,
   isValidStair,
   stairHandleRadius,
@@ -309,7 +310,6 @@ export function FloorPlan() {
   );
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selectedStairs = useApp((s) => s.selectedStairs);
-  const stairDefaults = useApp((s) => s.stairDefaults);
   const onlyOneSelected =
     tool === "select" &&
     selectionCount(
@@ -1841,7 +1841,7 @@ export function FloorPlan() {
   const stairDraft: StairFlight | undefined =
     tool === "stairs" && stairStart && cursor && !isPanning
       ? {
-          ...stairDefaults,
+          ...DEFAULT_STAIR,
           id: "draft",
           a: stairStart,
           b: snapToGrid(cursor, plan.meta.gridSize),

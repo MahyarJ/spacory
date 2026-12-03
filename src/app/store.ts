@@ -33,7 +33,6 @@ import {
   DEFAULT_STAIR,
   getStairRun,
   isValidStair,
-  isValidTreadCount,
   MIN_STAIR_DIMENSION,
   resizeStairRun,
 } from "@geometry/stairs";
@@ -114,7 +113,6 @@ export type Tool =
   | FixtureType;
 
 type FixtureEdit = { width?: number; depth?: number };
-type StairDefaults = Pick<StairFlight, "width" | "treadCount">;
 type StairEdit = Partial<Omit<StairFlight, "id">> & { run?: number };
 type FixtureResizePreview = ReturnType<typeof previewFixtureResize>;
 
@@ -143,8 +141,6 @@ interface AppState {
   commitOutlinePoints: (outline: Outline, points: Point[]) => void;
   stairStart: Point | null;
   setStairStart: (point: Point | null) => void;
-  stairDefaults: StairDefaults;
-  setStairDefaults: (edit: Partial<StairDefaults>) => void;
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
   addStair: (a: Point, b: Point) => boolean;
@@ -849,16 +845,6 @@ export const useApp = create<AppState>((set, get) => ({
   stairStart: null,
   setStairStart: (stairStart) =>
     set((state) => (state.stairStart === stairStart ? state : { stairStart })),
-  stairDefaults: DEFAULT_STAIR,
-  setStairDefaults: (edit) => {
-    const stairDefaults = { ...get().stairDefaults, ...edit };
-    if (
-      Number.isFinite(stairDefaults.width) &&
-      stairDefaults.width >= MIN_STAIR_DIMENSION &&
-      isValidTreadCount(stairDefaults.treadCount)
-    )
-      set({ stairDefaults });
-  },
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
@@ -873,7 +859,7 @@ export const useApp = create<AppState>((set, get) => ({
     const state = get();
     const plan = history.present;
     const stair: StairFlight = {
-      ...state.stairDefaults,
+      ...DEFAULT_STAIR,
       id: uid("stair"),
       a,
       b,

@@ -16,40 +16,31 @@ export function StairOptions({
   stair,
   system,
 }: {
-  stair?: StairFlight;
+  stair: StairFlight;
   system: MeasurementSystem;
 }) {
-  const defaults = useApp((s) => s.stairDefaults);
-  const setDefaults = useApp((s) => s.setStairDefaults);
   const update = useApp((s) => s.updateStair);
-  const { width, treadCount } = stair ?? defaults;
   return (
     <>
       <LengthField
         id="stair-width-input"
         label="Flight width"
-        lengthCm={width}
+        lengthCm={stair.width}
         minCm={MIN_STAIR_DIMENSION}
         system={system}
-        onCommit={(width) =>
-          stair ? update(stair.id, { width }) : setDefaults({ width })
-        }
+        onCommit={(width) => update(stair.id, { width })}
       />
-      {stair && (
-        <LengthField
-          id="stair-run-input"
-          label="Run length"
-          lengthCm={getStairRun(stair)}
-          minCm={MIN_STAIR_DIMENSION}
-          system={system}
-          onCommit={(run) => update(stair.id, { run })}
-        />
-      )}
+      <LengthField
+        id="stair-run-input"
+        label="Run length"
+        lengthCm={getStairRun(stair)}
+        minCm={MIN_STAIR_DIMENSION}
+        system={system}
+        onCommit={(run) => update(stair.id, { run })}
+      />
       <TreadCountField
-        count={treadCount}
-        onCommit={(treadCount) =>
-          stair ? update(stair.id, { treadCount }) : setDefaults({ treadCount })
-        }
+        count={stair.treadCount}
+        onCommit={(treadCount) => update(stair.id, { treadCount })}
       />
     </>
   );
