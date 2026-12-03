@@ -164,7 +164,12 @@ type OutlinePress = { pointerId: number; client: Point } & (
 );
 
 type StairPress = { pointerId: number; client: Point } & (
-  | { kind: "draw"; start: Point; continuing: boolean }
+  | {
+      kind: "draw";
+      start: Point;
+      continuing: boolean;
+      shortDragDistance: number;
+    }
   | {
       kind: "endpoint";
       stair: StairFlight;
@@ -179,6 +184,15 @@ function outlineHitTolerance(pointerType: string, scale: number) {
 }
 
 const TAP_THRESHOLD = 5; // CSS pixels, regardless of zoom
+// A snapped stair drag at low zoom can travel less than the usual tap threshold.
+const MIN_STAIR_DRAG_DISTANCE = 3; // CSS pixels
+
+function stairPressTravel(
+  press: StairPress,
+  { clientX, clientY }: React.PointerEvent<SVGSVGElement>,
+) {
+  return Math.hypot(clientX - press.client.x, clientY - press.client.y);
+}
 
 export function FloorPlan() {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -931,6 +945,10 @@ export function FloorPlan() {
           client: { x: e.clientX, y: e.clientY },
           start,
           continuing: stairStart !== null,
+          shortDragDistance: Math.max(
+            MIN_STAIR_DRAG_DISTANCE,
+            (plan.meta.gridSize * view.scale) / 2,
+          ),
         };
         setStairStart(start);
         setCursor(world);
@@ -1354,15 +1372,21 @@ export function FloorPlan() {
       }
       return;
     }
-    setCursor(world);
     const stairPress = stairPressRef.current;
-    if (
-      stairPress?.pointerId === e.pointerId &&
-      stairPress.kind === "endpoint"
-    ) {
-      if (e.buttons === 1) setStairPreview(moveStairEndpoint(stairPress, e));
+    if (stairPress?.pointerId === e.pointerId) {
+      if (stairPress.kind === "draw") {
+        const travel = stairPressTravel(stairPress, e);
+        const previewEnd =
+          stairPress.continuing ||
+          travel > TAP_THRESHOLD ||
+          travel >= stairPress.shortDragDistance;
+        setCursor(previewEnd ? world : null);
+      } else if (e.buttons === 1) {
+        setStairPreview(moveStairEndpoint(stairPress, e));
+      }
       return;
     }
+    setCursor(world);
     const outlinePress = outlinePressRef.current;
     if (outlinePress?.pointerId === e.pointerId && "outline" in outlinePress) {
       if (outlinePress.outline === selectedOutline && e.buttons === 1) {
@@ -1510,21 +1534,19 @@ export function FloorPlan() {
           });
         }
       } else {
-        const dragged =
-          Math.hypot(
-            e.clientX - stairPress.client.x,
-            e.clientY - stairPress.client.y,
-          ) > TAP_THRESHOLD;
+        const travel = stairPressTravel(stairPress, e);
+        const dragged = travel > TAP_THRESHOLD;
         const world = toWorld(e.clientX, e.clientY);
         const end = snapToGrid(world, plan.meta.gridSize);
-        setCursor(world);
-        if (
-          stairPress.continuing ||
-          dragged ||
-          !sameOutlinePoint(stairPress.start, end)
-        ) {
+        const shortDrag =
+          travel >= stairPress.shortDragDistance &&
+          !sameOutlinePoint(stairPress.start, end);
+        if (stairPress.continuing || dragged || shortDrag) {
+          setCursor(world);
           if (state.addStair(stairPress.start, end) || dragged)
             setStairStart(null);
+        } else {
+          setCursor(null);
         }
       }
       return;

@@ -311,6 +311,57 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it.each([
+    { pointerType: "mouse", pressX: 89, withMove: false },
+    { pointerType: "touch", pressX: 89, withMove: false },
+    { pointerType: "touch", pressX: 86, withMove: true },
+  ])("keeps a $pointerType tap across a snap boundary as the first endpoint (press at $pressX)", ({
+    pointerType,
+    pressX,
+    withMove,
+  }) => {
+    setup({ tool: "stairs" });
+    down(1, pressX, 120, { pointerType });
+    if (withMove) {
+      move(1, 90, 120, { pointerType });
+      expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    }
+    up(1, 90, 120, pointerType);
+    expect(stairs()).toBeUndefined();
+    expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
+      "80",
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 280, 120, { pointerType });
+    up(1, 280, 120, pointerType);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 280, y: 120 },
+    });
+  });
+
+  it("keeps a stationary stair press as the first endpoint when the viewport changes", () => {
+    setup({ tool: "stairs" });
+    down(1, 80, 120);
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, panX: -100 })),
+    );
+    up(1, 80, 120);
+    expect(stairs()).toBeUndefined();
+    expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
+      "80",
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 180, 120);
+    up(1, 180, 120);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 280, y: 120 },
+    });
+  });
+
   it("cancels stairs on Escape, tool changes and interrupted touch drags", () => {
     setup();
     render(<Toolbar />);
