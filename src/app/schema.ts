@@ -11,6 +11,16 @@ export interface Outline {
   closed: boolean;
 }
 
+export interface StairFlight {
+  id: string;
+  /** Endpoints of the centerline, in cm. */
+  a: Point;
+  b: Point;
+  width: number;
+  treadCount: number;
+  upTo: "a" | "b";
+}
+
 export interface RoomName {
   anchor: Point;
   name: string;
@@ -100,6 +110,7 @@ export interface Plan {
   fixtures?: Fixture[];
   /** Saved plan field used by JSON exports and autosaved undo patches. */
   outdoorOutlines?: Outline[];
+  stairs?: StairFlight[];
 }
 
 export const DEFAULT_PLAN_NAME = "Untitled";

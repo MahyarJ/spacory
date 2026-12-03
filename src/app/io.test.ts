@@ -11,6 +11,7 @@ import {
   type DoorItem,
   type Fixture,
   type Plan,
+  type StairFlight,
   type WindowItem,
 } from "./schema";
 
@@ -43,6 +44,44 @@ const plan: Plan = {
   ],
   items: [door, win],
 };
+
+describe("stored stair flights", () => {
+  const flight: StairFlight = {
+    id: "flight",
+    a: { x: 10, y: 20 },
+    b: { x: 200, y: 130 },
+    width: 90.5,
+    treadCount: 7,
+    upTo: "a",
+  };
+
+  it("round-trips the geometry and keeps the field absent on older plans", () => {
+    expect(
+      parsePlan(serializePlan({ ...plan, stairs: [flight] })).stairs,
+    ).toEqual([flight]);
+    expect(parsePlan(serializePlan(plan))).not.toHaveProperty("stairs");
+  });
+
+  it.each([
+    { id: " " },
+    { a: { x: Infinity, y: 20 } },
+    { b: flight.a },
+    { width: -90 },
+    { treadCount: 4.5 },
+    { upTo: "down" },
+  ])("rejects invalid stair data (%j)", (edit) => {
+    expect(() =>
+      coercePlan({ ...plan, stairs: [{ ...flight, ...edit }] }),
+    ).toThrow(PlanParseError);
+  });
+
+  it("rejects a non-array and duplicate ids", () => {
+    expect(() => coercePlan({ ...plan, stairs: null })).toThrow(/array/);
+    expect(() => coercePlan({ ...plan, stairs: [flight, flight] })).toThrow(
+      /unique/,
+    );
+  });
+});
 
 describe("stored fixtures", () => {
   const sink: Fixture = {

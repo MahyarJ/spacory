@@ -53,6 +53,28 @@ const planOf = (walls: Wall[], items: Item[] = []): Plan => ({
 });
 
 describe("getPlanBounds", () => {
+  it("includes the rotated stair footprint and its outline stroke", () => {
+    const plan = {
+      ...planOf([]),
+      stairs: [
+        {
+          id: "flight",
+          a: { x: 0, y: 0 },
+          b: { x: 120, y: 160 },
+          width: 100,
+          treadCount: 6,
+          upTo: "a" as const,
+        },
+      ],
+    };
+    expect(getPlanBounds(plan)).toEqual({
+      minX: -41,
+      minY: -31,
+      maxX: 161,
+      maxY: 191,
+    });
+  });
+
   it("returns null for an empty plan", () => {
     expect(getPlanBounds(planOf([]))).toBeNull();
   });

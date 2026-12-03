@@ -13,6 +13,7 @@ export function HintBar() {
   const outlineDraft = useApp((s) => s.outlineDraft);
   const finishOutline = useApp((s) => s.finishOutline);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const selectedStairs = useApp((s) => s.selectedStairs);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -26,6 +27,7 @@ export function HintBar() {
     selectedLabels,
     selectedFixtures,
     selectedOutlines,
+    selectedStairs,
   );
   const labelsOnly = count === selectedLabels.size;
   const fixturesOnly =
@@ -36,6 +38,7 @@ export function HintBar() {
     selectedLabels,
     selectedFixtures,
     selectedOutlines,
+    selectedStairs,
   );
   const isDoorSelected = hasSelectedDoor(plan, selI);
 
@@ -54,6 +57,13 @@ export function HintBar() {
         <span>
           Drag a segment or use <kbd>Arrows</kbd> to move. Drag a handle to move
           a point.
+        </span>
+      );
+    } else if (count === 1 && selectedStairs.size) {
+      text = (
+        <span>
+          Drag the flight or use <kbd>Arrows</kbd> to move. Drag an endpoint to
+          resize or rotate.
         </span>
       );
     } else if (count > 0) {
@@ -75,7 +85,7 @@ export function HintBar() {
               <kbd>[</kbd> <kbd>]</kbd> adjust wall thickness{" · "}
             </>
           )}
-          {selectedOutlines.size > 0 && (
+          {(selectedOutlines.size > 0 || selectedStairs.size > 0) && (
             <>
               Drag or use <kbd>Arrows</kbd> to move{" · "}
             </>
@@ -121,6 +131,13 @@ export function HintBar() {
       </>
     ) : (
       <span>Click or tap to start an outline.</span>
+    );
+  } else if (tool === "stairs") {
+    text = (
+      <span>
+        Click or tap two endpoints, or drag to draw. Press <kbd>Esc</kbd> to
+        cancel.
+      </span>
     );
   } else if (tool === "wall") {
     text = (

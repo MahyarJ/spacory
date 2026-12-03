@@ -12,6 +12,7 @@ import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import optionsStyles from "@ui/OptionsPanel.module.css";
 import {
+  ArrowLeftRight,
   Copy,
   Pencil,
   SquareCenterlineDashedHorizontal,
@@ -23,12 +24,14 @@ import { flushSync } from "react-dom";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { RoomNameOptions } from "./RoomNameOptions";
+import { StairOptions } from "./StairOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
 import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const selectedStairs = useApp((s) => s.selectedStairs);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -43,6 +46,7 @@ export function PropertiesPanel() {
   const setOpeningWidth = useApp((s) => s.setSelectedOpeningWidth);
   const updateFixture = useApp((s) => s.updateFixture);
   const duplicateFixture = useApp((s) => s.duplicateFixture);
+  const updateStair = useApp((s) => s.updateStair);
 
   const count = selectionCount(
     selectedWalls,
@@ -50,6 +54,7 @@ export function PropertiesPanel() {
     selectedLabels,
     selectedFixtures,
     selectedOutlines,
+    selectedStairs,
   );
   const rooms = useMemo(
     () => (selectedRoomPoint ? detectRooms(walls) : []),
@@ -74,6 +79,10 @@ export function PropertiesPanel() {
     canEditSelection && selectedLabels.size === 1
       ? plan.labels?.find((label) => selectedLabels.has(label.id))
       : undefined;
+  const selectedStair =
+    canEditSelection && selectedStairs.size === 1
+      ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
+      : undefined;
   const actions =
     tool === "select"
       ? selectionActions(
@@ -83,6 +92,7 @@ export function PropertiesPanel() {
           selectedLabels,
           selectedFixtures,
           selectedOutlines,
+          selectedStairs,
         )
       : [];
 
@@ -101,6 +111,13 @@ export function PropertiesPanel() {
     >
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
+        {selectedStair && (
+          <StairOptions
+            key={selectedStair.id}
+            stair={selectedStair}
+            system={system}
+          />
+        )}
         {room && tool === "select" && (
           <RoomNameOptions
             key={`${room.labelPoint.x},${room.labelPoint.y}`}
@@ -198,6 +215,13 @@ export function PropertiesPanel() {
             onDuplicate={
               selectedFixture && (() => duplicateFixture(selectedFixture.id))
             }
+            onReverseStair={
+              selectedStair &&
+              (() =>
+                updateStair(selectedStair.id, {
+                  upTo: selectedStair.upTo === "a" ? "b" : "a",
+                }))
+            }
           />
         )}
       </div>
@@ -242,9 +266,11 @@ function FixtureResizeDraft({
 function SelectionActionButtons({
   actions,
   onDuplicate,
+  onReverseStair,
 }: {
   actions: SelectionAction[];
   onDuplicate?: () => void;
+  onReverseStair?: () => void;
 }) {
   const deleteSelected = useApp((s) => s.deleteSelected);
   const toggleHinge = useApp((s) => s.toggleSelectedDoorHingeEdge);
@@ -291,6 +317,12 @@ function SelectionActionButtons({
       title: "Duplicate",
       icon: <Copy size={ICON_SIZE} />,
       onClick: onDuplicate,
+    },
+    "reverse-stair": {
+      label: "Reverse direction",
+      title: "Reverse direction",
+      icon: <ArrowLeftRight size={ICON_SIZE} aria-hidden="true" />,
+      onClick: onReverseStair,
     },
   };
 

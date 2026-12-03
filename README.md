@@ -29,6 +29,14 @@ connected room structures.
   Moving a wall away reveals the outline in place. Selected outlines show
   their full shape while editing. Fit, autosave, and JSON include outlines.
   Rooms and their areas are calculated from walls.
+- **Stairs** — choose **Stairs**, then click or tap the two ends of the flight
+  or drag from one end to the other. The arrow points up in the drawing
+  direction. Press Esc to cancel an unfinished flight.
+  In **Select**, drag the flight to move it, drag either endpoint to resize or
+  rotate it, or use **Properties** to edit flight width, run length, and tread
+  count or reverse the arrow.
+  Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
+  SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits
