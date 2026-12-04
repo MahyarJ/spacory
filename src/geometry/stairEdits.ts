@@ -48,7 +48,7 @@ export interface StairDraw {
     offset?: number;
   };
   target?: Point;
-  confirmation?: { source: Staircase; finish: boolean };
+  confirmation?: { point: Point; source: Staircase; finish: boolean };
 }
 
 export interface StairRunRef {

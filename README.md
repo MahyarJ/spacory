@@ -38,7 +38,8 @@ connected room structures.
   or to the side and back for a 180° return. The preview shows the inferred
   landing and lets you adjust its dimensions in **Properties**. A return
   starts with one flight width of depth and space for two side-by-side flights.
-  Confirm explicitly if the proposed landing shortens a flight.
+  If a landing would shorten a flight, click or tap the marked point again
+  to confirm, or place a different point to revise the turn.
   The first run sets the shared tread depth. Later runs fit the nearest whole
   number of treads, rounding ties down. A 320 cm request at 28 cm per tread
   produces 11 treads over 308 cm, so an endpoint can land off the grid.

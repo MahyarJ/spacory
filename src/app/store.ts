@@ -867,40 +867,40 @@ export const useApp = create<AppState>((set, get) => ({
   stairDraw: null,
   setStairDraw: (stairDraw) => set({ stairDraw, stairMessage: null }),
   pointStairDraw: (point) => {
-    const { stairDraw } = get();
-    if (
-      !stairDraw ||
-      stairDraw.confirmation ||
-      (point && stairDraw.target && sameStairPoint(point, stairDraw.target))
-    )
+    const { stairDraw, stairMessage } = get();
+    if (!stairDraw) return;
+    // Leaving the canvas restores the proposed turn for the Properties controls.
+    const target = point ?? stairDraw.confirmation?.point;
+    if (target && stairDraw.target && sameStairPoint(target, stairDraw.target))
       return;
-    if (point || stairDraw.target)
+    if (target || stairDraw.target)
       set({
-        stairDraw: { ...stairDraw, target: point },
-        stairMessage: point ? null : get().stairMessage,
+        stairDraw: { ...stairDraw, target },
+        stairMessage: point ? null : stairMessage,
       });
   },
   placeStairAddition: (point, finish, confirm = false) => {
     const state = get();
     const draw = state.stairDraw;
-    if (
-      !draw ||
-      state.tool !== "stairs" ||
-      state.liveDragItems ||
-      !!draw.confirmation !== confirm
-    )
-      return;
+    if (!draw || state.tool !== "stairs" || state.liveDragItems) return;
+    const pending = draw.confirmation;
+    const atPendingPoint = pending && sameStairPoint(point, pending.point);
+    if (confirm && !atPendingPoint) return;
+
     const plan = history.present;
     const result = previewStairDraw(plan, draw, point);
     if ("error" in result) {
       set({
-        stairDraw: finish && !confirm ? null : draw,
+        stairDraw:
+          finish && !confirm
+            ? null
+            : { ...draw, confirmation: atPendingPoint ? pending : undefined },
         stairMessage: result.error,
       });
       return;
     }
     const { stair, source, changedIncoming } = result;
-    if (confirm && draw.confirmation?.source !== source) {
+    if (confirm && pending?.source !== source) {
       set({
         stairDraw: { ...draw, confirmation: undefined, target: undefined },
         stairMessage: "The staircase changed. Choose its end again.",
@@ -909,7 +909,11 @@ export const useApp = create<AppState>((set, get) => ({
     }
     if (changedIncoming && source && !confirm) {
       set({
-        stairDraw: { ...draw, target: point, confirmation: { source, finish } },
+        stairDraw: {
+          ...draw,
+          target: point,
+          confirmation: { point, source, finish },
+        },
         stairMessage: null,
       });
       return;

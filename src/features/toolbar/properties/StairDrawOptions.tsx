@@ -20,6 +20,9 @@ export function StairDrawOptions() {
   const setDraw = useApp((s) => s.setStairDraw);
   const place = useApp((s) => s.placeStairAddition);
   if (!draw) return message && <span role="status">{message}</span>;
+  const pending = draw.confirmation;
+  const showingPending =
+    pending && draw.target && sameStairPoint(draw.target, pending.point);
   const connection = resolveStairConnection(plan, draw);
   const result =
     draw.target && !sameStairPoint(draw.point, draw.target)
@@ -50,8 +53,9 @@ export function StairDrawOptions() {
       status =
         "The stair end changed. Drawing from this point starts a new stair.";
     else if (addition?.changedIncoming)
-      status =
-        "This landing shortens the incoming flight. Confirm to apply the change.";
+      status = showingPending
+        ? "Click or tap the marked point again to confirm shortening, or place a different point."
+        : "This landing would shorten the incoming flight.";
     else if (run)
       status = [
         landing && `${landing.turn}° landing`,
@@ -105,13 +109,13 @@ export function StairDrawOptions() {
         </>
       )}
       {status && <span role="status">{status}</span>}
-      {draw.confirmation && (
+      {pending && (
         <div className={styles.actions}>
           <button
             type="button"
             className={styles.actionButton}
-            disabled={!addition}
-            onClick={() => place(draw.target!, draw.confirmation!.finish, true)}
+            disabled={!addition || !showingPending}
+            onClick={() => place(pending.point, pending.finish, true)}
           >
             Confirm landing
           </button>

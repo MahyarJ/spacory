@@ -84,6 +84,7 @@ import {
   previewStairDraw,
   previewStairEdit,
   type StairHandleRef,
+  sameStairPoint,
   stairHandles,
 } from "@geometry/stairEdits";
 import {
@@ -632,10 +633,25 @@ export function FloorPlan() {
     window.addEventListener("keyup", onKeyUp, true);
     const onBlur = () => {
       releaseSpace();
+      const state = useApp.getState();
+      if (
+        state.tool === "stairs" ||
+        stairPressRef.current?.kind === "endpoint"
+      ) {
+        const surface = svgRef.current;
+        const activePointers = [...pointers.current.keys()];
+        pointers.current.clear();
+        pinch.current = null;
+        multiTouch.current = false;
+        panPointer.current = null;
+        if (state.isPanning) state.setIsPanning(false);
+        for (const id of activePointers) {
+          if (surface?.hasPointerCapture(id)) surface.releasePointerCapture(id);
+        }
+      }
       cancelDrawnSelectionDrag();
       clearOutlinePress();
       clearStairPress();
-      const state = useApp.getState();
       if (state.stairDraw?.target)
         state.setStairDraw({
           ...state.stairDraw,
@@ -967,7 +983,7 @@ export function FloorPlan() {
     const additive = e.shiftKey;
 
     if (tool === "stairs") {
-      if (e.button === 0 && !stairDraw?.confirmation) {
+      if (e.button === 0) {
         const snapped = snapToGrid(world, plan.meta.gridSize);
         const point = e.altKey ? world : snapped;
         const draw =
@@ -1584,11 +1600,12 @@ export function FloorPlan() {
   };
 
   const onPointerUp: React.PointerEventHandler<SVGSVGElement> = (e) => {
-    if (!svgRef.current) return;
+    if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
+    if (wasMultiTouch || finishPan(e.pointerId)) return;
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
       stairPressRef.current = null;
@@ -1608,8 +1625,18 @@ export function FloorPlan() {
           (travel >= stairPress.shortDragDistance &&
             !sameOutlinePoint(stairPress.start, end));
         if (stairPress.continuing || dragged) {
+          const pending = state.stairDraw?.confirmation;
+          const confirms =
+            pending &&
+            !dragged &&
+            sameStairPoint(stairPress.start, pending.point) &&
+            sameStairPoint(end, pending.point);
           state.pointStairDraw(end);
-          state.placeStairAddition(end, dragged);
+          state.placeStairAddition(
+            end,
+            confirms ? pending.finish : dragged,
+            !!confirms,
+          );
         } else {
           state.pointStairDraw(undefined);
         }
@@ -1825,11 +1852,12 @@ export function FloorPlan() {
   // going out of range). Nothing is committed: drafts vanish and a live drag is
   // rolled back, so the canvas isn't left half-dragging.
   const onPointerCancel: React.PointerEventHandler<SVGSVGElement> = (e) => {
-    if (!svgRef.current) return;
+    if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
+    if (wasMultiTouch || finishPan(e.pointerId)) return;
     abortGesture();
   };
 
@@ -1985,7 +2013,7 @@ export function FloorPlan() {
           if (tool === "outline") setOutlineCursor(null);
           if (
             tool === "stairs" &&
-            !shownStairDraft?.landing &&
+            (!shownStairDraft?.landing || stairDraw?.confirmation) &&
             !stairPressRef.current
           )
             useApp.getState().pointStairDraw(undefined);
@@ -2091,6 +2119,18 @@ export function FloorPlan() {
               stair={shownStairDraft.stair}
               scale={view.scale}
               draft
+            />
+          )}
+          {tool === "stairs" && !isPanning && stairDraw?.confirmation && (
+            <circle
+              data-stair-confirm-point
+              cx={stairDraw.confirmation.point.x}
+              cy={stairDraw.confirmation.point.y}
+              r={5 / view.scale}
+              stroke="var(--sp-accent)"
+              strokeWidth={2 / view.scale}
+              fill="var(--sp-bg)"
+              pointerEvents="none"
             />
           )}
           {tool === "stairs" && stairDraw && !isPanning && !shownStairDraft && (

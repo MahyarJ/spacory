@@ -509,6 +509,13 @@ describe("FloorPlan touch gestures", () => {
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
     expect(stairs()).toEqual([straightStair]);
     tap(260, 320);
+    move(1, 320, 320, { pointerType: "mouse", buttons: 0 });
+    const confirmButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Confirm landing",
+    });
+    expect(confirmButton.disabled).toBe(true);
+    fireEvent.pointerLeave(canvas);
+    expect(confirmButton.disabled).toBe(false);
     click("Confirm landing");
     expect(stairs()?.[0]).toMatchObject({
       id: straightStair.id,
@@ -521,6 +528,82 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(canvas.querySelector("[data-stair-start]")).toBeNull();
     expect(stairs()).toHaveLength(1);
+  });
+
+  it("keeps the preview live and accepts another point while a shortening is pending", () => {
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType: "mouse" });
+      up(1, x, y, "mouse");
+    };
+    const draftFootprint = () =>
+      canvas.querySelector('[data-stair-draft] [data-stair-part="footprint"]')
+        ?.innerHTML;
+    tap(280, 120);
+    tap(260, 320);
+    const pending = draftFootprint();
+    expect(pending).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Confirm landing" }),
+    ).toBeTruthy();
+    expect(stairs()).toEqual([straightStair]);
+
+    move(1, 320, 320, { pointerType: "mouse", buttons: 0 });
+    expect(draftFootprint()).not.toBe(pending);
+    tap(320, 320);
+    expect(stairs()?.[0]).toMatchObject({
+      ...straightStair,
+      after: [{ treadCount: 6, landing: { turn: 90, depth: 80 } }],
+    });
+    expect(
+      screen.queryByRole("button", { name: "Confirm landing" }),
+    ).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("confirms a shortening only after a second tap on its marked point", () => {
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    tap(280, 120);
+    tap(260, 320);
+    expect(stairs()).toEqual([straightStair]);
+    expect(canvas.querySelector("[data-stair-confirm-point]")).toBeTruthy();
+    tap(260, 320);
+    expect(stairs()?.[0]).toMatchObject({
+      b: { x: 205, y: 120 },
+      treadCount: 5,
+      after: [{ treadCount: 6, landing: { turn: 90 } }],
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("accepts a new touch after blur even if the previous contact never lifted", () => {
+    setup({ tool: "stairs" });
+    down(1, 80, 120);
+    up(1, 80, 120);
+    down(2, 280, 120);
+    move(2, 280, 140);
+    fireEvent.blur(window);
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    down(3, 280, 120);
+    cancel(2, 280, 140);
+    up(3, 280, 120);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 280, y: 120 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
   it("previews adjusted return dimensions and moves a join through its handle", () => {
