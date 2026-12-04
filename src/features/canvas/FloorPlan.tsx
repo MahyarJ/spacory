@@ -634,7 +634,14 @@ export function FloorPlan() {
       releaseSpace();
       cancelDrawnSelectionDrag();
       clearOutlinePress();
-      clearStairGesture();
+      clearStairPress();
+      const state = useApp.getState();
+      if (state.stairDraw?.target)
+        state.setStairDraw({
+          ...state.stairDraw,
+          target: undefined,
+          confirmation: undefined,
+        });
       setOutlineCursor(null);
     };
     window.addEventListener("blur", onBlur);
@@ -643,7 +650,12 @@ export function FloorPlan() {
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [cancelDrawnSelectionDrag, clearOutlinePress, clearStairGesture]);
+  }, [
+    cancelDrawnSelectionDrag,
+    clearOutlinePress,
+    clearStairGesture,
+    clearStairPress,
+  ]);
 
   const toWorld = (clientX: number, clientY: number) => {
     return applyInverseViewTransform(

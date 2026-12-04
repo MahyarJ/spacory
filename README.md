@@ -31,9 +31,9 @@ connected room structures.
   Rooms and their areas are calculated from walls.
 - **Stairs** — choose **Stairs**, then click or tap to anchor and place a flight.
   Keep placing points to extend the same stair, or press and drag to place one
-  addition and finish. Press Esc, choose **Finish stair**, or switch tools to
-  leave the committed work in place. To resume, tap a marked stair end with
-  **Stairs** active.
+  addition and finish. Press Esc or choose **Finish stair** to clear the
+  drawing point. Switching tools pauses the chain at that point. To resume a
+  finished chain, tap a marked stair end with **Stairs** active.
   Choose a **90° landing** or **180° landing** before drawing the outgoing flight.
   Draw to either side and adjust the landing depth or return offset in
   **Properties**. Confirm explicitly if the proposed landing shortens a flight.

@@ -827,13 +827,22 @@ export const useApp = create<AppState>((set, get) => ({
   canvasSize: { width: 800, height: 600 },
   isPanning: false,
   setTool: (tool) => {
+    const { tool: previous, stairDraw } = get();
+    if (
+      tool === previous &&
+      (tool === "outline" || tool === "select" || tool === "stairs")
+    )
+      return;
+    // Wall keeps its anchored drawing point when another tool is active.
     const stairReset = {
-      stairDraw: null,
+      stairDraw: stairDraw && {
+        ...stairDraw,
+        target: undefined,
+        confirmation: undefined,
+      },
       stairMessage: null,
       stairEditPreview: null,
     };
-    if (tool === get().tool && (tool === "outline" || tool === "select"))
-      return;
     if (
       tool === "label" ||
       tool === "sink" ||

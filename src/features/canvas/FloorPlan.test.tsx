@@ -638,7 +638,34 @@ describe("FloorPlan touch gestures", () => {
     });
   });
 
-  it("cancels stairs on Escape, tool changes and interrupted touch drags", () => {
+  it.each([
+    "Wall",
+    "Stairs",
+  ])("keeps the active %s drawing point across a tool switch", (tool) => {
+    setup();
+    render(<Toolbar />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    click(tool);
+    tap(100, 220);
+    click("Select");
+    expect(canvas.querySelector("[data-stair-start]")).toBeNull();
+    click(tool);
+    tap(260, 220);
+    const drawn = tool === "Wall" ? walls() : stairs();
+    expect(drawn).toHaveLength(1);
+    expect(drawn?.[0]).toMatchObject({
+      a: { x: 100, y: 220 },
+      b: { x: 260, y: 220 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("cancels stairs on Escape and interrupted touch drags", () => {
     setup();
     render(<Toolbar />);
     const stairsTool = screen.getByRole("button", { name: "Stairs" });
@@ -655,8 +682,7 @@ describe("FloorPlan touch gestures", () => {
     expect(properties()).toBeNull();
     tap(280, 120);
     expect(stairs()).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    fireEvent.click(stairsTool);
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(properties()).toBeNull();
     down(1, 80, 120);
     move(1, 280, 120);
