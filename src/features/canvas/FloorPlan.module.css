@@ -80,14 +80,3 @@
     opacity: 0;
   }
 }
-
-.stairDragStatus {
-  position: absolute;
-  inset-block-end: 4rem;
-  inset-inline-start: var(--sp-toolbar-padding-x);
-  padding: 6px 8px;
-  background: var(--sp-panel);
-  border: 1px solid var(--sp-grid);
-  border-radius: 6px;
-  pointer-events: none;
-}

@@ -12,7 +12,8 @@ type Flight = Omit<StairFlight, "id">;
 type Run = Pick<Flight, "a" | "b" | "treadCount">;
 export type StairEnd = "a" | "b";
 
-export const DEFAULT_STAIR = { width: 100, treadCount: 12 };
+export const DEFAULT_STAIR_WIDTH = 100;
+export const DEFAULT_STAIR_TREAD_DEPTH = 28;
 export const MIN_STAIR_DIMENSION = 1;
 export const MAX_STAIR_TREADS = 1000;
 export const STAIR_STROKE_WIDTH = 2;

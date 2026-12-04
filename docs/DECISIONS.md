@@ -1084,8 +1084,8 @@ treads visible and overlays the proposed flight and landing. The ascent
 indicator follows the proposed full route, including any proposed shortening
 that still needs confirmation.
 
-Editing tread count or depth holds every run length in place. Multiplying the
-current tread depth by the greatest common divisor of the counts gives the
-largest shared depth that fits all runs. A depth edit previews the closest
-depth that keeps every flight whole. A count edit can apply when it yields a shared depth that fits every
-run, and the panel shows the allowed counts if a request cannot fit.
+New stairs start at 28 cm per tread. Drawing and resizing fit whole treads
+at the existing depth, including when extending a stair saved with a different
+depth. Editing tread count holds the run lengths in place and updates the
+read-only depth. Multiplying the current depth by the greatest common divisor
+of the counts gives the largest shared depth that fits all flights.

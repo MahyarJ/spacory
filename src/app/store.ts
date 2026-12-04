@@ -151,7 +151,11 @@ interface AppState {
   ) => void;
   stairMessage: string | null;
   clearStairMessage: () => void;
-  stairEditPreview: { source: Staircase; stair?: Staircase } | null;
+  stairEditPreview: {
+    source: Staircase;
+    stair?: Staircase;
+    hint?: string;
+  } | null;
   setStairEditPreview: (preview: AppState["stairEditPreview"]) => void;
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;

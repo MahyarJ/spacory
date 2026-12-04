@@ -2171,11 +2171,6 @@ export function FloorPlan() {
           ))}
         </g>
       </svg>
-      {stairDrag && "error" in stairDrag && (
-        <div className={styles.stairDragStatus} role="status">
-          {stairDrag.error}
-        </div>
-      )}
       {labelEditor && (
         <InlineLabelEditor
           key={editingLabel ? `edit:${editingLabel.id}` : "new"}

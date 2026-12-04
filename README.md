@@ -40,18 +40,20 @@ connected room structures.
   starts with one flight width of depth and space for two side-by-side flights.
   If a landing would shorten a flight, click or tap the marked point again
   to confirm, or place a different point to revise the turn.
-  The first run sets the shared tread depth. Later runs fit the nearest whole
-  number of treads, rounding ties down. A 320 cm request at 28 cm per tread
+  New stairs use a tread depth of 28 cm (about 11 in). Dragging or resizing
+  fits the nearest whole number of treads, rounding ties down. Extending an
+  existing stair uses its saved tread depth. A 320 cm request at 28 cm per tread
   produces 11 treads over 308 cm, so an endpoint can land off the grid.
   In **Select**, move the whole stair or drag an endpoint or landing handle.
   Use **Properties** to preview and edit the width, runs, landings, tread
-  count or depth, or to reverse the ascent arrow. For a connected flight with
-  a free end, use the Up and Down arrow keys in Run length to add or remove a
+  count, or to reverse the ascent arrow. For a flight with a free end,
+  use the Up and Down arrow keys in Run length to add or remove a
   whole tread. Properties shows the fitted length after you apply an edit.
-  Edits to tread count and depth keep all run lengths fixed. The preview
-  shows the fitted depth and count that give each flight whole treads at the
-  shared depth. Stairs support Shift-click and marquee selection, undo,
-  autosave, and JSON, SVG, and PNG export.
+  Editing tread count keeps all run lengths fixed. The read-only Tread depth
+  value previews the shared depth that fits whole treads in each flight.
+  A landing handle snaps to the full flight width even between grid lines.
+  Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
+  SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits

@@ -50,6 +50,10 @@
   opacity: 0.8;
 }
 
+.stairHint {
+  font-size: 12px;
+}
+
 .resizeSummary {
   position: absolute;
   inset-block-start: calc(100% + 6px);

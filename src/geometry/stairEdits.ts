@@ -6,7 +6,8 @@ import type {
   StairLanding,
 } from "@app/schema";
 import {
-  DEFAULT_STAIR,
+  DEFAULT_STAIR_TREAD_DEPTH,
+  DEFAULT_STAIR_WIDTH,
   getStairRun,
   isValidStair,
   isValidTreadCount,
@@ -55,7 +56,7 @@ export interface StairRunRef {
 
 export type StairEdit =
   | { kind: "width"; value: number }
-  | { kind: "count" | "depth"; ref: StairRunRef; value: number }
+  | { kind: "count"; ref: StairRunRef; value: number }
   | { kind: "run"; ref: StairRunRef; value: number }
   | {
       kind: "landing";
@@ -186,11 +187,17 @@ export function previewStairDraw(
     return { error: "Draw to a different point." };
   const connection = resolveStairConnection(plan, draw);
   if (!connection) {
+    const { along, run } = stairAxes({ a: draw.point, b: target });
+    const depth = DEFAULT_STAIR_TREAD_DEPTH;
+    const treadCount = fitStairTreads(run, depth);
+    if (!treadCount)
+      return { error: "A flight needs room for at least one tread." };
     return checked({
-      ...DEFAULT_STAIR,
+      width: DEFAULT_STAIR_WIDTH,
+      treadCount,
       id: "draft",
       a: draw.point,
-      b: target,
+      b: offsetStairPoint(draw.point, along, treadCount * depth),
       upTo: "b",
     });
   }
@@ -218,12 +225,9 @@ export function previewStairDraw(
 
   if (turn === 90) {
     const naturalDepth = longitudinal + width / 2;
-    const landingDepth = dimensions?.depth ?? Math.max(width, naturalDepth);
+    const landingDepth = Math.max(width, dimensions?.depth ?? naturalDepth);
     requested = separation - width / 2;
-    if (
-      landingDepth < width - TOLERANCE ||
-      requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE
-    )
+    if (requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE)
       return {
         error:
           "There is too little room for the landing and a whole outgoing tread.",
@@ -250,14 +254,10 @@ export function previewStairDraw(
       landing = { turn: 90, side, depth: landingDepth };
     }
   } else if (turn === 180) {
-    const offset = dimensions?.offset ?? width;
-    const landingDepth = dimensions?.depth ?? width;
+    const offset = Math.max(width, dimensions?.offset ?? width);
+    const landingDepth = Math.max(width, dimensions?.depth ?? width);
     requested = -longitudinal;
-    if (
-      offset < width - TOLERANCE ||
-      landingDepth < width - TOLERANCE ||
-      requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE
-    )
+    if (requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE)
       return {
         error:
           "A return needs room for two full flight widths and a whole outgoing tread.",
@@ -306,12 +306,21 @@ function editLanding(
 ): StairResult {
   const extension = stair[stairExtensionKey(ref.end)]?.[ref.index];
   if (!extension?.landing) return { error: "Choose an existing landing." };
-  const landing = update(extension.landing);
+  const current = extension.landing;
+  const proposed = update(current);
+  const depth = Math.max(stair.width, proposed.depth);
+  const landing =
+    proposed.turn === 90
+      ? { ...proposed, depth }
+      : { ...proposed, depth, offset: Math.max(stair.width, proposed.offset) };
   if (
-    landing.depth < stair.width - TOLERANCE ||
-    (landing.turn === 180 && landing.offset < stair.width - TOLERANCE)
+    landing.side === current.side &&
+    landing.depth === current.depth &&
+    landing.turn === current.turn &&
+    (landing.turn === 90 ||
+      (current.turn === 180 && landing.offset === current.offset))
   )
-    return { error: "The landing must span the full width of both flights." };
+    return { stair };
   return checked(replaceExtension(stair, ref, { ...extension, landing }));
 }
 
@@ -344,24 +353,20 @@ function editHandle(
       stairDistance(run.a, target, stairAxes(run).along),
     );
   }
-  if (stair.before?.length || stair.after?.length) {
-    const run = stairTerminal(stair, end);
-    const count = fitStairTreads(
-      getStairRun({ a: run.a, b: target }),
-      stairTreadDepth(stair),
-    );
-    if (!count) return { error: "A flight needs room for at least one tread." };
-    const adjusted = offsetStairPoint(
-      run.a,
-      stairAxes({ a: run.a, b: target }).along,
-      count * stairTreadDepth(stair),
-    );
-    // Rotating the seed run also rotates its attached route around the fixed join.
-    return checked({ ...stair, [end]: adjusted, treadCount: count });
-  }
-  return sameStairPoint(stair[end], target)
+  const run = stairTerminal(stair, end);
+  const targetRun = { a: run.a, b: target };
+  const depth = stairTreadDepth(stair);
+  const count = fitStairTreads(getStairRun(targetRun), depth);
+  if (!count) return { error: "A flight needs room for at least one tread." };
+  const adjusted = offsetStairPoint(
+    run.a,
+    stairAxes(targetRun).along,
+    count * depth,
+  );
+  // Rotating the seed run also rotates its attached route around the fixed join.
+  return sameStairPoint(stair[end], adjusted) && count === stair.treadCount
     ? { stair }
-    : checked({ ...stair, [end]: target });
+    : checked({ ...stair, [end]: adjusted, treadCount: count });
 }
 
 export function stairRunAt(stair: Staircase, { end, index }: StairRunRef) {
@@ -401,18 +406,16 @@ function editRun(
         : replaceExtension(stair, { end, index }, { ...extension, treadCount }),
     );
   }
-  const hasBefore = !!stair.before?.length;
   const hasAfter = !!stair.after?.length;
   if (Math.abs(requested - getStairRun(stair)) <= TOLERANCE) return { stair };
   if (!canResizeStairRun(stair, { end })) return { error: FIXED_RUN };
-  if ((hasBefore || hasAfter) && count === stair.treadCount) return { stair };
+  if (count === stair.treadCount) return { stair };
   const free = hasAfter ? "a" : "b";
   const run = stairTerminal(stair, free);
-  const length = hasBefore || hasAfter ? count * depth : requested;
   return checked({
     ...stair,
-    [free]: offsetStairPoint(run.a, stairAxes(run).along, length),
-    treadCount: hasBefore || hasAfter ? count : stair.treadCount,
+    [free]: offsetStairPoint(run.a, stairAxes(run).along, count * depth),
+    treadCount: count,
   });
 }
 
@@ -438,7 +441,7 @@ export function stairTreadCountRange(stair: Staircase, count: number) {
 
 function editStairTreads(
   stair: Staircase,
-  { kind, ref, value }: Extract<StairEdit, { kind: "count" | "depth" }>,
+  { ref, value }: Extract<StairEdit, { kind: "count" }>,
 ): StairResult {
   const { end, index } = ref;
   const count =
@@ -446,30 +449,14 @@ function editStairTreads(
       ? stair.treadCount
       : stair[stairExtensionKey(end)]?.[index]?.treadCount;
   if (count === undefined) return { error: "Choose an existing flight." };
-  if (kind === "count" && !isValidTreadCount(value))
-    return { error: "Enter a whole tread count." };
-  if (kind === "depth" && (!Number.isFinite(value) || value <= 0))
-    return { error: "Enter a positive tread depth." };
+  if (!isValidTreadCount(value)) return { error: "Enter a whole tread count." };
 
   const { divisor, step, maxMultiplier } = stairTreadCountRange(stair, count);
-  const deepest = stairTreadDepth(stair) * divisor;
-  let multiplier: number;
-
-  if (kind === "count") {
-    multiplier = value / step;
-    if (!Number.isInteger(multiplier) || multiplier > maxMultiplier)
-      return {
-        error: `Use a multiple of ${step} up to ${step * maxMultiplier} for this flight to keep all run lengths and a shared tread depth.`,
-      };
-  } else {
-    const ideal = Math.max(1, Math.min(maxMultiplier, deepest / value));
-    const lower = Math.floor(ideal);
-    const upper = Math.ceil(ideal);
-    multiplier =
-      Math.abs(deepest / lower - value) <= Math.abs(deepest / upper - value)
-        ? lower
-        : upper;
-  }
+  const multiplier = value / step;
+  if (!Number.isInteger(multiplier) || multiplier > maxMultiplier)
+    return {
+      error: `Count must be a multiple of ${step}, up to ${step * maxMultiplier}.`,
+    };
 
   if (multiplier === divisor) return { stair };
   const retread = (extension: StairExtension) => ({
@@ -495,7 +482,6 @@ export function previewStairEdit(
       return editHandle(stair, edit.ref, edit.target);
     case "run":
       return editRun(stair, edit.ref, edit.value);
-    case "depth":
     case "count":
       return editStairTreads(stair, edit);
     case "width": {

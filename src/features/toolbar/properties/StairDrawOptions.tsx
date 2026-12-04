@@ -19,7 +19,14 @@ export function StairDrawOptions() {
   const message = useApp((s) => s.stairMessage);
   const setDraw = useApp((s) => s.setStairDraw);
   const place = useApp((s) => s.placeStairAddition);
-  if (!draw) return message && <span role="status">{message}</span>;
+  if (!draw)
+    return (
+      message && (
+        <small className={styles.stairHint} role="status">
+          {message}
+        </small>
+      )
+    );
   const pending = draw.confirmation;
   const showingPending =
     pending && draw.target && sameStairPoint(draw.target, pending.point);
@@ -65,7 +72,13 @@ export function StairDrawOptions() {
             minCm={MIN_STAIR_DIMENSION}
             lengthCm={dimensions?.depth ?? landing?.depth ?? width}
             onCommit={(depth) =>
-              setDraw({ ...draw, landingDimensions: { ...dimensions, depth } })
+              setDraw({
+                ...draw,
+                landingDimensions: {
+                  ...dimensions,
+                  depth: Math.max(width, depth),
+                },
+              })
             }
           />
           <LengthField
@@ -78,15 +91,16 @@ export function StairDrawOptions() {
               (landing?.turn === 180 ? landing.offset : width)
             }
             onCommit={(offset) =>
-              setDraw({ ...draw, landingDimensions: { ...dimensions, offset } })
+              setDraw({
+                ...draw,
+                landingDimensions: {
+                  ...dimensions,
+                  offset: Math.max(width, offset),
+                },
+              })
             }
           />
         </>
-      )}
-      {status && (
-        <span className={styles.resizeSummary} role="status">
-          {status}
-        </span>
       )}
       {pending && (
         <div className={styles.actions}>
@@ -116,6 +130,11 @@ export function StairDrawOptions() {
       >
         Finish stair
       </button>
+      {status && (
+        <small className={styles.stairHint} role="status">
+          {status}
+        </small>
+      )}
     </>
   );
 }

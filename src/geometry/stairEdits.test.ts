@@ -16,6 +16,7 @@ import {
   stairBranch,
   stairDistance,
   stairTerminal,
+  stairTreadDepth,
 } from "./stairs";
 
 const original: Staircase = {
@@ -149,24 +150,20 @@ describe("connected stairs", () => {
     expect(getStairFootprints(result.stair)).toEqual(getStairFootprints(stair));
   });
 
-  it("fits the nearest shared depth while keeping every flight length fixed", () => {
-    const stair: Staircase = {
-      ...original,
-      before: [{ treadCount: 4 }],
-      after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } }],
-    };
-    const result = previewStairEdit(stair, {
-      kind: "depth",
-      ref: { end: "b", index: 0 },
-      value: 15,
-    });
+  it.each([
+    { target: { x: 120, y: 0 }, count: 4 },
+    { target: { x: 180, y: 0 }, count: 6 },
+    { target: { x: 180, y: 240 }, count: 11 },
+  ])("draws $count whole 28 cm treads toward $target", ({ target, count }) => {
+    const point = { x: 0, y: 0 };
+    const result = previewStairDraw(createInitialPlan(), { point }, target);
     if ("error" in result) throw new Error(result.error);
-    expect(result.stair).toMatchObject({
-      treadCount: 20,
-      before: [{ treadCount: 8 }],
-      after: [{ treadCount: 12 }],
-    });
-    expect(getStairFootprints(result.stair)).toEqual(getStairFootprints(stair));
+    expect(result.stair.a).toEqual(point);
+    expect(result.stair.treadCount).toBe(count);
+    expect(stairTreadDepth(result.stair)).toBeCloseTo(28);
+    expect(stairAxes(result.stair).along).toEqual(
+      stairAxes({ a: point, b: target }).along,
+    );
   });
 
   it("fits a shorter terminal run when the nearest whole length would overlap an earlier flight", () => {

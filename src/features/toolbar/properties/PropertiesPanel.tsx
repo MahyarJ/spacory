@@ -25,7 +25,7 @@ import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { RoomNameOptions } from "./RoomNameOptions";
 import { StairDrawOptions } from "./StairDrawOptions";
-import { StairOptions } from "./StairOptions";
+import { StairEditHint, StairOptions } from "./StairOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
 import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 
@@ -229,6 +229,7 @@ export function PropertiesPanel() {
             }
           />
         )}
+        {selectedStair && <StairEditHint stair={selectedStair} />}
       </div>
       {selectedWall && <WallResizeStatus />}
     </section>

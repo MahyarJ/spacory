@@ -36,37 +36,55 @@ function StairPropertyPreview({
   const result = edit && previewStairEdit(stair, edit);
   const preview = result && "stair" in result ? result.stair : undefined;
   const editing = result !== null;
+  let hint: string | undefined;
+  if (result && "error" in result) hint = result.error;
+  else if (preview && edit?.kind === "run") {
+    const run = stairRunAt(preview, edit.ref);
+    if (run)
+      hint = `${run.treadCount} treads · ${formatSystemLength(getStairRun(run), system)}`;
+  }
   useLayoutEffect(() => {
     if (!editing) return;
-    setPreview({ source: stair, stair: preview });
+    setPreview({ source: stair, stair: preview, hint });
     return () => setPreview(null);
-  }, [setPreview, stair, preview, editing]);
+  }, [setPreview, stair, preview, editing, hint]);
+  return null;
+}
 
-  let status: string | undefined;
-  if (result && "error" in result) status = result.error;
-  else if (
-    result &&
-    edit &&
-    (edit.kind === "count" || edit.kind === "depth" || edit.kind === "run")
-  ) {
-    const run = stairRunAt(result.stair, edit.ref);
-    if (run) {
-      const depth = stairTreadDepth(result.stair);
-      const displayed =
-        system === "metric"
-          ? `${Number(depth.toFixed(2))} cm`
-          : formatSystemLength(depth, system);
-      status =
-        edit.kind === "run"
-          ? `${run.treadCount} treads · ${formatSystemLength(getStairRun(run), system)}`
-          : `${run.treadCount} treads · ${displayed} per tread`;
-    }
-  }
+function StairDepthReadout({
+  stair,
+  system,
+}: {
+  stair: Staircase;
+  system: MeasurementSystem;
+}) {
+  const preview = useApp((s) => s.stairEditPreview);
+  const depth = stairTreadDepth(
+    preview?.source === stair ? (preview.stair ?? stair) : stair,
+  );
+  const displayed =
+    system === "metric"
+      ? `${Number(depth.toFixed(2))} cm`
+      : formatSystemLength(depth, system);
   return (
-    status && (
-      <span className={styles.resizeSummary} role="status">
-        {status}
-      </span>
+    <div className={styles.optionGroup}>
+      <span>Tread depth</span>
+      <span data-stair-tread-depth>{displayed}</span>
+    </div>
+  );
+}
+
+export function StairEditHint({ stair }: { stair: Staircase }) {
+  const message = useApp((s) =>
+    s.stairEditPreview?.source === stair
+      ? s.stairEditPreview.hint
+      : s.stairMessage,
+  );
+  return (
+    message && (
+      <small className={styles.stairHint} role="status">
+        {message}
+      </small>
     )
   );
 }
@@ -79,7 +97,6 @@ export function StairOptions({
   system: MeasurementSystem;
 }) {
   const update = useApp((s) => s.updateStair);
-  const message = useApp((s) => s.stairMessage);
   const clearMessage = useApp((s) => s.clearStairMessage);
   const [pickedRun, setPickedRun] = useState("original");
   const runs = [
@@ -111,17 +128,16 @@ export function StairOptions({
   const { run, ref, landing } = selected;
   const countRange = stairTreadCountRange(stair, run.treadCount);
   const sharedDepth = stairTreadDepth(stair);
-  const nudgeRun =
-    runs.length > 1 && canResizeStairRun(stair, ref)
-      ? (length: number, direction: 1 | -1) =>
-          Math.max(
-            fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
-            Math.min(
-              MAX_STAIR_TREADS,
-              fitStairTreads(length, sharedDepth) + direction,
-            ),
-          ) * sharedDepth
-      : undefined;
+  const nudgeRun = canResizeStairRun(stair, ref)
+    ? (length: number, direction: 1 | -1) =>
+        Math.max(
+          fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
+          Math.min(
+            MAX_STAIR_TREADS,
+            fitStairTreads(length, sharedDepth) + direction,
+          ),
+        ) * sharedDepth
+    : undefined;
   const field = (
     id: string,
     label: string,
@@ -200,13 +216,7 @@ export function StairOptions({
         )}
         onCommit={(value) => update(stair.id, { kind: "count", ref, value })}
       />
-      {field(
-        "stair-tread-depth",
-        "Tread depth",
-        stairTreadDepth(stair),
-        Number.MIN_VALUE,
-        (value) => ({ kind: "depth", ref, value }),
-      )}
+      <StairDepthReadout stair={stair} system={system} />
       {landing && ref.index !== undefined && (
         <>
           {field(
@@ -235,11 +245,6 @@ export function StairOptions({
               }),
             )}
         </>
-      )}
-      {message && (
-        <span className={styles.resizeSummary} role="status">
-          {message}
-        </span>
       )}
     </>
   );
