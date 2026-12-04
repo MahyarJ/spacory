@@ -4,6 +4,7 @@ import { stairHandles } from "@geometry/stairEdits";
 import {
   getStairGeometry,
   STAIR_TREAD_STROKE_WIDTH,
+  type StairEnd,
   stairHandleRadius,
 } from "@geometry/stairs";
 
@@ -18,14 +19,21 @@ export function StairSymbol({
   stair,
   selected = false,
   draft = false,
+  additionEnd,
+  showDirection = true,
   scale,
 }: {
   stair: Staircase;
   selected?: boolean;
   draft?: boolean;
+  additionEnd?: StairEnd;
+  showDirection?: boolean;
   scale: number;
 }) {
-  const { footprint, boundary, treads, joins, arrow } = getStairGeometry(stair);
+  const { footprint, boundary, treads, joins, arrow } = getStairGeometry(
+    stair,
+    additionEnd,
+  );
   const narrow = Math.max(STAIR_TREAD_STROKE_WIDTH, 0.65 / scale);
   return (
     <g
@@ -57,14 +65,16 @@ export function StairSymbol({
           <StairLines lines={joins} />
         </g>
       )}
-      <g
-        data-stair-part="direction"
-        strokeWidth={Math.min(narrow, arrow.radius)}
-      >
-        <circle cx={arrow.tail.x} cy={arrow.tail.y} r={arrow.radius} />
-        <polyline points={polygonToPoints(arrow.shaft)} />
-        <polyline points={polygonToPoints(arrow.head)} />
-      </g>
+      {showDirection && (
+        <g
+          data-stair-part="direction"
+          strokeWidth={Math.min(narrow, arrow.radius)}
+        >
+          <circle cx={arrow.tail.x} cy={arrow.tail.y} r={arrow.radius} />
+          <polyline points={polygonToPoints(arrow.shaft)} />
+          <polyline points={polygonToPoints(arrow.head)} />
+        </g>
+      )}
     </g>
   );
 }
@@ -73,28 +83,27 @@ export function StairsLayer({
   stairs,
   selected,
   preview,
-  hide,
+  draftRouteId,
   scale,
 }: {
   stairs?: Staircase[];
   selected: ReadonlySet<string>;
   preview?: Staircase;
-  hide?: string;
+  draftRouteId?: string;
   scale: number;
 }) {
   if (!stairs?.length) return null;
   return (
     <g data-layer="stairs">
-      {stairs
-        .filter(({ id }) => id !== hide)
-        .map((stair) => (
-          <StairSymbol
-            key={stair.id}
-            scale={scale}
-            stair={preview?.id === stair.id ? preview : stair}
-            selected={selected.has(stair.id)}
-          />
-        ))}
+      {stairs.map((stair) => (
+        <StairSymbol
+          key={stair.id}
+          scale={scale}
+          stair={preview?.id === stair.id ? preview : stair}
+          selected={selected.has(stair.id)}
+          showDirection={stair.id !== draftRouteId}
+        />
+      ))}
     </g>
   );
 }

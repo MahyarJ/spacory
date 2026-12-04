@@ -304,13 +304,24 @@ function exposedEdge(a: Point, b: Point, neighbors: Point[][]): Point[][] {
   ]);
 }
 
-export function getStairGeometry(stair: Omit<Staircase, "id">) {
+export function getStairGeometry(
+  stair: Omit<Staircase, "id">,
+  additionEnd?: StairEnd,
+) {
   const { width, upTo } = stair;
   const sections = stairSections(stair);
+  const addedFlight = additionEnd === "a" ? 0 : sections.length - 1;
+  const showSection = (index: number) =>
+    !additionEnd ||
+    index === addedFlight ||
+    (Math.abs(index - addedFlight) === 1 && "landing" in sections[index]);
+  // Extension previews draw only the new surfaces. All sections still belong
+  // to the ascent route and contribute the edges shared with the addition.
   const boundary =
     sections.length === 1
       ? []
       : sections.flatMap(({ footprint }, index) => {
+          if (!showSection(index)) return [];
           const neighbors = [
             sections[index - 1]?.footprint,
             sections[index + 1]?.footprint,
@@ -334,12 +345,18 @@ export function getStairGeometry(stair: Omit<Staircase, "id">) {
     }
     const { run } = section;
     route.push(run.a, run.b);
-    treads.push(...runTreads(run, width));
+    const shown = showSection(index);
+    if (shown) treads.push(...runTreads(run, width));
     const { footprint } = section;
-    if (sections[index - 1] && "landing" in sections[index - 1])
-      joins.push([footprint[0], footprint[3]]);
-    else if (index > 0) treads.push([footprint[0], footprint[3]]);
-    if (sections[index + 1] && "landing" in sections[index + 1])
+    const previous = sections[index - 1];
+    const next = sections[index + 1];
+    if (previous && "landing" in previous) {
+      if (shown || showSection(index - 1))
+        joins.push([footprint[0], footprint[3]]);
+    } else if (index > 0 && shown) {
+      treads.push([footprint[0], footprint[3]]);
+    }
+    if (next && "landing" in next && (shown || showSection(index + 1)))
       joins.push([footprint[1], footprint[2]]);
   }
 

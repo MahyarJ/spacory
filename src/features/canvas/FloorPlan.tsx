@@ -2041,7 +2041,7 @@ export function FloorPlan() {
             stairs={plan.stairs}
             selected={selectedStairs}
             preview={stairPreview}
-            hide={shownStairDraft?.source?.id}
+            draftRouteId={shownStairDraft?.source?.id}
             scale={view.scale}
           />
           <WallsLayer geometry={wallGeometry} />
@@ -2117,6 +2117,9 @@ export function FloorPlan() {
           {shownStairDraft && (
             <StairSymbol
               stair={shownStairDraft.stair}
+              additionEnd={
+                shownStairDraft.source ? stairDraw?.connection?.end : undefined
+              }
               scale={view.scale}
               draft
             />
@@ -2133,16 +2136,19 @@ export function FloorPlan() {
               pointerEvents="none"
             />
           )}
-          {tool === "stairs" && stairDraw && !isPanning && !shownStairDraft && (
-            <circle
-              data-stair-start
-              cx={stairDraw.point.x}
-              cy={stairDraw.point.y}
-              r={4 / view.scale}
-              fill="var(--sp-accent)"
-              pointerEvents="none"
-            />
-          )}
+          {tool === "stairs" &&
+            stairDraw &&
+            !isPanning &&
+            (!shownStairDraft || shownStairDraft.changedIncoming) && (
+              <circle
+                data-stair-start
+                cx={stairDraw.point.x}
+                cy={stairDraw.point.y}
+                r={4 / view.scale}
+                fill="var(--sp-accent)"
+                pointerEvents="none"
+              />
+            )}
           {outlineDraftPreview}
           {wallPreview}
           {openingPreview}

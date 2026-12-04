@@ -392,7 +392,12 @@ describe("FloorPlan touch gestures", () => {
       expect(
         canvas.querySelector('[data-stair-draft] [data-stair-part="joins"]')
           ?.children,
-      ).toHaveLength(4);
+      ).toHaveLength(2);
+      expect(
+        canvas.querySelector(
+          '[data-stair-id="flight"] [data-stair-part="joins"]',
+        )?.children,
+      ).toHaveLength(2);
     }
     tap(600, 528);
     expect(stairs()).toHaveLength(1);
@@ -401,6 +406,57 @@ describe("FloorPlan touch gestures", () => {
       turn: 90,
       depth: 80,
     });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("keeps both committed flights visible while previewing another turn", () => {
+    const saved: Staircase = {
+      ...straightStair,
+      b: { x: 400, y: 120 },
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType: "mouse" });
+      up(1, x, y, "mouse");
+    };
+    const committed = (part: string) =>
+      canvas.querySelector(
+        `[data-stair-id="flight"] [data-stair-part="${part}"]`,
+      )?.innerHTML;
+    const draftPart = (part: string) =>
+      canvas.querySelector(`[data-stair-draft] [data-stair-part="${part}"]`);
+    tap(400, 120);
+    tap(440, 320);
+    const before = stairs()![0];
+    const footprint = committed("footprint");
+    const treads = committed("treads");
+    expect(before.after).toHaveLength(1);
+    expect(footprint).toBeTruthy();
+    expect(treads).toBeTruthy();
+
+    // This point would shorten the second flight to make room for the turn.
+    move(1, 620, 300, { pointerType: "mouse", buttons: 0 });
+    expect(screen.getByRole("status").textContent).toContain("would shorten");
+    expect(committed("footprint")).toBe(footprint);
+    expect(committed("treads")).toBe(treads);
+    const firstDraft = draftPart("footprint")?.innerHTML;
+    expect(firstDraft).toBeTruthy();
+    expect(draftPart("treads")?.children).toHaveLength(2);
+    expect(
+      canvas.querySelectorAll('[data-stair-part="direction"] circle'),
+    ).toHaveLength(1);
+
+    move(1, 640, 340, { pointerType: "mouse", buttons: 0 });
+    expect(draftPart("footprint")?.innerHTML).not.toBe(firstDraft);
+    expect(committed("footprint")).toBe(footprint);
+    expect(committed("treads")).toBe(treads);
+    expect(stairs()).toEqual([before]);
+    tap(640, 340);
+    expect(stairs()?.[0].after).toHaveLength(2);
     expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
