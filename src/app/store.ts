@@ -893,7 +893,10 @@ export const useApp = create<AppState>((set, get) => ({
     const plan = history.present;
     const result = previewStairDraw(plan, draw, point);
     if ("error" in result) {
-      set({ stairMessage: result.error });
+      set({
+        stairDraw: finish && !confirm ? null : draw,
+        stairMessage: result.error,
+      });
       return;
     }
     const { stair, source, changedIncoming } = result;

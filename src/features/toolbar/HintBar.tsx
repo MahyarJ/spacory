@@ -134,11 +134,10 @@ export function HintBar() {
       <span>Click or tap to start an outline.</span>
     );
   } else if (tool === "stairs") {
-    text = stairDraw?.turn ? (
-      <span>Draw the outgoing flight on either side of the stair.</span>
-    ) : stairDraw?.connection ? (
+    text = stairDraw?.connection ? (
       <span>
-        Continue straight or choose a landing. Press <kbd>Esc</kbd> to finish.
+        Place the next point ahead to continue or to the side to turn. Press{" "}
+        <kbd>Esc</kbd> to finish.
       </span>
     ) : (
       <span>

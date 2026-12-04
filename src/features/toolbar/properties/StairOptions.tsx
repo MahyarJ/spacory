@@ -35,6 +35,14 @@ function StairPropertyPreview({
   }, [setPreview, stair, preview]);
   if (!result) return null;
   if ("error" in result) return <span role="status">{result.error}</span>;
+  if (edit?.kind === "count") {
+    const depth = stairTreadDepth(result.stair);
+    const displayed =
+      system === "metric"
+        ? `${Number(depth.toFixed(2))} cm`
+        : formatSystemLength(depth, system);
+    return <span role="status">Tread depth · {displayed}</span>;
+  }
   if (edit?.kind !== "run") return null;
   const ref = edit.ref;
   const run =
@@ -144,14 +152,18 @@ export function StairOptions({
         MIN_STAIR_DIMENSION,
         (value) => ({ kind: "run", ref, value }),
       )}
-      {runs.length > 1 ? (
-        <span>Tread count · {run.treadCount}</span>
-      ) : (
-        <TreadCountField
-          count={run.treadCount}
-          onCommit={(value) => update(stair.id, { kind: "count", value })}
-        />
-      )}
+      <TreadCountField
+        key={selected.key}
+        count={run.treadCount}
+        renderDraft={(value) => (
+          <StairPropertyPreview
+            stair={stair}
+            system={system}
+            edit={value === null ? null : { kind: "count", ref, value }}
+          />
+        )}
+        onCommit={(value) => update(stair.id, { kind: "count", ref, value })}
+      />
       {field(
         "stair-tread-depth",
         "Tread depth",
@@ -196,22 +208,27 @@ export function StairOptions({
 function TreadCountField({
   count,
   onCommit,
+  renderDraft,
 }: {
   count: number;
   onCommit: (count: number) => void;
+  renderDraft: (value: number | null) => React.ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const dirty = useRef(false);
+  const parsed = draft === null ? null : parseDraft(draft, 1);
+  const next =
+    parsed !== null && parsed !== count && isValidTreadCount(parsed)
+      ? parsed
+      : null;
   const finish = () => {
     dirty.current = false;
     setDraft(null);
   };
   const commit = () => {
     if (!dirty.current) return;
-    const value = parseDraft(draft ?? "", 1);
     finish();
-    if (value !== null && value !== count && isValidTreadCount(value))
-      onCommit(value);
+    if (next !== null) onCommit(next);
   };
   const fieldRef = useCommitOnClickAway(commit);
 
@@ -248,6 +265,7 @@ function TreadCountField({
           if (event.key === "Escape") finish();
         }}
       />
+      {draft !== null && renderDraft(next)}
     </form>
   );
 }

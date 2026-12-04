@@ -968,32 +968,36 @@ export function FloorPlan() {
 
     if (tool === "stairs") {
       if (e.button === 0 && !stairDraw?.confirmation) {
+        const snapped = snapToGrid(world, plan.meta.gridSize);
+        const point = e.altKey ? world : snapped;
         const draw =
           stairDraw ??
           pickStairDrawStart(
             plan,
             world,
-            e.altKey ? world : snapToGrid(world, plan.meta.gridSize),
+            point,
             outlineHitTolerance(e.pointerType, view.scale),
           );
+        const startsAtAnchor =
+          !stairDraw ||
+          sameOutlinePoint(snapped, snapToGrid(draw.point, plan.meta.gridSize));
         stairPressRef.current = {
           kind: "draw",
           pointerId: e.pointerId,
           client: { x: e.clientX, y: e.clientY },
-          start: draw.point,
+          start: point,
           continuing: stairDraw !== null,
-          shortDragDistance: Math.max(
-            MIN_STAIR_DRAG_DISTANCE,
-            (plan.meta.gridSize * view.scale) / 2,
-          ),
+          // A short drag can start at the anchor. A click farther along an
+          // existing chain gets the full tap tolerance before ending the draw.
+          shortDragDistance: startsAtAnchor
+            ? Math.max(
+                MIN_STAIR_DRAG_DISTANCE,
+                (plan.meta.gridSize * view.scale) / 2,
+              )
+            : Infinity,
         };
         if (!stairDraw) setStairDraw(draw);
-        else
-          useApp
-            .getState()
-            .pointStairDraw(
-              e.altKey ? world : snapToGrid(world, plan.meta.gridSize),
-            );
+        else useApp.getState().pointStairDraw(point);
       }
       return;
     }
@@ -1416,6 +1420,10 @@ export function FloorPlan() {
     }
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
+      if (e.pointerType === "mouse" && !(e.buttons & 1)) {
+        onPointerCancel(e);
+        return;
+      }
       if (stairPress.kind === "draw") {
         const travel = stairPressTravel(stairPress, e);
         const previewEnd =
@@ -1438,11 +1446,12 @@ export function FloorPlan() {
       return;
     }
     if (tool === "stairs") {
-      useApp
-        .getState()
-        .pointStairDraw(
-          e.altKey ? world : snapToGrid(world, plan.meta.gridSize),
-        );
+      if (e.pointerType !== "touch" && e.buttons === 0)
+        useApp
+          .getState()
+          .pointStairDraw(
+            e.altKey ? world : snapToGrid(world, plan.meta.gridSize),
+          );
       return;
     }
     setCursor(world);
@@ -1974,7 +1983,11 @@ export function FloorPlan() {
         onPointerLeave={() => {
           if (!fixturePress.current) setFixturePointer(null);
           if (tool === "outline") setOutlineCursor(null);
-          if (tool === "stairs" && !stairDraw?.turn && !stairPressRef.current)
+          if (
+            tool === "stairs" &&
+            !shownStairDraft?.landing &&
+            !stairPressRef.current
+          )
             useApp.getState().pointStairDraw(undefined);
         }}
         onPointerMove={onPointerMove}

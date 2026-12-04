@@ -49,7 +49,7 @@ describe("connected stairs", () => {
     );
     const result = previewStairDraw(
       plan,
-      { point: incoming.b, connection: { id: source.id, end }, turn },
+      { point: incoming.b, connection: { id: source.id, end } },
       target,
     );
     if ("error" in result) throw new Error(result.error);
@@ -132,6 +132,29 @@ describe("connected stairs", () => {
       error: expect.stringContaining("two fixed connections"),
     });
     expect(getStairFootprints(stair)).toEqual(shape);
+  });
+
+  it("only retreads a flight between fixed joins when its length divides at the new depth", () => {
+    const stair: Staircase = {
+      ...original,
+      before: [{ treadCount: 3 }],
+      after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } }],
+    };
+    const ref = { end: "b" as const, index: 0 };
+    expect(previewStairEdit(stair, { kind: "count", ref, value: 7 })).toEqual({
+      error: expect.stringContaining("partial tread"),
+    });
+    const result = previewStairEdit(stair, { kind: "count", ref, value: 9 });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.stair).toMatchObject({
+      a: stair.a,
+      b: stair.b,
+      treadCount: 15,
+    });
+    expect(stairTerminal(result.stair, "b")).toEqual({
+      ...stairTerminal(stair, "b"),
+      treadCount: 9,
+    });
   });
 
   it("fits a shorter terminal run when the nearest whole length would overlap an earlier flight", () => {

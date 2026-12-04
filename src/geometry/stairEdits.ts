@@ -31,15 +31,22 @@ const INVALID_LAYOUT =
 
 type StairResult = { stair: Staircase } | { error: string };
 type StairDrawResult =
-  | { stair: Staircase; source?: Staircase; changedIncoming?: boolean }
+  | {
+      stair: Staircase;
+      source?: Staircase;
+      changedIncoming?: boolean;
+      landing?: StairLanding;
+    }
   | { error: string };
 
 export interface StairDraw {
   point: Point;
   connection?: { id: string; end: StairEnd };
-  turn?: StairLanding["turn"];
-  depth?: number;
-  offset?: number;
+  landingDimensions?: {
+    turn: StairLanding["turn"];
+    depth?: number;
+    offset?: number;
+  };
   target?: Point;
   confirmation?: { source: Staircase; finish: boolean };
 }
@@ -51,7 +58,8 @@ export interface StairRunRef {
 }
 
 export type StairEdit =
-  | { kind: "width" | "depth" | "count"; value: number }
+  | { kind: "width" | "depth"; value: number }
+  | { kind: "count"; ref: StairRunRef; value: number }
   | { kind: "run"; ref: StairRunRef; value: number }
   | {
       kind: "landing";
@@ -198,13 +206,24 @@ export function previewStairDraw(
   const lateral = stairDistance(incoming.b, target, across);
   const side = lateral < 0 ? -1 : 1;
   const width = source.width;
+  const separation = Math.abs(lateral);
+  // A forward target uses the incoming axis. Off to the side, moving back
+  // far enough for an outgoing tread switches the proposed turn to a return.
+  const turn =
+    separation <= width / 2 || longitudinal >= separation
+      ? undefined
+      : longitudinal <= -Math.max(depth, MIN_STAIR_DIMENSION) + TOLERANCE
+        ? 180
+        : 90;
+  const dimensions =
+    draw.landingDimensions?.turn === turn ? draw.landingDimensions : undefined;
   let landing: StairLanding | undefined;
   let requested = longitudinal;
   let stair = source;
 
-  if (draw.turn === 90) {
+  if (turn === 90) {
     const naturalDepth = longitudinal + width / 2;
-    const landingDepth = draw.depth ?? Math.max(width, naturalDepth);
+    const landingDepth = dimensions?.depth ?? Math.max(width, naturalDepth);
     requested = Math.abs(lateral) - width / 2;
     if (
       landingDepth < width - TOLERANCE ||
@@ -214,7 +233,7 @@ export function previewStairDraw(
         error:
           "There is too little room for the landing and a whole outgoing tread.",
       };
-    if (naturalDepth < width - TOLERANCE && draw.depth === undefined) {
+    if (naturalDepth < width - TOLERANCE && dimensions?.depth === undefined) {
       // Only remove whole treads from the incoming run. The recovered length
       // becomes additional landing depth, keeping the proposed exit axis fixed.
       const removed = Math.ceil((width - naturalDepth - TOLERANCE) / depth);
@@ -229,9 +248,9 @@ export function previewStairDraw(
     } else {
       landing = { turn: 90, side, depth: landingDepth };
     }
-  } else if (draw.turn === 180) {
-    const offset = draw.offset ?? Math.abs(lateral);
-    const landingDepth = draw.depth ?? offset;
+  } else if (turn === 180) {
+    const offset = dimensions?.offset ?? Math.abs(lateral);
+    const landingDepth = dimensions?.depth ?? offset;
     requested = -longitudinal;
     if (
       offset < width - TOLERANCE ||
@@ -246,7 +265,7 @@ export function previewStairDraw(
   }
   if (requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE)
     return {
-      error: "Draw ahead at least one tread or choose a landing to turn.",
+      error: "Draw ahead at least one tread or draw to the side to turn.",
     };
   const key = stairExtensionKey(end);
   const result = fitTerminalRun(requested, depth, (treadCount) => ({
@@ -257,7 +276,12 @@ export function previewStairDraw(
     ],
   }));
   return "stair" in result
-    ? { stair: result.stair, source, changedIncoming: stair !== source }
+    ? {
+        stair: result.stair,
+        source,
+        changedIncoming: stair !== source,
+        landing,
+      }
     : result;
 }
 
@@ -401,6 +425,67 @@ function editTreadDepth(stair: Staircase, depth: number): StairResult {
   });
 }
 
+function editTreadCount(
+  stair: Staircase,
+  { end, index }: StairRunRef,
+  count: number,
+): StairResult {
+  if (!isValidTreadCount(count)) return { error: "Enter a whole tread count." };
+  const selected =
+    index === undefined ? stair : stairBranch(stair, end)[index]?.run;
+  if (!selected) return { error: "Choose an existing flight." };
+  if (selected.treadCount === count) return { stair };
+
+  const depth = getStairRun(selected) / count;
+  const previousDepth = stairTreadDepth(stair);
+  const fixedCount = (length: number) => {
+    const candidate = Math.round(length / depth);
+    return isValidTreadCount(candidate) &&
+      Math.abs(candidate * depth - length) <= TOLERANCE
+      ? candidate
+      : null;
+  };
+  const blocked = {
+    error:
+      "The new tread depth would leave a partial tread in a flight with two fixed connections.",
+  };
+  const updated = { ...stair };
+  if (index === undefined) {
+    updated.treadCount = count;
+  } else if (stair.before?.length && stair.after?.length) {
+    const originalCount = fixedCount(getStairRun(stair));
+    if (originalCount === null) return blocked;
+    updated.treadCount = originalCount;
+  } else {
+    const freeEnd = stair.after?.length ? "a" : "b";
+    const original = stairTerminal(stair, freeEnd);
+    updated[freeEnd] = offsetStairPoint(
+      original.a,
+      stairAxes(original).along,
+      depth * original.treadCount,
+    );
+  }
+
+  for (const strandEnd of ["a", "b"] as const) {
+    const key = stairExtensionKey(strandEnd);
+    const strand = stair[key];
+    if (!strand?.length) continue;
+    const extensions: StairExtension[] = [];
+    for (const [runIndex, extension] of strand.entries()) {
+      const treadCount =
+        strandEnd === end && runIndex === index
+          ? count
+          : runIndex === strand.length - 1
+            ? extension.treadCount
+            : fixedCount(extension.treadCount * previousDepth);
+      if (treadCount === null) return blocked;
+      extensions.push({ ...extension, treadCount });
+    }
+    updated[key] = extensions;
+  }
+  return checked(updated);
+}
+
 export function previewStairEdit(
   stair: Staircase,
   edit: StairEdit,
@@ -415,18 +500,7 @@ export function previewStairEdit(
     case "depth":
       return editTreadDepth(stair, edit.value);
     case "count":
-      if (!isValidTreadCount(edit.value))
-        return { error: "Enter a whole tread count." };
-      if (stair.before?.length || stair.after?.length)
-        return {
-          error: "Edit the shared tread depth or the length of a free run.",
-        };
-      return {
-        stair:
-          stair.treadCount === edit.value
-            ? stair
-            : { ...stair, treadCount: edit.value },
-      };
+      return editTreadCount(stair, edit.ref, edit.value);
     case "width": {
       if (stair.width === edit.value) return { stair };
       const resize = (branch?: StairExtension[]) =>

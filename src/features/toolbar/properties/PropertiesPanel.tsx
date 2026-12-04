@@ -101,10 +101,7 @@ export function PropertiesPanel() {
 
   if (
     tool !== "wall" &&
-    !(
-      tool === "stairs" &&
-      (stairDraw?.connection || stairDraw?.turn || stairMessage)
-    ) &&
+    !(tool === "stairs" && (stairDraw?.connection || stairMessage)) &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
     return null;

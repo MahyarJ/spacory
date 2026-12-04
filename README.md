@@ -34,15 +34,17 @@ connected room structures.
   addition and finish. Press Esc or choose **Finish stair** to clear the
   drawing point. Switching tools pauses the chain at that point. To resume a
   finished chain, tap a marked stair end with **Stairs** active.
-  Choose a **90° landing** or **180° landing** before drawing the outgoing flight.
-  Draw to either side and adjust the landing depth or return offset in
-  **Properties**. Confirm explicitly if the proposed landing shortens a flight.
+  Place the next point ahead to continue straight, to the side for a 90° turn,
+  or to the side and back for a 180° return. The preview shows the inferred
+  landing and lets you adjust its dimensions in **Properties**. Confirm
+  explicitly if the proposed landing shortens a flight.
   The first run sets the shared tread depth. Later runs fit the nearest whole
   number of treads, rounding ties down. A 320 cm request at 28 cm per tread
   produces 11 treads over 308 cm, so an endpoint can land off the grid.
   In **Select**, move the whole stair or drag an endpoint or landing handle.
-  Use **Properties** to preview and edit the width, runs, landings or tread
-  depth, or to reverse the ascent arrow. Stairs support Shift-click and marquee
+  Use **Properties** to preview and edit the width, runs, landings, tread
+  count or depth, or to reverse the ascent arrow. Changing a flight's tread
+  count keeps that run in place and recalculates the shared depth. Stairs support Shift-click and marquee
   selection, undo, autosave, and JSON, SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
