@@ -45,8 +45,9 @@ connected room structures.
   produces 11 treads over 308 cm, so an endpoint can land off the grid.
   In **Select**, move the whole stair or drag an endpoint or landing handle.
   Use **Properties** to preview and edit the width, runs, landings, tread
-  count or depth, or to reverse the ascent arrow. Changing a flight's tread
-  count keeps that run in place and recalculates the shared depth. Stairs support Shift-click and marquee
+  count or depth, or to reverse the ascent arrow. Edits to tread count and
+  depth keep all run lengths fixed. The preview shows the fitted depth and
+  count that give each flight whole treads at the shared depth. Stairs support Shift-click and marquee
   selection, undo, autosave, and JSON, SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute

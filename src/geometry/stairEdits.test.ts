@@ -116,33 +116,26 @@ describe("connected stairs", () => {
     ]);
   });
 
-  it("rejects fixed-run length and tread-depth edits that break a connection", () => {
+  it("rejects a run length edit between two fixed connections", () => {
     const stair: Staircase = {
       ...original,
       before: [{ treadCount: 3 }],
       after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
     };
-    const shape = getStairFootprints(stair);
     expect(
       previewStairEdit(stair, { kind: "run", ref: { end: "b" }, value: 281 }),
-    ).toEqual({
-      error: expect.stringContaining("Both ends"),
-    });
-    expect(previewStairEdit(stair, { kind: "depth", value: 30 })).toEqual({
-      error: expect.stringContaining("two fixed connections"),
-    });
-    expect(getStairFootprints(stair)).toEqual(shape);
+    ).toEqual({ error: expect.stringContaining("Both ends") });
   });
 
-  it("only retreads a flight between fixed joins when its length divides at the new depth", () => {
+  it("retreads the entire staircase at compatible counts or rejects the requested count", () => {
     const stair: Staircase = {
       ...original,
-      before: [{ treadCount: 3 }],
+      before: [{ treadCount: 4 }],
       after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } }],
     };
     const ref = { end: "b" as const, index: 0 };
     expect(previewStairEdit(stair, { kind: "count", ref, value: 7 })).toEqual({
-      error: expect.stringContaining("partial tread"),
+      error: expect.stringContaining("multiple of 3"),
     });
     const result = previewStairEdit(stair, { kind: "count", ref, value: 9 });
     if ("error" in result) throw new Error(result.error);
@@ -150,11 +143,30 @@ describe("connected stairs", () => {
       a: stair.a,
       b: stair.b,
       treadCount: 15,
+      before: [{ treadCount: 6 }],
+      after: [{ treadCount: 9 }],
     });
-    expect(stairTerminal(result.stair, "b")).toEqual({
-      ...stairTerminal(stair, "b"),
-      treadCount: 9,
+    expect(getStairFootprints(result.stair)).toEqual(getStairFootprints(stair));
+  });
+
+  it("fits the nearest shared depth while keeping every flight length fixed", () => {
+    const stair: Staircase = {
+      ...original,
+      before: [{ treadCount: 4 }],
+      after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } }],
+    };
+    const result = previewStairEdit(stair, {
+      kind: "depth",
+      ref: { end: "b", index: 0 },
+      value: 15,
     });
+    if ("error" in result) throw new Error(result.error);
+    expect(result.stair).toMatchObject({
+      treadCount: 20,
+      before: [{ treadCount: 8 }],
+      after: [{ treadCount: 12 }],
+    });
+    expect(getStairFootprints(result.stair)).toEqual(getStairFootprints(stair));
   });
 
   it("fits a shorter terminal run when the nearest whole length would overlap an earlier flight", () => {

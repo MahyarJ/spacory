@@ -1084,6 +1084,8 @@ treads visible and overlays the proposed flight and landing. The ascent
 indicator follows the proposed full route, including any proposed shortening
 that still needs confirmation.
 
-Editing a flight's tread count holds its run in place and recalculates the
-shared depth. Other free ends can move. A run with two fixed connections must
-fit a whole number of treads at the new depth before the edit can apply.
+Editing tread count or depth holds every run length in place. Multiplying the
+current tread depth by the greatest common divisor of the counts gives the
+largest shared depth that fits all runs. A depth edit previews the closest
+depth that keeps every flight whole. A count edit can apply when it yields a shared depth that fits every
+run, and the panel shows the allowed counts if a request cannot fit.

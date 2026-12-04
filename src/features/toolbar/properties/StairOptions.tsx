@@ -1,11 +1,14 @@
 import { formatSystemLength } from "@app/format";
 import type { MeasurementSystem, Staircase } from "@app/schema";
 import { useApp } from "@app/store";
-import { previewStairEdit, type StairEdit } from "@geometry/stairEdits";
+import {
+  previewStairEdit,
+  type StairEdit,
+  stairTreadCountRange,
+} from "@geometry/stairEdits";
 import {
   getStairRun,
   isValidTreadCount,
-  MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
   stairBranch,
   stairTreadDepth,
@@ -28,32 +31,43 @@ function StairPropertyPreview({
   const setPreview = useApp((s) => s.setStairEditPreview);
   const result = edit && previewStairEdit(stair, edit);
   const preview = result && "stair" in result ? result.stair : undefined;
+  const editing = result !== null;
   useLayoutEffect(() => {
-    if (!preview) return;
+    if (!editing) return;
     setPreview({ source: stair, stair: preview });
     return () => setPreview(null);
-  }, [setPreview, stair, preview]);
-  if (!result) return null;
-  if ("error" in result) return <span role="status">{result.error}</span>;
-  if (edit?.kind === "count") {
-    const depth = stairTreadDepth(result.stair);
-    const displayed =
-      system === "metric"
-        ? `${Number(depth.toFixed(2))} cm`
-        : formatSystemLength(depth, system);
-    return <span role="status">Tread depth · {displayed}</span>;
+  }, [setPreview, stair, preview, editing]);
+
+  let status: string | undefined;
+  if (result && "error" in result) status = result.error;
+  else if (
+    result &&
+    edit &&
+    (edit.kind === "count" || edit.kind === "depth" || edit.kind === "run")
+  ) {
+    const { end, index } = edit.ref;
+    const run =
+      index === undefined
+        ? result.stair
+        : stairBranch(result.stair, end)[index]?.run;
+    if (run) {
+      const depth = stairTreadDepth(result.stair);
+      const displayed =
+        system === "metric"
+          ? `${Number(depth.toFixed(2))} cm`
+          : formatSystemLength(depth, system);
+      status =
+        edit.kind === "run"
+          ? `${run.treadCount} treads · ${formatSystemLength(getStairRun(run), system)}`
+          : `${run.treadCount} treads · ${displayed} per tread`;
+    }
   }
-  if (edit?.kind !== "run") return null;
-  const ref = edit.ref;
-  const run =
-    ref.index === undefined
-      ? result.stair
-      : stairBranch(result.stair, ref.end)[ref.index]?.run;
-  if (!run) return null;
   return (
-    <span role="status">
-      {run.treadCount} treads · {formatSystemLength(getStairRun(run), system)}
-    </span>
+    status && (
+      <span className={styles.resizeSummary} role="status">
+        {status}
+      </span>
+    )
   );
 }
 
@@ -94,6 +108,7 @@ export function StairOptions({
     runs.find(({ key }) => key === pickedRun) ??
     runs.find(({ key }) => key === "original")!;
   const { run, ref, landing } = selected;
+  const countRange = stairTreadCountRange(stair, run.treadCount);
   const field = (
     id: string,
     label: string,
@@ -155,6 +170,8 @@ export function StairOptions({
       <TreadCountField
         key={selected.key}
         count={run.treadCount}
+        step={countRange.step}
+        max={countRange.step * countRange.maxMultiplier}
         renderDraft={(value) => (
           <StairPropertyPreview
             stair={stair}
@@ -169,7 +186,7 @@ export function StairOptions({
         "Tread depth",
         stairTreadDepth(stair),
         Number.MIN_VALUE,
-        (value) => ({ kind: "depth", value }),
+        (value) => ({ kind: "depth", ref, value }),
       )}
       {landing && ref.index !== undefined && (
         <>
@@ -177,7 +194,7 @@ export function StairOptions({
             `stair-landing-depth-${selected.key}`,
             "Landing depth",
             landing.depth,
-            stair.width,
+            MIN_STAIR_DIMENSION,
             (value) => ({
               kind: "landing",
               ref: { end: ref.end, index: ref.index! },
@@ -190,7 +207,7 @@ export function StairOptions({
               `stair-landing-offset-${selected.key}`,
               "Return offset",
               landing.offset,
-              stair.width,
+              MIN_STAIR_DIMENSION,
               (value) => ({
                 kind: "landing",
                 ref: { end: ref.end, index: ref.index! },
@@ -200,17 +217,25 @@ export function StairOptions({
             )}
         </>
       )}
-      {message && <span role="status">{message}</span>}
+      {message && (
+        <span className={styles.resizeSummary} role="status">
+          {message}
+        </span>
+      )}
     </>
   );
 }
 
 function TreadCountField({
   count,
+  step,
+  max,
   onCommit,
   renderDraft,
 }: {
   count: number;
+  step: number;
+  max: number;
   onCommit: (count: number) => void;
   renderDraft: (value: number | null) => React.ReactNode;
 }) {
@@ -249,9 +274,9 @@ function TreadCountField({
         className={styles.lengthInput}
         type="number"
         inputMode="numeric"
-        min={1}
-        max={MAX_STAIR_TREADS}
-        step={1}
+        min={step}
+        max={max}
+        step={step}
         value={draft ?? count}
         onChange={(event) => {
           dirty.current = true;

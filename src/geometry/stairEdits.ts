@@ -42,11 +42,7 @@ type StairDrawResult =
 export interface StairDraw {
   point: Point;
   connection?: { id: string; end: StairEnd };
-  landingDimensions?: {
-    turn: StairLanding["turn"];
-    depth?: number;
-    offset?: number;
-  };
+  landingDimensions?: { depth?: number; offset?: number };
   target?: Point;
   confirmation?: { point: Point; source: Staircase; finish: boolean };
 }
@@ -58,8 +54,8 @@ export interface StairRunRef {
 }
 
 export type StairEdit =
-  | { kind: "width" | "depth"; value: number }
-  | { kind: "count"; ref: StairRunRef; value: number }
+  | { kind: "width"; value: number }
+  | { kind: "count" | "depth"; ref: StairRunRef; value: number }
   | { kind: "run"; ref: StairRunRef; value: number }
   | {
       kind: "landing";
@@ -215,8 +211,7 @@ export function previewStairDraw(
       : longitudinal <= -Math.max(depth, MIN_STAIR_DIMENSION) + TOLERANCE
         ? 180
         : 90;
-  const dimensions =
-    draw.landingDimensions?.turn === turn ? draw.landingDimensions : undefined;
+  const dimensions = draw.landingDimensions;
   let landing: StairLanding | undefined;
   let requested = longitudinal;
   let stair = source;
@@ -406,90 +401,72 @@ function editRun(
   });
 }
 
-function editTreadDepth(stair: Staircase, depth: number): StairResult {
-  if (!Number.isFinite(depth) || depth <= 0)
-    return { error: "Enter a positive tread depth." };
-  if (Math.abs(depth - stairTreadDepth(stair)) <= TOLERANCE) return { stair };
-  if (
-    (stair.before?.length && stair.after?.length) ||
-    (stair.before?.length ?? 0) > 1 ||
-    (stair.after?.length ?? 0) > 1
-  )
-    return {
-      error:
-        "The tread depth would change the length of a run with two fixed connections.",
-    };
-  const end = stair.after?.length ? "a" : "b";
-  const root = stairTerminal(stair, end);
-  return checked({
-    ...stair,
-    [end]: offsetStairPoint(
-      root.a,
-      stairAxes(root).along,
-      depth * root.treadCount,
-    ),
-  });
+function greatestCommonDivisor(a: number, b: number) {
+  while (b !== 0) [a, b] = [b, a % b];
+  return a;
 }
 
-function editTreadCount(
+export function stairTreadCountRange(stair: Staircase, count: number) {
+  const counts = [
+    stair.treadCount,
+    ...(stair.before ?? []).map(({ treadCount }) => treadCount),
+    ...(stair.after ?? []).map(({ treadCount }) => treadCount),
+  ];
+  // Scale the smallest whole counts together. Their ratios are fixed by the
+  // drawn run lengths, so doing so changes depth without moving any endpoint.
+  const divisor = counts.reduce(greatestCommonDivisor);
+  const maxMultiplier = Math.floor(
+    MAX_STAIR_TREADS / (Math.max(...counts) / divisor),
+  );
+  return { divisor, step: count / divisor, maxMultiplier };
+}
+
+function editStairTreads(
   stair: Staircase,
-  { end, index }: StairRunRef,
-  count: number,
+  { kind, ref, value }: Extract<StairEdit, { kind: "count" | "depth" }>,
 ): StairResult {
-  if (!isValidTreadCount(count)) return { error: "Enter a whole tread count." };
-  const selected =
-    index === undefined ? stair : stairBranch(stair, end)[index]?.run;
-  if (!selected) return { error: "Choose an existing flight." };
-  if (selected.treadCount === count) return { stair };
+  const { end, index } = ref;
+  const count =
+    index === undefined
+      ? stair.treadCount
+      : stair[stairExtensionKey(end)]?.[index]?.treadCount;
+  if (count === undefined) return { error: "Choose an existing flight." };
+  if (kind === "count" && !isValidTreadCount(value))
+    return { error: "Enter a whole tread count." };
+  if (kind === "depth" && (!Number.isFinite(value) || value <= 0))
+    return { error: "Enter a positive tread depth." };
 
-  const depth = getStairRun(selected) / count;
-  const previousDepth = stairTreadDepth(stair);
-  const fixedCount = (length: number) => {
-    const candidate = Math.round(length / depth);
-    return isValidTreadCount(candidate) &&
-      Math.abs(candidate * depth - length) <= TOLERANCE
-      ? candidate
-      : null;
-  };
-  const blocked = {
-    error:
-      "The new tread depth would leave a partial tread in a flight with two fixed connections.",
-  };
-  const updated = { ...stair };
-  if (index === undefined) {
-    updated.treadCount = count;
-  } else if (stair.before?.length && stair.after?.length) {
-    const originalCount = fixedCount(getStairRun(stair));
-    if (originalCount === null) return blocked;
-    updated.treadCount = originalCount;
+  const { divisor, step, maxMultiplier } = stairTreadCountRange(stair, count);
+  const deepest = stairTreadDepth(stair) * divisor;
+  let multiplier: number;
+
+  if (kind === "count") {
+    multiplier = value / step;
+    if (!Number.isInteger(multiplier) || multiplier > maxMultiplier)
+      return {
+        error: `Use a multiple of ${step} up to ${step * maxMultiplier} for this flight to keep all run lengths and a shared tread depth.`,
+      };
   } else {
-    const freeEnd = stair.after?.length ? "a" : "b";
-    const original = stairTerminal(stair, freeEnd);
-    updated[freeEnd] = offsetStairPoint(
-      original.a,
-      stairAxes(original).along,
-      depth * original.treadCount,
-    );
+    const ideal = Math.max(1, Math.min(maxMultiplier, deepest / value));
+    const lower = Math.floor(ideal);
+    const upper = Math.ceil(ideal);
+    multiplier =
+      Math.abs(deepest / lower - value) <= Math.abs(deepest / upper - value)
+        ? lower
+        : upper;
   }
 
-  for (const strandEnd of ["a", "b"] as const) {
-    const key = stairExtensionKey(strandEnd);
-    const strand = stair[key];
-    if (!strand?.length) continue;
-    const extensions: StairExtension[] = [];
-    for (const [runIndex, extension] of strand.entries()) {
-      const treadCount =
-        strandEnd === end && runIndex === index
-          ? count
-          : runIndex === strand.length - 1
-            ? extension.treadCount
-            : fixedCount(extension.treadCount * previousDepth);
-      if (treadCount === null) return blocked;
-      extensions.push({ ...extension, treadCount });
-    }
-    updated[key] = extensions;
-  }
-  return checked(updated);
+  if (multiplier === divisor) return { stair };
+  const retread = (extension: StairExtension) => ({
+    ...extension,
+    treadCount: (extension.treadCount / divisor) * multiplier,
+  });
+  return checked({
+    ...stair,
+    treadCount: (stair.treadCount / divisor) * multiplier,
+    ...(stair.before ? { before: stair.before.map(retread) } : {}),
+    ...(stair.after ? { after: stair.after.map(retread) } : {}),
+  });
 }
 
 export function previewStairEdit(
@@ -504,9 +481,8 @@ export function previewStairEdit(
     case "run":
       return editRun(stair, edit.ref, edit.value);
     case "depth":
-      return editTreadDepth(stair, edit.value);
     case "count":
-      return editTreadCount(stair, edit.ref, edit.value);
+      return editStairTreads(stair, edit);
     case "width": {
       if (stair.width === edit.value) return { stair };
       const resize = (branch?: StairExtension[]) =>

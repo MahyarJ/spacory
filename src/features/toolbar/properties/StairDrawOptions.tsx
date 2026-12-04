@@ -31,21 +31,9 @@ export function StairDrawOptions() {
   const addition = result && "stair" in result ? result : undefined;
   const end = connection?.end ?? "b";
   const run = addition && stairTerminal(addition.stair, end);
-  const natural =
-    !addition && draw.target && draw.landingDimensions
-      ? previewStairDraw(
-          plan,
-          { ...draw, landingDimensions: undefined },
-          draw.target,
-        )
-      : undefined;
-  const landing =
-    addition?.landing ??
-    (natural && "stair" in natural ? natural.landing : undefined);
-  const dimensions =
-    draw.landingDimensions?.turn === landing?.turn
-      ? draw.landingDimensions
-      : undefined;
+  const landing = addition?.landing;
+  const dimensions = draw.landingDimensions;
+  const width = connection?.stair.width;
   const system = plan.meta.measurementSystem;
   let status = result && "error" in result ? result.error : message;
   if (!status) {
@@ -68,47 +56,38 @@ export function StairDrawOptions() {
 
   return (
     <>
-      {landing && (
+      {width !== undefined && (
         <>
           <LengthField
             id="stair-draw-landing-depth"
             label="Landing depth"
             system={system}
             minCm={MIN_STAIR_DIMENSION}
-            lengthCm={dimensions?.depth ?? landing.depth}
+            lengthCm={dimensions?.depth ?? landing?.depth ?? width}
             onCommit={(depth) =>
-              setDraw({
-                ...draw,
-                landingDimensions: {
-                  turn: landing.turn,
-                  depth,
-                  offset: dimensions?.offset,
-                },
-              })
+              setDraw({ ...draw, landingDimensions: { ...dimensions, depth } })
             }
           />
-          {landing.turn === 180 && (
-            <LengthField
-              id="stair-draw-return-offset"
-              label="Return offset"
-              system={system}
-              minCm={MIN_STAIR_DIMENSION}
-              lengthCm={dimensions?.offset ?? landing.offset}
-              onCommit={(offset) =>
-                setDraw({
-                  ...draw,
-                  landingDimensions: {
-                    turn: landing.turn,
-                    depth: landing.depth,
-                    offset,
-                  },
-                })
-              }
-            />
-          )}
+          <LengthField
+            id="stair-draw-return-offset"
+            label="Return offset"
+            system={system}
+            minCm={MIN_STAIR_DIMENSION}
+            lengthCm={
+              dimensions?.offset ??
+              (landing?.turn === 180 ? landing.offset : width)
+            }
+            onCommit={(offset) =>
+              setDraw({ ...draw, landingDimensions: { ...dimensions, offset } })
+            }
+          />
         </>
       )}
-      {status && <span role="status">{status}</span>}
+      {status && (
+        <span className={styles.resizeSummary} role="status">
+          {status}
+        </span>
+      )}
       {pending && (
         <div className={styles.actions}>
           <button

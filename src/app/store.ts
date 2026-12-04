@@ -945,7 +945,12 @@ export const useApp = create<AppState>((set, get) => ({
   },
   stairMessage: null,
   stairEditPreview: null,
-  setStairEditPreview: (stairEditPreview) => set({ stairEditPreview }),
+  setStairEditPreview: (stairEditPreview) =>
+    set(
+      stairEditPreview
+        ? { stairEditPreview, stairMessage: null }
+        : { stairEditPreview },
+    ),
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
