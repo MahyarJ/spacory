@@ -21,6 +21,22 @@ export interface StairFlight {
   upTo: "a" | "b";
 }
 
+export type StairLanding = { side: 1 | -1; depth: number } & (
+  | { turn: 90 }
+  | { turn: 180; offset: number }
+);
+
+export interface StairExtension {
+  treadCount: number;
+  landing?: StairLanding;
+}
+
+export interface Staircase extends StairFlight {
+  /** Extensions run outward from the original a and b endpoints respectively. */
+  before?: StairExtension[];
+  after?: StairExtension[];
+}
+
 export interface RoomName {
   anchor: Point;
   name: string;
@@ -110,7 +126,7 @@ export interface Plan {
   fixtures?: Fixture[];
   /** Saved plan field used by JSON exports and autosaved undo patches. */
   outdoorOutlines?: Outline[];
-  stairs?: StairFlight[];
+  stairs?: Staircase[];
 }
 
 export const DEFAULT_PLAN_NAME = "Untitled";

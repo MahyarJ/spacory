@@ -1,47 +1,194 @@
-import type { MeasurementSystem, StairFlight } from "@app/schema";
+import { formatSystemLength } from "@app/format";
+import type { MeasurementSystem, Staircase } from "@app/schema";
 import { useApp } from "@app/store";
+import { previewStairEdit, type StairEdit } from "@geometry/stairEdits";
 import {
   getStairRun,
   isValidTreadCount,
   MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
+  stairBranch,
+  stairTreadDepth,
 } from "@geometry/stairs";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { parseDraft } from "./draftField";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { useCommitOnClickAway } from "./useCommitOnClickAway";
 
+function StairPropertyPreview({
+  stair,
+  edit,
+  system,
+}: {
+  stair: Staircase;
+  edit: StairEdit | null;
+  system: MeasurementSystem;
+}) {
+  const setPreview = useApp((s) => s.setStairEditPreview);
+  const result = edit && previewStairEdit(stair, edit);
+  const preview = result && "stair" in result ? result.stair : undefined;
+  useLayoutEffect(() => {
+    if (!preview) return;
+    setPreview({ source: stair, stair: preview });
+    return () => setPreview(null);
+  }, [setPreview, stair, preview]);
+  if (!result) return null;
+  if ("error" in result) return <span role="status">{result.error}</span>;
+  if (edit?.kind !== "run") return null;
+  const ref = edit.ref;
+  const run =
+    ref.index === undefined
+      ? result.stair
+      : stairBranch(result.stair, ref.end)[ref.index]?.run;
+  if (!run) return null;
+  return (
+    <span role="status">
+      {run.treadCount} treads · {formatSystemLength(getStairRun(run), system)}
+    </span>
+  );
+}
+
 export function StairOptions({
   stair,
   system,
 }: {
-  stair: StairFlight;
+  stair: Staircase;
   system: MeasurementSystem;
 }) {
   const update = useApp((s) => s.updateStair);
+  const message = useApp((s) => s.stairMessage);
+  const [pickedRun, setPickedRun] = useState("original");
+  const runs = [
+    ...stairBranch(stair, "a")
+      .map(({ run, extension }, index) => ({
+        key: `a-${index}`,
+        ref: { end: "a" as const, index },
+        run,
+        landing: extension.landing,
+      }))
+      .reverse(),
+    {
+      key: "original",
+      ref: { end: "b" as const, index: undefined },
+      run: stair,
+      landing: undefined,
+    },
+    ...stairBranch(stair, "b").map(({ run, extension }, index) => ({
+      key: `b-${index}`,
+      ref: { end: "b" as const, index },
+      run,
+      landing: extension.landing,
+    })),
+  ];
+  if (stair.upTo === "a") runs.reverse();
+  const selected =
+    runs.find(({ key }) => key === pickedRun) ??
+    runs.find(({ key }) => key === "original")!;
+  const { run, ref, landing } = selected;
+  const field = (
+    id: string,
+    label: string,
+    lengthCm: number,
+    minCm: number,
+    toEdit: (value: number) => StairEdit,
+  ) => (
+    <LengthField
+      key={id}
+      id={id}
+      label={label}
+      lengthCm={Number(lengthCm.toFixed(4))}
+      minCm={minCm}
+      system={system}
+      precise
+      onCommit={(value) => update(stair.id, toEdit(value))}
+      renderDraft={(value) => (
+        <StairPropertyPreview
+          stair={stair}
+          edit={value === null ? null : toEdit(value)}
+          system={system}
+        />
+      )}
+    />
+  );
   return (
     <>
-      <LengthField
-        id="stair-width-input"
-        label="Flight width"
-        lengthCm={stair.width}
-        minCm={MIN_STAIR_DIMENSION}
-        system={system}
-        onCommit={(width) => update(stair.id, { width })}
-      />
-      <LengthField
-        id="stair-run-input"
-        label="Run length"
-        lengthCm={getStairRun(stair)}
-        minCm={MIN_STAIR_DIMENSION}
-        system={system}
-        onCommit={(run) => update(stair.id, { run })}
-      />
-      <TreadCountField
-        count={stair.treadCount}
-        onCommit={(treadCount) => update(stair.id, { treadCount })}
-      />
+      {field(
+        "stair-width-input",
+        "Flight width",
+        stair.width,
+        MIN_STAIR_DIMENSION,
+        (value) => ({ kind: "width", value }),
+      )}
+      {runs.length > 1 && (
+        <div className={styles.optionGroup}>
+          <label htmlFor="stair-flight">Flight</label>
+          <select
+            id="stair-flight"
+            className={styles.flightInput}
+            value={selected.key}
+            onChange={(event) => setPickedRun(event.target.value)}
+          >
+            {runs.map(({ key }, index) => (
+              <option key={key} value={key}>
+                Flight {index + 1}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {field(
+        `stair-run-${selected.key}`,
+        "Run length",
+        getStairRun(run),
+        MIN_STAIR_DIMENSION,
+        (value) => ({ kind: "run", ref, value }),
+      )}
+      {runs.length > 1 ? (
+        <span>Tread count · {run.treadCount}</span>
+      ) : (
+        <TreadCountField
+          count={run.treadCount}
+          onCommit={(value) => update(stair.id, { kind: "count", value })}
+        />
+      )}
+      {field(
+        "stair-tread-depth",
+        "Tread depth",
+        stairTreadDepth(stair),
+        Number.MIN_VALUE,
+        (value) => ({ kind: "depth", value }),
+      )}
+      {landing && ref.index !== undefined && (
+        <>
+          {field(
+            `stair-landing-depth-${selected.key}`,
+            "Landing depth",
+            landing.depth,
+            stair.width,
+            (value) => ({
+              kind: "landing",
+              ref: { end: ref.end, index: ref.index! },
+              dimension: "depth",
+              value,
+            }),
+          )}
+          {landing.turn === 180 &&
+            field(
+              `stair-landing-offset-${selected.key}`,
+              "Return offset",
+              landing.offset,
+              stair.width,
+              (value) => ({
+                kind: "landing",
+                ref: { end: ref.end, index: ref.index! },
+                dimension: "offset",
+                value,
+              }),
+            )}
+        </>
+      )}
+      {message && <span role="status">{message}</span>}
     </>
   );
 }

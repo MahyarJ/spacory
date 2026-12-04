@@ -1,22 +1,32 @@
-import type { StairFlight } from "@app/schema";
+import type { Point, Staircase } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
+import { stairHandles } from "@geometry/stairEdits";
 import {
   getStairGeometry,
-  STAIR_STROKE_WIDTH,
   STAIR_TREAD_STROKE_WIDTH,
   stairHandleRadius,
 } from "@geometry/stairs";
+
+function StairLines({ lines }: { lines: Point[][] }) {
+  return lines.map((line) => {
+    const points = polygonToPoints(line);
+    return <polyline key={points} points={points} />;
+  });
+}
 
 export function StairSymbol({
   stair,
   selected = false,
   draft = false,
+  scale,
 }: {
-  stair: StairFlight;
+  stair: Staircase;
   selected?: boolean;
   draft?: boolean;
+  scale: number;
 }) {
-  const { footprint, treads, arrow } = getStairGeometry(stair);
+  const { footprint, boundary, treads, joins, arrow } = getStairGeometry(stair);
+  const narrow = Math.max(STAIR_TREAD_STROKE_WIDTH, 0.65 / scale);
   return (
     <g
       data-stair-id={draft ? undefined : stair.id}
@@ -24,22 +34,33 @@ export function StairSymbol({
       data-stair-selected={selected || undefined}
       fill="none"
       stroke={selected || draft ? "var(--sp-accent)" : "var(--sp-wall)"}
-      strokeWidth={STAIR_STROKE_WIDTH}
+      strokeWidth={2 * narrow}
       strokeLinecap="round"
       strokeLinejoin="round"
       pointerEvents="none"
     >
-      <polygon
-        data-stair-part="footprint"
-        points={polygonToPoints(footprint)}
-      />
-      <g data-stair-part="treads" strokeWidth={STAIR_TREAD_STROKE_WIDTH}>
-        {treads.map((line) => {
-          const points = polygonToPoints(line);
-          return <polyline key={points} points={points} />;
-        })}
+      {boundary.length ? (
+        <g data-stair-part="footprint">
+          <StairLines lines={boundary} />
+        </g>
+      ) : (
+        <polygon
+          data-stair-part="footprint"
+          points={polygonToPoints(footprint)}
+        />
+      )}
+      <g data-stair-part="treads" strokeWidth={narrow}>
+        <StairLines lines={treads} />
       </g>
-      <g data-stair-part="direction" strokeWidth={arrow.strokeWidth}>
+      {joins.length > 0 && (
+        <g data-stair-part="joins" strokeWidth={narrow}>
+          <StairLines lines={joins} />
+        </g>
+      )}
+      <g
+        data-stair-part="direction"
+        strokeWidth={Math.min(narrow, arrow.radius)}
+      >
         <circle cx={arrow.tail.x} cy={arrow.tail.y} r={arrow.radius} />
         <polyline points={polygonToPoints(arrow.shaft)} />
         <polyline points={polygonToPoints(arrow.head)} />
@@ -52,21 +73,28 @@ export function StairsLayer({
   stairs,
   selected,
   preview,
+  hide,
+  scale,
 }: {
-  stairs?: StairFlight[];
+  stairs?: Staircase[];
   selected: ReadonlySet<string>;
-  preview?: StairFlight;
+  preview?: Staircase;
+  hide?: string;
+  scale: number;
 }) {
   if (!stairs?.length) return null;
   return (
     <g data-layer="stairs">
-      {stairs.map((stair) => (
-        <StairSymbol
-          key={stair.id}
-          stair={preview?.id === stair.id ? preview : stair}
-          selected={selected.has(stair.id)}
-        />
-      ))}
+      {stairs
+        .filter(({ id }) => id !== hide)
+        .map((stair) => (
+          <StairSymbol
+            key={stair.id}
+            scale={scale}
+            stair={preview?.id === stair.id ? preview : stair}
+            selected={selected.has(stair.id)}
+          />
+        ))}
     </g>
   );
 }
@@ -75,23 +103,26 @@ export function StairEndpointHandles({
   stair,
   scale,
 }: {
-  stair: StairFlight;
+  stair: Staircase;
   scale: number;
 }) {
-  const radius = stairHandleRadius(stair, scale);
   return (
     <g data-layer="stair-endpoint-handles" pointerEvents="none">
-      {(["a", "b"] as const).map((end) => (
-        <circle
-          key={end}
-          cx={stair[end].x}
-          cy={stair[end].y}
-          r={(5 * radius) / 6}
-          fill="var(--sp-bg)"
-          stroke="var(--sp-accent)"
-          strokeWidth={radius / 3}
-        />
-      ))}
+      {stairHandles(stair).map(({ ref, run, point }) => {
+        const radius = stairHandleRadius(run, scale);
+        return (
+          <circle
+            key={`${ref.end}-${ref.join ?? "end"}`}
+            data-stair-handle={ref.join === undefined ? "endpoint" : "join"}
+            cx={point.x}
+            cy={point.y}
+            r={(5 * radius) / 6}
+            fill={ref.join === undefined ? "var(--sp-bg)" : "var(--sp-accent)"}
+            stroke="var(--sp-accent)"
+            strokeWidth={radius / 3}
+          />
+        );
+      })}
     </g>
   );
 }

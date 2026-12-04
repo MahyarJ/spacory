@@ -33,6 +33,10 @@
 
 .lengthInput {
   width: 72px;
+}
+
+.lengthInput,
+.flightInput {
   min-height: var(--sp-toolbar-button-height);
   padding: 4px 8px;
   border: 1px solid var(--sp-text);
@@ -92,6 +96,7 @@
 
 @media (pointer: coarse) {
   .lengthInput,
+  .flightInput,
   .actionButton {
     min-height: var(--sp-touch-target);
   }

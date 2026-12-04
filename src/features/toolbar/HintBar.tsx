@@ -13,6 +13,7 @@ export function HintBar() {
   const outlineDraft = useApp((s) => s.outlineDraft);
   const finishOutline = useApp((s) => s.finishOutline);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const stairDraw = useApp((s) => s.stairDraw);
   const selectedStairs = useApp((s) => s.selectedStairs);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
@@ -62,8 +63,8 @@ export function HintBar() {
     } else if (count === 1 && selectedStairs.size) {
       text = (
         <span>
-          Drag the flight or use <kbd>Arrows</kbd> to move. Drag an endpoint to
-          resize or rotate.
+          Drag the stair or use <kbd>Arrows</kbd> to move. Drag an endpoint or a
+          landing handle to adjust it.
         </span>
       );
     } else if (count > 0) {
@@ -133,10 +134,15 @@ export function HintBar() {
       <span>Click or tap to start an outline.</span>
     );
   } else if (tool === "stairs") {
-    text = (
+    text = stairDraw?.turn ? (
+      <span>Draw the outgoing flight on either side of the stair.</span>
+    ) : stairDraw?.connection ? (
       <span>
-        Click or tap two endpoints, or drag to draw. Press <kbd>Esc</kbd> to
-        cancel.
+        Continue straight or choose a landing. Press <kbd>Esc</kbd> to finish.
+      </span>
+    ) : (
+      <span>
+        Click, tap or drag to draw. Start at a marked stair end to continue it.
       </span>
     );
   } else if (tool === "wall") {

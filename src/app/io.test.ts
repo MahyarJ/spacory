@@ -45,7 +45,7 @@ const plan: Plan = {
   items: [door, win],
 };
 
-describe("stored stair flights", () => {
+describe("stored stairs", () => {
   const flight: StairFlight = {
     id: "flight",
     a: { x: 10, y: 20 },
@@ -72,6 +72,42 @@ describe("stored stair flights", () => {
   ])("rejects invalid stair data (%j)", (edit) => {
     expect(() =>
       coercePlan({ ...plan, stairs: [{ ...flight, ...edit }] }),
+    ).toThrow(PlanParseError);
+  });
+
+  it("round-trips connected geometry at either end of the original flight", () => {
+    const stair = {
+      ...flight,
+      before: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 140 } }],
+      after: [
+        {
+          treadCount: 8,
+          landing: { turn: 180, side: -1, depth: 100, offset: 120 },
+        },
+      ],
+    };
+    expect(
+      parsePlan(JSON.stringify({ ...plan, stairs: [stair] })).stairs,
+    ).toEqual([stair]);
+  });
+
+  it.each(
+    [
+      null,
+      [{ treadCount: 0 }],
+      [{ treadCount: 4, landing: null }],
+      [{ treadCount: 4, landing: { turn: 45, side: 1, depth: 100 } }],
+      [{ treadCount: 4, landing: { turn: 90, side: 1, depth: 10 } }],
+      [
+        {
+          treadCount: 4,
+          landing: { turn: 180, side: 1, depth: 100, offset: 20 },
+        },
+      ],
+    ].map((after) => ({ after })),
+  )("rejects invalid extension geometry ($after)", ({ after }) => {
+    expect(() =>
+      coercePlan({ ...plan, stairs: [{ ...flight, after }] }),
     ).toThrow(PlanParseError);
   });
 

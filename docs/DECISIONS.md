@@ -1060,3 +1060,16 @@ treads, and centerline arrow. The open tail circle and open arrowhead follow
 the ascent convention in [ISO 7519](https://www.iso.org/obp/ui/#iso:std:iso:7519:ed-3:v1:en).
 The symbol shows the full flight. Fit uses its footprint, and room detection
 continues to use wall topology.
+
+## Continuous stair geometry and legacy history
+
+A staircase retains its original flight's endpoints, width, count and ascent
+end. Optional extensions describe whole-tread runs and flat landings outward
+from either end of that flight. Keeping the original fields and their meanings
+lets saved undo and redo patches replay against straight stairs. Deriving joined
+positions from the original flight keeps each landing attached during edits and
+lets canvas, hit testing, bounds and image export read the same geometry.
+
+A quarter turn takes its initial depth from the outgoing axis. A return takes
+its initial offset from the separation of the two axes and uses that separation
+as its starting landing depth. Both dimensions can be adjusted in the preview.

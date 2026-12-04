@@ -30,12 +30,13 @@ import {
 import type { MeasurePlanLabel } from "@geometry/planLabels";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import {
-  DEFAULT_STAIR,
-  getStairRun,
-  isValidStair,
-  MIN_STAIR_DIMENSION,
-  resizeStairRun,
-} from "@geometry/stairs";
+  previewStairDraw,
+  previewStairEdit,
+  type StairDraw,
+  type StairEdit,
+  sameStairPoint,
+} from "@geometry/stairEdits";
+import { isValidStair, stairTerminal } from "@geometry/stairs";
 import {
   getWallDirection,
   getWallLength,
@@ -73,7 +74,7 @@ import {
   type Plan,
   type PlanLabel,
   type Point,
-  type StairFlight,
+  type Staircase,
   type Wall,
   type WallMountedObject,
 } from "./schema";
@@ -113,7 +114,6 @@ export type Tool =
   | FixtureType;
 
 type FixtureEdit = { width?: number; depth?: number };
-type StairEdit = Partial<Omit<StairFlight, "id">> & { run?: number };
 type FixtureResizePreview = ReturnType<typeof previewFixtureResize>;
 
 type WallLengthEdit = {
@@ -139,11 +139,19 @@ interface AppState {
   finishOutline: (closed: boolean) => void;
   selectOutline: (id: string, additive?: boolean) => void;
   commitOutlinePoints: (outline: Outline, points: Point[]) => void;
-  stairStart: Point | null;
-  setStairStart: (point: Point | null) => void;
+  stairDraw: StairDraw | null;
+  setStairDraw: (draw: StairDraw | null) => void;
+  pointStairDraw: (point: Point | undefined) => void;
+  placeStairAddition: (
+    point: Point,
+    finish: boolean,
+    confirm?: boolean,
+  ) => void;
+  stairMessage: string | null;
+  stairEditPreview: { source: Staircase; stair?: Staircase } | null;
+  setStairEditPreview: (preview: AppState["stairEditPreview"]) => void;
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
-  addStair: (a: Point, b: Point) => boolean;
   updateStair: (id: string, edit: StairEdit) => void;
   addItem: (i: Item) => void;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
@@ -666,7 +674,7 @@ function translateOutlineSelection(
 }
 
 function translateStairs(
-  stairs: StairFlight[],
+  stairs: Staircase[],
   selection: ReadonlySet<string>,
   { x, y }: Point,
 ) {
@@ -819,6 +827,11 @@ export const useApp = create<AppState>((set, get) => ({
   canvasSize: { width: 800, height: 600 },
   isPanning: false,
   setTool: (tool) => {
+    const stairReset = {
+      stairDraw: null,
+      stairMessage: null,
+      stairEditPreview: null,
+    };
     if (tool === get().tool && (tool === "outline" || tool === "select"))
       return;
     if (
@@ -827,12 +840,12 @@ export const useApp = create<AppState>((set, get) => ({
       tool === "outline" ||
       tool === "stairs"
     ) {
-      set({ ...emptySelection(), outlineDraft: [], stairStart: null, tool });
+      set({ ...emptySelection(), ...stairReset, outlineDraft: [], tool });
     } else
       set({
         tool,
         outlineDraft: [],
-        stairStart: null,
+        ...stairReset,
         selectedOutlines: new Set(),
         selectedStairs: new Set(),
         selectedRoomPoint: null,
@@ -842,12 +855,85 @@ export const useApp = create<AppState>((set, get) => ({
       });
   },
   outlineDraft: [],
-  stairStart: null,
-  setStairStart: (stairStart) =>
-    set((state) => (state.stairStart === stairStart ? state : { stairStart })),
+  stairDraw: null,
+  setStairDraw: (stairDraw) => set({ stairDraw, stairMessage: null }),
+  pointStairDraw: (point) => {
+    const { stairDraw } = get();
+    if (
+      !stairDraw ||
+      stairDraw.confirmation ||
+      (point && stairDraw.target && sameStairPoint(point, stairDraw.target))
+    )
+      return;
+    if (point || stairDraw.target)
+      set({
+        stairDraw: { ...stairDraw, target: point },
+        stairMessage: point ? null : get().stairMessage,
+      });
+  },
+  placeStairAddition: (point, finish, confirm = false) => {
+    const state = get();
+    const draw = state.stairDraw;
+    if (
+      !draw ||
+      state.tool !== "stairs" ||
+      state.liveDragItems ||
+      !!draw.confirmation !== confirm
+    )
+      return;
+    const plan = history.present;
+    const result = previewStairDraw(plan, draw, point);
+    if ("error" in result) {
+      set({ stairMessage: result.error });
+      return;
+    }
+    const { stair, source, changedIncoming } = result;
+    if (confirm && draw.confirmation?.source !== source) {
+      set({
+        stairDraw: { ...draw, confirmation: undefined, target: undefined },
+        stairMessage: "The staircase changed. Choose its end again.",
+      });
+      return;
+    }
+    if (changedIncoming && source && !confirm) {
+      set({
+        stairDraw: { ...draw, target: point, confirmation: { source, finish } },
+        stairMessage: null,
+      });
+      return;
+    }
+    const next = source ? stair : { ...stair, id: uid("stair") };
+    const stairs = source
+      ? plan.stairs?.map((candidate) =>
+          candidate === source ? next : candidate,
+        )
+      : [...(plan.stairs ?? []), next];
+    const end = source ? draw.connection!.end : "b";
+    set({
+      ...commit(
+        {
+          ...plan,
+          stairs,
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+      stairDraw: finish
+        ? null
+        : {
+            point: stairTerminal(next, end).b,
+            connection: { id: next.id, end },
+          },
+      stairMessage: null,
+    });
+  },
+  stairMessage: null,
+  stairEditPreview: null,
+  setStairEditPreview: (stairEditPreview) => set({ stairEditPreview }),
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
+      stairMessage: null,
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedLabels: additive ? state.selectedLabels : new Set(),
@@ -855,31 +941,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedOutlines: additive ? state.selectedOutlines : new Set(),
       selectedStairs: new Set(additive ? [...state.selectedStairs, id] : [id]),
     })),
-  addStair: (a, b) => {
-    const state = get();
-    const plan = history.present;
-    const stair: StairFlight = {
-      ...DEFAULT_STAIR,
-      id: uid("stair"),
-      a,
-      b,
-      upTo: "b",
-    };
-    if (state.tool !== "stairs" || state.liveDragItems || !isValidStair(stair))
-      return false;
-    set(
-      commit(
-        {
-          ...plan,
-          stairs: [...(plan.stairs ?? []), stair],
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
-    );
-    return true;
-  },
-  updateStair: (id, { run, ...edit }) => {
+  updateStair: (id, edit) => {
     const state = get();
     const plan = history.present;
     const stair = plan.stairs?.find((stair) => stair.id === id);
@@ -890,35 +952,28 @@ export const useApp = create<AppState>((set, get) => ({
       state.liveDragItems
     )
       return;
-    if (
-      run !== undefined &&
-      (!Number.isFinite(run) || run < MIN_STAIR_DIMENSION)
-    )
+    const result = previewStairEdit(stair, edit);
+    if ("error" in result) {
+      set({ stairMessage: result.error });
       return;
-    const updated = { ...stair, ...edit };
-    if (run !== undefined && run !== getStairRun(updated))
-      updated.b = resizeStairRun(updated, run);
-    if (
-      !isValidStair(updated) ||
-      (sameOutlinePoint(updated.a, stair.a) &&
-        sameOutlinePoint(updated.b, stair.b) &&
-        updated.width === stair.width &&
-        updated.treadCount === stair.treadCount &&
-        updated.upTo === stair.upTo)
-    )
+    }
+    if (result.stair === stair) {
+      set({ stairMessage: null });
       return;
-    set(
-      commit(
+    }
+    set({
+      ...commit(
         {
           ...plan,
           stairs: plan.stairs?.map((candidate) =>
-            candidate === stair ? updated : candidate,
+            candidate === stair ? result.stair : candidate,
           ),
           meta: { ...plan.meta, updatedAt: new Date().toISOString() },
         },
         state,
       ),
-    );
+      stairMessage: null,
+    });
   },
   addOutlinePoint: (point) => {
     const { tool, outlineDraft } = get();
@@ -1553,7 +1608,12 @@ export const useApp = create<AppState>((set, get) => ({
         history.present.stairs ?? [],
       ),
       outlineDraft: [],
-      stairStart: null,
+      stairDraw: get().stairDraw && {
+        ...get().stairDraw!,
+        confirmation: undefined,
+      },
+      stairMessage: null,
+      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1586,7 +1646,12 @@ export const useApp = create<AppState>((set, get) => ({
         history.present.stairs ?? [],
       ),
       outlineDraft: [],
-      stairStart: null,
+      stairDraw: get().stairDraw && {
+        ...get().stairDraw!,
+        confirmation: undefined,
+      },
+      stairMessage: null,
+      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1615,7 +1680,9 @@ export const useApp = create<AppState>((set, get) => ({
       selectedOutlines: new Set(),
       selectedStairs: new Set(),
       outlineDraft: [],
-      stairStart: null,
+      stairDraw: null,
+      stairMessage: null,
+      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,

@@ -29,14 +29,21 @@ connected room structures.
   Moving a wall away reveals the outline in place. Selected outlines show
   their full shape while editing. Fit, autosave, and JSON include outlines.
   Rooms and their areas are calculated from walls.
-- **Stairs** — choose **Stairs**, then click or tap the two ends of the flight
-  or drag from one end to the other. The arrow points up in the drawing
-  direction. Press Esc to cancel an unfinished flight.
-  In **Select**, drag the flight to move it, drag either endpoint to resize or
-  rotate it, or use **Properties** to edit flight width, run length, and tread
-  count or reverse the arrow.
-  Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
-  SVG, and PNG export.
+- **Stairs** — choose **Stairs**, then click or tap to anchor and place a flight.
+  Keep placing points to extend the same stair, or press and drag to place one
+  addition and finish. Press Esc, choose **Finish stair**, or switch tools to
+  leave the committed work in place. To resume, tap a marked stair end with
+  **Stairs** active.
+  Choose a **90° landing** or **180° landing** before drawing the outgoing flight.
+  Draw to either side and adjust the landing depth or return offset in
+  **Properties**. Confirm explicitly if the proposed landing shortens a flight.
+  The first run sets the shared tread depth. Later runs fit the nearest whole
+  number of treads, rounding ties down. A 320 cm request at 28 cm per tread
+  produces 11 treads over 308 cm, so an endpoint can land off the grid.
+  In **Select**, move the whole stair or drag an endpoint or landing handle.
+  Use **Properties** to preview and edit the width, runs, landings or tread
+  depth, or to reverse the ascent arrow. Stairs support Shift-click and marquee
+  selection, undo, autosave, and JSON, SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners
   and T/X junctions join seamlessly (no overlap patches, no gaps); very acute
   angles fall back to a clean bevel. A wall ending part-way along another splits

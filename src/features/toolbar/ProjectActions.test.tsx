@@ -323,6 +323,59 @@ describe("ProjectActions — Export menu", () => {
     ).toBe("40,-10 20,0 40,10");
   });
 
+  it("uses the connected stair landing and complete ascent route in the PNG source", async () => {
+    useApp.getState().loadPlan({
+      ...createInitialPlan(),
+      stairs: [
+        {
+          id: "return",
+          a: { x: 0, y: 0 },
+          b: { x: 280, y: 0 },
+          width: 80,
+          treadCount: 10,
+          upTo: "b",
+          after: [
+            {
+              treadCount: 11,
+              landing: { turn: 180, side: 1, depth: 100, offset: 120 },
+            },
+          ],
+        },
+      ],
+    });
+    const drawImage = mockPngRasterizer();
+    render(<ProjectActions />);
+    const dialog = openImageDialog();
+    const controls = within(dialog);
+    fireEvent.click(controls.getByRole("button", { name: "Download SVG" }));
+    fireEvent.click(controls.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(downloads).toHaveLength(2));
+    expect(downloads[1].blob.type).toBe("image/png");
+    expect(drawImage).toHaveBeenCalledOnce();
+    const [downloadedSvg, rasterSource] = vi.mocked(URL.createObjectURL).mock
+      .calls;
+    const markup = await readBlobText(downloadedSvg[0] as Blob);
+    expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
+    const svg = new DOMParser().parseFromString(
+      markup,
+      "image/svg+xml",
+    ).documentElement;
+    expect(
+      svg.querySelector('[data-stair-part="joins"]')?.children,
+    ).toHaveLength(2);
+    expect(
+      svg.querySelector('[data-stair-part="treads"]')?.children,
+    ).toHaveLength(19);
+    expect(
+      svg.querySelectorAll('[data-stair-part="direction"] circle'),
+    ).toHaveLength(1);
+    expect(
+      svg
+        .querySelector('[data-stair-part="direction"] polyline')
+        ?.getAttribute("points"),
+    ).toContain("280,0 330,0 330,120 280,120");
+  });
+
   it.each([
     true,
     false,

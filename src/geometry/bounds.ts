@@ -3,7 +3,7 @@ import { getFixtureBounds } from "./fixtures";
 import { getDoorGeometry, getDoorSweepPoints } from "./itemGeometry";
 import { OUTLINE_STROKE_WIDTH } from "./outlines";
 import { type MeasurePlanLabel, planLabelRect } from "./planLabels";
-import { getStairFootprint, STAIR_STROKE_WIDTH } from "./stairs";
+import { getStairFootprints, STAIR_STROKE_WIDTH } from "./stairs";
 import { getPointOnWall } from "./wall";
 
 /** Axis-aligned world-space bounding box, in cm. */
@@ -64,7 +64,7 @@ export function getPlanBounds(
   }
 
   for (const stair of plan.stairs ?? []) {
-    for (const { x, y } of getStairFootprint(stair)) {
+    for (const { x, y } of getStairFootprints(stair).flat()) {
       include(x, y, STAIR_STROKE_WIDTH / 2);
     }
   }
