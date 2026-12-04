@@ -35,8 +35,9 @@ import {
   type StairDraw,
   type StairEdit,
   sameStairPoint,
+  stairRunAt,
 } from "@geometry/stairEdits";
-import { isValidStair, stairTerminal } from "@geometry/stairs";
+import { getStairRun, isValidStair, stairTerminal } from "@geometry/stairs";
 import {
   getWallDirection,
   getWallLength,
@@ -52,6 +53,7 @@ import {
 import { create } from "zustand";
 import { throttle } from "../util/throttle";
 import { uid } from "../util/uid";
+import { formatSystemLength } from "./format";
 import {
   commit as commitHistory,
   createHistory,
@@ -148,6 +150,7 @@ interface AppState {
     confirm?: boolean,
   ) => void;
   stairMessage: string | null;
+  clearStairMessage: () => void;
   stairEditPreview: { source: Staircase; stair?: Staircase } | null;
   setStairEditPreview: (preview: AppState["stairEditPreview"]) => void;
   selectedStairs: Set<string>;
@@ -944,6 +947,7 @@ export const useApp = create<AppState>((set, get) => ({
     });
   },
   stairMessage: null,
+  clearStairMessage: () => set({ stairMessage: null }),
   stairEditPreview: null,
   setStairEditPreview: (stairEditPreview) =>
     set(
@@ -978,8 +982,23 @@ export const useApp = create<AppState>((set, get) => ({
       set({ stairMessage: result.error });
       return;
     }
+    let stairMessage: string | null = null;
+    if (edit.kind === "run") {
+      const run = stairRunAt(result.stair, edit.ref);
+      if (run) {
+        const length = getStairRun(run);
+        if (Math.abs(length - edit.value) > 1e-6) {
+          const { measurementSystem } = plan.meta;
+          const display =
+            measurementSystem === "metric"
+              ? `${Number(length.toFixed(4))} cm`
+              : formatSystemLength(length, measurementSystem);
+          stairMessage = `Closest whole-tread length is ${display} (${run.treadCount} treads).`;
+        }
+      }
+    }
     if (result.stair === stair) {
-      set({ stairMessage: null });
+      set({ stairMessage });
       return;
     }
     set({
@@ -993,7 +1012,7 @@ export const useApp = create<AppState>((set, get) => ({
         },
         state,
       ),
-      stairMessage: null,
+      stairMessage,
     });
   },
   addOutlinePoint: (point) => {

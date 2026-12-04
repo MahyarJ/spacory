@@ -2,13 +2,17 @@ import { formatSystemLength } from "@app/format";
 import type { MeasurementSystem, Staircase } from "@app/schema";
 import { useApp } from "@app/store";
 import {
+  canResizeStairRun,
+  fitStairTreads,
   previewStairEdit,
   type StairEdit,
+  stairRunAt,
   stairTreadCountRange,
 } from "@geometry/stairEdits";
 import {
   getStairRun,
   isValidTreadCount,
+  MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
   stairBranch,
   stairTreadDepth,
@@ -45,11 +49,7 @@ function StairPropertyPreview({
     edit &&
     (edit.kind === "count" || edit.kind === "depth" || edit.kind === "run")
   ) {
-    const { end, index } = edit.ref;
-    const run =
-      index === undefined
-        ? result.stair
-        : stairBranch(result.stair, end)[index]?.run;
+    const run = stairRunAt(result.stair, edit.ref);
     if (run) {
       const depth = stairTreadDepth(result.stair);
       const displayed =
@@ -80,6 +80,7 @@ export function StairOptions({
 }) {
   const update = useApp((s) => s.updateStair);
   const message = useApp((s) => s.stairMessage);
+  const clearMessage = useApp((s) => s.clearStairMessage);
   const [pickedRun, setPickedRun] = useState("original");
   const runs = [
     ...stairBranch(stair, "a")
@@ -109,12 +110,25 @@ export function StairOptions({
     runs.find(({ key }) => key === "original")!;
   const { run, ref, landing } = selected;
   const countRange = stairTreadCountRange(stair, run.treadCount);
+  const sharedDepth = stairTreadDepth(stair);
+  const nudgeRun =
+    runs.length > 1 && canResizeStairRun(stair, ref)
+      ? (length: number, direction: 1 | -1) =>
+          Math.max(
+            fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
+            Math.min(
+              MAX_STAIR_TREADS,
+              fitStairTreads(length, sharedDepth) + direction,
+            ),
+          ) * sharedDepth
+      : undefined;
   const field = (
     id: string,
     label: string,
     lengthCm: number,
     minCm: number,
     toEdit: (value: number) => StairEdit,
+    nudge?: typeof nudgeRun,
   ) => (
     <LengthField
       key={id}
@@ -124,6 +138,7 @@ export function StairOptions({
       minCm={minCm}
       system={system}
       precise
+      nudge={nudge}
       onCommit={(value) => update(stair.id, toEdit(value))}
       renderDraft={(value) => (
         <StairPropertyPreview
@@ -150,7 +165,10 @@ export function StairOptions({
             id="stair-flight"
             className={styles.flightInput}
             value={selected.key}
-            onChange={(event) => setPickedRun(event.target.value)}
+            onChange={(event) => {
+              setPickedRun(event.target.value);
+              clearMessage();
+            }}
           >
             {runs.map(({ key }, index) => (
               <option key={key} value={key}>
@@ -166,6 +184,7 @@ export function StairOptions({
         getStairRun(run),
         MIN_STAIR_DIMENSION,
         (value) => ({ kind: "run", ref, value }),
+        nudgeRun,
       )}
       <TreadCountField
         key={selected.key}

@@ -788,6 +788,58 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toEqual([stair]);
   });
 
+  it("explains an unchanged Flight 2 fit and steps its free end by one tread", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        {
+          treadCount: 7,
+          landing: { turn: 180, side: 1, depth: 120, offset: 120 },
+        },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 420, 180);
+    up(1, 420, 180);
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-0" },
+    });
+    const run = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    fireEvent.change(run, { target: { value: "200" } });
+    fireEvent.keyDown(run, { key: "Enter" });
+    expect(run.value).toBe("196");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 196 cm (7 treads).",
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.keyDown(run, { key: "ArrowUp" });
+    expect(run.value).toBe("224");
+    expect(screen.getByRole("status").textContent).toBe("8 treads · 224 cm");
+    expect(stairs()).toEqual([stair]);
+    fireEvent.keyDown(run, { key: "Enter" });
+
+    expect(run.value).toBe("224");
+    expect(stairs()?.[0]).toMatchObject({
+      a: stair.a,
+      b: stair.b,
+      after: [{ ...stair.after![0], treadCount: 8 }],
+    });
+    expect(stairTerminal(stairs()![0], "b")).toMatchObject({
+      a: { x: 360, y: 240 },
+      b: { x: 136, y: 240 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it("previews a whole-tread run edit and a coupled depth edit before committing", () => {
     const stair: Staircase = {
       ...straightStair,
@@ -824,6 +876,9 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toEqual([stair]);
     fireEvent.keyDown(run, { key: "Enter" });
     expect(getStairRun(stairTerminal(stairs()![0], "b"))).toBe(308);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 308 cm (11 treads).",
+    );
     const beforeDepthEdit = stairs()![0];
     const depth = screen.getByRole<HTMLInputElement>("spinbutton", {
       name: "Tread depth",

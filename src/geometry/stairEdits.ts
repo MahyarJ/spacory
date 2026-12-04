@@ -364,6 +364,18 @@ function editHandle(
     : checked({ ...stair, [end]: target });
 }
 
+export function stairRunAt(stair: Staircase, { end, index }: StairRunRef) {
+  return index === undefined ? stair : stairBranch(stair, end)[index]?.run;
+}
+
+export function canResizeStairRun(
+  stair: Staircase,
+  { end, index }: StairRunRef,
+) {
+  if (index === undefined) return !stair.before?.length || !stair.after?.length;
+  return index === (stair[stairExtensionKey(end)]?.length ?? 0) - 1;
+}
+
 function editRun(
   stair: Staircase,
   { end, index }: StairRunRef,
@@ -378,19 +390,22 @@ function editRun(
     const branch = stair[stairExtensionKey(end)];
     const extension = branch?.[index];
     if (!extension) return { error: "Choose an existing flight." };
-    if (index !== branch.length - 1)
+    if (!canResizeStairRun(stair, { end, index }))
       return Math.abs(requested - extension.treadCount * depth) <= TOLERANCE
         ? { stair }
         : { error: FIXED_RUN };
     if (extension.treadCount === count) return { stair };
     return fitTerminalRun(requested, depth, (treadCount) =>
-      replaceExtension(stair, { end, index }, { ...extension, treadCount }),
+      treadCount === extension.treadCount
+        ? stair
+        : replaceExtension(stair, { end, index }, { ...extension, treadCount }),
     );
   }
   const hasBefore = !!stair.before?.length;
   const hasAfter = !!stair.after?.length;
   if (Math.abs(requested - getStairRun(stair)) <= TOLERANCE) return { stair };
-  if (hasBefore && hasAfter) return { error: FIXED_RUN };
+  if (!canResizeStairRun(stair, { end })) return { error: FIXED_RUN };
+  if ((hasBefore || hasAfter) && count === stair.treadCount) return { stair };
   const free = hasAfter ? "a" : "b";
   const run = stairTerminal(stair, free);
   const length = hasBefore || hasAfter ? count * depth : requested;

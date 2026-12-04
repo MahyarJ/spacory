@@ -43,6 +43,7 @@ export function LengthField({
   singleUnit,
   precise = false,
   hideLabel = false,
+  nudge,
   renderControls,
   renderDraft,
 }: {
@@ -55,6 +56,7 @@ export function LengthField({
   singleUnit?: LengthUnit;
   precise?: boolean;
   hideLabel?: boolean;
+  nudge?: (lengthCm: number, direction: 1 | -1) => number;
   renderControls?: (draftCm: number | null) => ReactNode;
   renderDraft?: (draftCm: number | null) => ReactNode;
 }) {
@@ -127,6 +129,21 @@ export function LengthField({
       }}
       onKeyDown={(event) => {
         if (event.target instanceof HTMLButtonElement) event.stopPropagation();
+        if (
+          nudge &&
+          event.target instanceof HTMLInputElement &&
+          (event.key === "ArrowUp" || event.key === "ArrowDown")
+        ) {
+          event.preventDefault();
+          const next = nudge(
+            draftLength() ?? lengthCm,
+            event.key === "ArrowUp" ? 1 : -1,
+          );
+          dirty.current = true;
+          setActive(true);
+          setDraft(displayValues(next, system, precise, singleUnit));
+          return;
+        }
         // Two numeric inputs have no implicit Enter submission in the browser.
         if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
           event.preventDefault();
