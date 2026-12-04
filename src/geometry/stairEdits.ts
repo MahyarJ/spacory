@@ -224,7 +224,7 @@ export function previewStairDraw(
   if (turn === 90) {
     const naturalDepth = longitudinal + width / 2;
     const landingDepth = dimensions?.depth ?? Math.max(width, naturalDepth);
-    requested = Math.abs(lateral) - width / 2;
+    requested = separation - width / 2;
     if (
       landingDepth < width - TOLERANCE ||
       requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE
@@ -233,9 +233,15 @@ export function previewStairDraw(
         error:
           "There is too little room for the landing and a whole outgoing tread.",
       };
-    if (naturalDepth < width - TOLERANCE && dimensions?.depth === undefined) {
-      // Only remove whole treads from the incoming run. The recovered length
-      // becomes additional landing depth, keeping the proposed exit axis fixed.
+    // Grid snap can put a perpendicular target behind the incoming end by
+    // up to half a cell diagonal. Extend the landing forward in that case.
+    const snapTolerance = plan.meta.gridSize / Math.SQRT2;
+    if (
+      longitudinal < -snapTolerance - TOLERANCE &&
+      dimensions?.depth === undefined
+    ) {
+      // Recover whole treads only when the target is behind the end.
+      // Keep the proposed exit axis fixed and preview the shortened run.
       const removed = Math.ceil((width - naturalDepth - TOLERANCE) / depth);
       const count = incoming.treadCount - removed;
       if (count < 1 || count * depth < MIN_STAIR_DIMENSION - TOLERANCE)
@@ -249,8 +255,8 @@ export function previewStairDraw(
       landing = { turn: 90, side, depth: landingDepth };
     }
   } else if (turn === 180) {
-    const offset = dimensions?.offset ?? Math.abs(lateral);
-    const landingDepth = dimensions?.depth ?? offset;
+    const offset = dimensions?.offset ?? width;
+    const landingDepth = dimensions?.depth ?? width;
     requested = -longitudinal;
     if (
       offset < width - TOLERANCE ||

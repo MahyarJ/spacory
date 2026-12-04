@@ -359,6 +359,100 @@ describe("FloorPlan touch gestures", () => {
     expect(marks(symbol, "direction")).not.toEqual(before);
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("continues through two perpendicular clicks with %s", (pointerType) => {
+    const saved: Staircase = {
+      ...straightStair,
+      a: { x: 80, y: 320 },
+      b: { x: 360, y: 320 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    tap(360, 320);
+    tap(360, 520);
+    expect(stairs()?.[0]).toMatchObject({
+      ...saved,
+      after: [{ treadCount: 6, landing: { turn: 90, depth: 80 } }],
+    });
+    expect(
+      screen.queryByRole("button", { name: "Confirm landing" }),
+    ).toBeNull();
+    if (pointerType === "mouse") {
+      move(1, 600, 528, { pointerType, buttons: 0 });
+      expect(
+        canvas.querySelector('[data-stair-draft] [data-stair-part="joins"]')
+          ?.children,
+      ).toHaveLength(4);
+    }
+    tap(600, 528);
+    expect(stairs()).toHaveLength(1);
+    expect(stairs()?.[0].after).toHaveLength(2);
+    expect(stairs()?.[0].after?.[1].landing).toMatchObject({
+      turn: 90,
+      depth: 80,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("keeps a return landing sized to both flight widths throughout a drag", () => {
+    const saved: Staircase = {
+      ...straightStair,
+      a: { x: 80, y: 320 },
+      b: { x: 360, y: 320 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const fixedLanding = () => {
+      const boundary = [
+        ...canvas.querySelectorAll(
+          '[data-stair-draft] [data-stair-part="footprint"] polyline',
+        ),
+      ].map((line) => line.getAttribute("points"));
+      expect(boundary).toContain("440,280 440,440");
+      expect(
+        screen.getByRole<HTMLInputElement>("spinbutton", {
+          name: "Landing depth",
+        }).value,
+      ).toBe("80");
+      expect(
+        screen.getByRole<HTMLInputElement>("spinbutton", {
+          name: "Return offset",
+        }).value,
+      ).toBe("80");
+    };
+    down(1, 360, 320, { pointerType: "mouse" });
+    move(1, 160, 440, { pointerType: "mouse" });
+    fixedLanding();
+    move(1, 40, 560, { pointerType: "mouse" });
+    fixedLanding();
+    up(1, 40, 560, "mouse");
+    expect(stairs()?.[0]).toMatchObject({
+      ...saved,
+      after: [
+        {
+          treadCount: 11,
+          landing: { turn: 180, side: 1, depth: 80, offset: 80 },
+        },
+      ],
+    });
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 52, y: 400 });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+  });
+
   it("retains a Wall-style drawing point on undo and revalidates the old connection", () => {
     setup({ tool: "stairs" });
     render(<Toolbar />);
@@ -402,9 +496,9 @@ describe("FloorPlan touch gestures", () => {
       up(1, x, y);
     };
     tap(280, 120);
-    tap(100, 180);
+    tap(300, 180);
     expect(screen.getByRole("status").textContent).toContain(
-      "two full flight widths",
+      "landing and a whole outgoing tread",
     );
     expect(stairs()).toEqual([straightStair]);
     tap(260, 320);
@@ -457,7 +551,7 @@ describe("FloorPlan touch gestures", () => {
     up(1, 360, 120);
     move(1, 40, 240, { pointerType: "mouse", buttons: 0 });
     fireEvent.pointerLeave(canvas);
-    expect(boundary()).toContain("480,80 480,280");
+    expect(boundary()).toContain("440,80 440,240");
     changeProperty("Landing depth", "140");
     changeProperty("Return offset", "160");
     expect(boundary()).toContain("500,80 500,320");

@@ -1073,10 +1073,11 @@ lets canvas, hit testing, bounds and image export read the same geometry.
 The outgoing point selects the turn in the incoming flight's frame. Forward
 points extend along its axis, points to the side form a quarter turn, and
 points far enough back to fit another tread can form a return. A quarter turn
-takes its initial depth from the outgoing axis. A return takes
-its initial offset from the separation of the two axes and uses that separation
-as its starting landing depth. Both dimensions can be adjusted in the preview.
-
+extends forward by a flight width for a perpendicular target, including
+small deviations caused by snapping. A target farther back can call for
+shortening the incoming flight, which requires confirmation. A return starts
+with one flight width of depth and two flight widths across. Its depth and
+offset can be adjusted in the preview.
 
 Editing a flight's tread count holds its run in place and recalculates the
 shared depth. Other free ends can move. A run with two fixed connections must
