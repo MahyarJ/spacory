@@ -602,7 +602,10 @@ describe("FloorPlan touch gestures", () => {
     tap(280, 120);
     tap(260, 320);
     const pending = draftFootprint();
+    const confirmationPoint = () =>
+      canvas.querySelector("[data-stair-confirm-point]");
     expect(pending).toBeTruthy();
+    expect(confirmationPoint()).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Confirm landing" }),
     ).toBeTruthy();
@@ -610,6 +613,9 @@ describe("FloorPlan touch gestures", () => {
 
     move(1, 320, 320, { pointerType: "mouse", buttons: 0 });
     expect(draftFootprint()).not.toBe(pending);
+    expect(confirmationPoint()).toBeNull();
+    move(1, 260, 320, { pointerType: "mouse", buttons: 0 });
+    expect(confirmationPoint()).toBeTruthy();
     tap(320, 320);
     expect(stairs()?.[0]).toMatchObject({
       ...straightStair,

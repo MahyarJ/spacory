@@ -1965,6 +1965,15 @@ export function FloorPlan() {
   const shownStairDraft =
     stairDraft && "stair" in stairDraft ? stairDraft : undefined;
 
+  const pendingTurn = stairDraw?.confirmation;
+  const stairConfirmPoint =
+    shownStairDraft?.changedIncoming &&
+    pendingTurn &&
+    stairDraw?.target &&
+    sameStairPoint(stairDraw.target, pendingTurn.point)
+      ? pendingTurn.point
+      : undefined;
+
   const openingPreview = (() => {
     if (!opening) return null;
     const wall = plan.walls.find((w) => w.id === opening.wallId);
@@ -2124,11 +2133,11 @@ export function FloorPlan() {
               draft
             />
           )}
-          {tool === "stairs" && !isPanning && stairDraw?.confirmation && (
+          {stairConfirmPoint && (
             <circle
               data-stair-confirm-point
-              cx={stairDraw.confirmation.point.x}
-              cy={stairDraw.confirmation.point.y}
+              cx={stairConfirmPoint.x}
+              cy={stairConfirmPoint.y}
               r={5 / view.scale}
               stroke="var(--sp-accent)"
               strokeWidth={2 / view.scale}
