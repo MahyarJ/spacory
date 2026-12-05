@@ -20,7 +20,11 @@ import {
   type PinchAnchor,
 } from "@app/viewport";
 import { ROOM_NAME_FIELD_ID } from "@features/toolbar/properties/RoomNameOptions";
-import { getCabinetFaces, getCabinetGeometry } from "@geometry/cabinets";
+import {
+  getCabinetEndHandles,
+  getCabinetFaces,
+  getCabinetGeometry,
+} from "@geometry/cabinets";
 import {
   getConnectionPoints,
   pickAnyWallEndpoint,
@@ -109,7 +113,7 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
-import { CabinetsLayer } from "./CabinetsLayer";
+import { CabinetHandles, CabinetsLayer } from "./CabinetsLayer";
 import {
   CONNECTION_POINT_RADIUS,
   ConnectionPointsLayer,
@@ -260,6 +264,7 @@ export function FloorPlan() {
   );
   const cabinets = useCabinetGesture(cabinetFaces, view.scale, TAP_THRESHOLD);
   const cancelCabinetGesture = cabinets.cancel;
+  const interruptCabinetGesture = cabinets.interrupt;
   const paintedWalls = useMemo(
     () => paintedWallPolygons(wallGeometry),
     [wallGeometry],
@@ -368,6 +373,10 @@ export function FloorPlan() {
     onlyOneSelected && selectedStairs.size === 1
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
       : undefined;
+  const selectedCabinet =
+    (onlyOneSelected || tool === "cabinets") && selectedCabinets.size === 1
+      ? plan.cabinets?.find(({ id }) => selectedCabinets.has(id))
+      : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
   const stairDraw = useApp((s) => s.stairDraw);
   const selectedStairRun = useApp((s) => s.selectedStairRun);
@@ -435,6 +444,16 @@ export function FloorPlan() {
   // a single pointer. Refs, not state: the pointer handlers read and write these
   // on every move and must never be a render behind.
   const pointers = useRef(new Map<number, CanvasPoint>());
+  // A native click can also arrive without a pointer gesture. Remember when
+  // the pointer handlers already handled the activation so a click runs once.
+  const cabinetPointerHandled = useRef<
+    | {
+        clientX: number;
+        clientY: number;
+        timeStamp: number;
+      }
+    | true
+  >();
   const panPointer = useRef<number | null>(null);
   useCanvasWheel(svgRef, pointers);
   // The live two-finger gesture: which contacts drive it, and the anchor its
@@ -651,9 +670,13 @@ export function FloorPlan() {
     const onBlur = () => {
       releaseSpace();
       const state = useApp.getState();
+      const hadCabinetPress = interruptCabinetGesture();
+      if (hadCabinetPress) cabinetPointerHandled.current = true;
       if (
         state.tool === "stairs" ||
-        stairPressRef.current?.kind === "endpoint"
+        stairPressRef.current?.kind === "endpoint" ||
+        state.tool === "cabinets" ||
+        hadCabinetPress
       ) {
         const surface = svgRef.current;
         const activePointers = [...pointers.current.keys()];
@@ -669,7 +692,6 @@ export function FloorPlan() {
       cancelDrawnSelectionDrag();
       clearOutlinePress();
       clearStairPress();
-      cancelCabinetGesture();
       if (state.stairDraw?.target)
         state.setStairDraw({
           ...state.stairDraw,
@@ -690,6 +712,7 @@ export function FloorPlan() {
     clearOutlinePress,
     clearStairGesture,
     clearStairPress,
+    interruptCabinetGesture,
   ]);
 
   const toWorld = (clientX: number, clientY: number) => {
@@ -975,6 +998,7 @@ export function FloorPlan() {
 
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current) return;
+    cabinetPointerHandled.current = undefined;
     // Capture on the <svg> itself (currentTarget), not e.target — a clicked
     // child (e.g. a wall <polygon>) can re-render mid-drag and drop the capture.
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1006,6 +1030,29 @@ export function FloorPlan() {
 
     const world = toWorld(e.clientX, e.clientY);
     const additive = e.shiftKey;
+
+    if (e.button === 0 && selectedCabinet && !cabinets.anchor) {
+      const current = useApp
+        .getState()
+        .plan.cabinets?.find(({ id }) => id === selectedCabinet.id);
+      if (current) {
+        const { a, b } = getCabinetEndHandles(current);
+        const start = getWallLength({ a: world, b: a });
+        const end = getWallLength({ a: world, b });
+        if (
+          Math.min(start, end) * view.scale <=
+          (e.pointerType === "touch" ? 14 : 8)
+        ) {
+          cabinets.moveDown(
+            e.pointerId,
+            world,
+            current,
+            start <= end ? "a" : "b",
+          );
+          return;
+        }
+      }
+    }
 
     if (tool === "cabinets") {
       if (e.button === 0) cabinets.drawDown(e.pointerId, world);
@@ -1502,14 +1549,6 @@ export function FloorPlan() {
 
     const world = toWorld(e.clientX, e.clientY);
     if (
-      cabinets.activePointer === e.pointerId &&
-      e.pointerType === "mouse" &&
-      !(e.buttons & 1)
-    ) {
-      onPointerCancel(e);
-      return;
-    }
-    if (
       (e.pointerType !== "touch" || previous) &&
       cabinets.point(e.pointerId, world)
     )
@@ -1691,6 +1730,10 @@ export function FloorPlan() {
 
   const onPointerUp: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    if (tool === "cabinets") {
+      const { clientX, clientY, timeStamp } = e;
+      cabinetPointerHandled.current = { clientX, clientY, timeStamp };
+    }
     const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -1958,6 +2001,7 @@ export function FloorPlan() {
   // rolled back, so the canvas isn't left half-dragging.
   const onPointerCancel: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    if (tool === "cabinets") cabinetPointerHandled.current = true;
     const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -2115,6 +2159,7 @@ export function FloorPlan() {
 
   return (
     <>
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Cabinet placement uses the canvas coordinates of a pointer or click. */}
       <svg
         className={clsx(
           styles.floorplan,
@@ -2132,6 +2177,29 @@ export function FloorPlan() {
         ref={svgRef}
         aria-label="Floor plan canvas"
         onContextMenu={(e) => e.preventDefault()}
+        onClick={(event) => {
+          const previous = cabinetPointerHandled.current;
+          cabinetPointerHandled.current = undefined;
+          const alreadyHandled =
+            previous === true ||
+            (previous &&
+              Math.hypot(
+                event.clientX - previous.clientX,
+                event.clientY - previous.clientY,
+              ) <= 2 &&
+              event.timeStamp - previous.timeStamp <= 500);
+          if (
+            !alreadyHandled &&
+            tool === "cabinets" &&
+            event.button === 0 &&
+            !spacePressed &&
+            !pointers.current.size
+          ) {
+            const point = toWorld(event.clientX, event.clientY);
+            cabinets.drawDown(-1, point);
+            cabinets.release(-1, point);
+          }
+        }}
         onPointerDown={onPointerDown}
         onPointerLeave={() => {
           if (!fixturePress.current) setFixturePointer(null);
@@ -2182,9 +2250,7 @@ export function FloorPlan() {
             selected={selectedCabinets}
             preview={cabinets.run}
             face={cabinets.face}
-            anchor={cabinets.anchor}
             movingId={cabinets.movingId}
-            scale={view.scale}
           />
           <FixturesLayer
             fixtures={plan.fixtures}
@@ -2253,6 +2319,13 @@ export function FloorPlan() {
           <StairDrawMarkers
             start={stairStartPoint}
             confirmation={stairConfirmPoint}
+            scale={view.scale}
+          />
+          <CabinetHandles
+            run={
+              cabinets.run ?? (cabinets.anchor ? undefined : selectedCabinet)
+            }
+            anchor={cabinets.anchor}
             scale={view.scale}
           />
           {outlineDraftPreview}

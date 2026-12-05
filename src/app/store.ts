@@ -168,7 +168,7 @@ interface AppState {
   selectedCabinets: Set<string>;
   selectCabinet: (id: string, additive?: boolean) => void;
   addCabinet: (run: CabinetFootprint) => void;
-  moveCabinet: (original: CabinetRun, run: CabinetFootprint) => void;
+  transformCabinet: (original: CabinetRun, run: CabinetFootprint) => void;
   updateCabinet: (
     id: string,
     edit: Parameters<typeof resizeCabinet>[1],
@@ -980,7 +980,7 @@ export const useApp = create<AppState>((set, get) => ({
   canvasSize: { width: 800, height: 600 },
   isPanning: false,
   setTool: (tool) => {
-    const { tool: previous, stairDraw } = get();
+    const { tool: previous, stairDraw, selectedCabinets } = get();
     if (
       tool === previous &&
       (tool === "outline" || tool === "select" || tool === "stairs")
@@ -1011,7 +1011,10 @@ export const useApp = create<AppState>((set, get) => ({
         ...stairReset,
         selectedOutlines: new Set(),
         selectedStairs: new Set(),
-        selectedCabinets: new Set(),
+        selectedCabinets:
+          tool === "select" && previous === "cabinets"
+            ? selectedCabinets
+            : new Set(),
         selectedRoomPoint: null,
         selectedLabels: new Set(),
         selectedFixtures: new Set(),
@@ -1135,13 +1138,16 @@ export const useApp = create<AppState>((set, get) => ({
     )
       return;
     const run = { ...footprint, id: uid("cabinet") };
-    set(commitCabinets([...(state.plan.cabinets ?? []), run], state));
+    set({
+      ...commitCabinets([...(state.plan.cabinets ?? []), run], state),
+      selectedCabinets: new Set([run.id]),
+    });
   },
-  moveCabinet: (original, run) => {
+  transformCabinet: (original, run) => {
     const state = get();
     const cabinets = state.plan.cabinets;
     if (
-      state.tool !== "select" ||
+      (state.tool !== "select" && state.tool !== "cabinets") ||
       state.liveDragItems ||
       !state.selectedCabinets.has(original.id) ||
       !cabinets?.includes(original) ||

@@ -2,9 +2,11 @@ import type { CabinetRun, Point, Wall } from "@app/schema";
 import { describe, expect, it } from "vitest";
 import {
   type CabinetFace,
+  getCabinetEndHandles,
   getCabinetFaces,
   getCabinetGeometry,
   isValidCabinet,
+  moveCabinetEnd,
   previewCabinetSnap,
   resizeCabinet,
 } from "./cabinets";
@@ -55,6 +57,16 @@ describe("cabinet geometry", () => {
     expect(shorter.side).toBe(-1);
     expect(resizeCabinet(shorter, { length: 0 })).toBe(shorter);
     expect(resizeCabinet(shorter, { depth: Number.NaN })).toBe(shorter);
+  });
+
+  it("holds the opposite handle when an end rotates and keeps depth and side", () => {
+    const run = { ...cabinet(at(20, 50), at(90, 50)), side: -1 as const };
+    const fixed = getCabinetEndHandles(run).a;
+    const target = at(20, 120);
+    const next = moveCabinetEnd(run, "b", target);
+    expect(getCabinetEndHandles(next)).toEqual({ a: fixed, b: target });
+    expect(next).toMatchObject({ depth: run.depth, side: run.side });
+    expect(moveCabinetEnd(run, "b", fixed)).toBe(run);
   });
 });
 

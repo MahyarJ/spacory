@@ -390,9 +390,7 @@ describe("FloorPlan touch gestures", () => {
     );
     expect(preview()).toBeNull();
     expect(
-      canvas
-        .querySelector('[data-layer="cabinets"] circle')
-        ?.getAttribute("cx"),
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
     ).toBe("100");
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
@@ -425,6 +423,84 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().plan.cabinets).toEqual([
       expect.objectContaining({ a: { x: 200, y: 107 }, b: { x: 200, y: 115 } }),
     ]);
+  });
+
+  it("uses canvas clicks once whether or not a pointer gesture precedes them", () => {
+    setup({ tool: "cabinets" });
+    const click = (clientX: number, clientY: number) =>
+      fireEvent.click(canvas, { clientX, clientY });
+    const center = (selector: string) => {
+      const circle = canvas.querySelector(selector);
+      return [circle?.getAttribute("cx"), circle?.getAttribute("cy")];
+    };
+
+    click(100, 150);
+    expect(center("[data-cabinet-anchor]")).toEqual(["100", "150"]);
+    fireEvent.blur(window);
+    expect(center("[data-cabinet-anchor]")).toEqual(["100", "150"]);
+    move(1, 250, 150, { pointerType: "mouse", buttons: 0 });
+    expect(center('[data-cabinet-handle="start"]')).toEqual(["100", "180"]);
+    expect(center('[data-cabinet-handle="end"]')).toEqual(["250", "180"]);
+    click(250, 150);
+    expect(useApp.getState().plan.cabinets).toHaveLength(1);
+    expect(center('[data-cabinet-handle="end"]')).toEqual(["250", "180"]);
+
+    down(1, 300, 240, { pointerType: "mouse" });
+    up(1, 300, 240, "mouse");
+    click(300, 240);
+    expect(center("[data-cabinet-anchor]")).toEqual(["300", "240"]);
+    down(1, 460, 240, { pointerType: "mouse" });
+    up(1, 460, 240, "mouse");
+    click(460, 240);
+    expect(useApp.getState().plan.cabinets).toHaveLength(2);
+    expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
+  });
+
+  it("enlarges and rotates a cabinet with its edge handles, then keeps the selection in Select", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const runs = () => useApp.getState().plan.cabinets;
+
+    down(1, 100, 150);
+    up(1, 100, 150);
+    down(1, 250, 150);
+    up(1, 250, 150);
+    expect(runs()).toHaveLength(1);
+    const original = runs()?.[0];
+    down(1, 250, 180);
+    move(1, 330, 180);
+    expect(runs()?.[0]).toBe(original);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    up(1, 330, 180);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 100, y: 150 },
+      b: { x: 330, y: 150 },
+      depth: 60,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByRole("spinbutton", { name: "Length" })).toHaveProperty(
+      "value",
+      "230",
+    );
+    down(1, 100, 180);
+    move(1, 330, 90);
+    cancel(1, 330, 90);
+    expect(runs()?.[0].a).toEqual({ x: 100, y: 150 });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+
+    down(1, 100, 180);
+    move(1, 330, 90);
+    up(1, 330, 90);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 360, y: 90 },
+      b: { x: 360, y: 180 },
+      depth: 60,
+      side: 1,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+    act(() => useApp.getState().undo());
+    expect(runs()?.[0].a).toEqual({ x: 100, y: 150 });
   });
 
   it("discards cabinet drafts and moves on cancellation and keeps cabinet history atomic", () => {

@@ -9,6 +9,7 @@ export const CABINET_UPPER_DASH = "6 4";
 const SNAP_EPSILON = 1e-8;
 
 export type CabinetFootprint = Omit<CabinetRun, "id">;
+export type CabinetEnd = "a" | "b";
 export type CabinetFace = {
   wallId: string;
   side: CabinetRun["side"];
@@ -32,6 +33,33 @@ export function getCabinetGeometry(run: CabinetFootprint) {
       ? [offset(a, outward, depth / 2), offset(b, outward, depth / 2)]
       : null,
   };
+}
+
+export function getCabinetEndHandles(
+  run: CabinetFootprint,
+): Record<CabinetEnd, Point> {
+  const [a, b, frontB, frontA] = getCabinetGeometry(run).corners;
+  return {
+    a: { x: (a.x + frontA.x) / 2, y: (a.y + frontA.y) / 2 },
+    b: { x: (b.x + frontB.x) / 2, y: (b.y + frontB.y) / 2 },
+  };
+}
+
+/** Adjust the centerline around the opposite handle, preserving depth and side. */
+export function moveCabinetEnd(
+  run: CabinetFootprint,
+  end: CabinetEnd,
+  target: Point,
+) {
+  const ends = { ...getCabinetEndHandles(run), [end]: target };
+  const along = getWallDirection(ends);
+  const outward = { x: -along.y * run.side, y: along.x * run.side };
+  const next = {
+    ...run,
+    a: offset(ends.a, outward, -run.depth / 2),
+    b: offset(ends.b, outward, -run.depth / 2),
+  };
+  return isValidCabinet(next) ? next : run;
 }
 
 export function isValidCabinet(run: CabinetFootprint): boolean {
@@ -103,7 +131,6 @@ function snapToFace(
   face: CabinetFace,
   range: number,
   moving: boolean,
-  held = false,
 ) {
   const span = getWallLength(face);
   const along = getWallDirection(face);
@@ -138,8 +165,7 @@ function snapToFace(
     b: backB,
     side: (face.side * direction) as CabinetRun["side"],
   };
-  // An engaged endpoint can rest at a face end while it is still in range.
-  return (held && start === end) || isValidCabinet(snapped)
+  return isValidCabinet(snapped)
     ? { run: snapped, face, distance: distanceA + distanceB }
     : null;
 }
@@ -153,7 +179,7 @@ export function previewCabinetSnap(
 ): { run: CabinetFootprint; face: CabinetFace | null } {
   const engage = Math.min(12 / scale, 24);
   if (heldFace) {
-    const current = snapToFace(run, heldFace, engage * 1.5, moving, true);
+    const current = snapToFace(run, heldFace, engage * 1.5, moving);
     if (current) return current;
   }
   let best: ReturnType<typeof snapToFace> = null;

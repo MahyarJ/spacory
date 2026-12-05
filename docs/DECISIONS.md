@@ -1113,3 +1113,7 @@ coordinates. A snap projects onto a rendered long wall edge, including its
 mitered ends. The gesture retains that face within a wider release range.
 The saved cabinet has no wall reference, so editing the wall leaves it in
 place and editing depth keeps the snapped back edge fixed.
+
+The round handles sit at the centers of the short edges. Pulling one moves
+that end of the centerline while the other handle stays fixed. The back edge
+is derived from the new direction, depth, and footprint side.

@@ -1,9 +1,12 @@
 import type { CabinetRun, Point } from "@app/schema";
 import { useApp } from "@app/store";
 import {
+  type CabinetEnd,
   type CabinetFace,
   DEFAULT_CABINET_DEPTH,
+  getCabinetEndHandles,
   isValidCabinet,
+  moveCabinetEnd,
   previewCabinetSnap,
   translateCabinet,
 } from "@geometry/cabinets";
@@ -12,7 +15,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Press = { pointerId: number; start: Point };
 type CabinetGesture =
   | { kind: "draw"; anchor: Point; press?: Press; continuing: boolean }
-  | { kind: "move"; cabinet: CabinetRun; press: Press };
+  | {
+      kind: "move";
+      cabinet: CabinetRun;
+      press: Press;
+      handle?: { end: CabinetEnd; point: Point };
+    };
 
 export function useCabinetGesture(
   faces: CabinetFace[],
@@ -32,6 +40,12 @@ export function useCabinetGesture(
     gesture.current = undefined;
     clearPreview();
   }, [clearPreview]);
+  const interrupt = useCallback(() => {
+    const pressed = Boolean(gesture.current?.press);
+    if (pressed) cancel();
+    else clearPreview();
+    return pressed;
+  }, [cancel, clearPreview]);
 
   useEffect(
     () =>
@@ -43,11 +57,10 @@ export function useCabinetGesture(
         } else if (state.view !== previous.view) {
           // Between clicks the anchor is already in plan coordinates. The
           // hover proposal goes stale when the view changes under the pointer.
-          if (current.press) cancel();
-          else clearPreview();
+          interrupt();
         }
       }),
-    [cancel, clearPreview],
+    [cancel, interrupt],
   );
 
   const drawDown = (pointerId: number, world: Point) => {
@@ -73,15 +86,33 @@ export function useCabinetGesture(
     else point(pointerId, world);
   };
 
-  const moveDown = (pointerId: number, world: Point, cabinet: CabinetRun) => {
+  const moveDown = (
+    pointerId: number,
+    world: Point,
+    cabinet: CabinetRun,
+    end?: CabinetEnd,
+  ) => {
     gesture.current = {
       kind: "move",
       cabinet,
       press: { pointerId, start: world },
+      handle: end
+        ? { end, point: getCabinetEndHandles(cabinet)[end] }
+        : undefined,
     };
   };
 
   const proposal = (current: CabinetGesture, world: Point) => {
+    if (current.kind === "move" && current.handle) {
+      const { end, point } = current.handle;
+      return {
+        run: moveCabinetEnd(current.cabinet, end, {
+          x: point.x + world.x - current.press.start.x,
+          y: point.y + world.y - current.press.start.y,
+        }),
+        face: null,
+      };
+    }
     const run =
       current.kind === "draw"
         ? {
@@ -131,7 +162,7 @@ export function useCabinetGesture(
         ? proposal(current, world)
         : undefined;
       cancel();
-      if (result) state.moveCabinet(current.cabinet, result.run);
+      if (result) state.transformCabinet(current.cabinet, result.run);
     } else {
       const result =
         current.continuing || traveled(current.press, world)
@@ -156,7 +187,6 @@ export function useCabinetGesture(
 
   const run = preview && isValidCabinet(preview.run) ? preview.run : undefined;
   return {
-    activePointer: gesture.current?.press?.pointerId,
     run,
     face: preview?.face,
     anchor:
@@ -173,5 +203,6 @@ export function useCabinetGesture(
     release,
     leave,
     cancel,
+    interrupt,
   };
 }

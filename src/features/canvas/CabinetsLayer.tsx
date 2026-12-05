@@ -4,6 +4,7 @@ import {
   CABINET_UPPER_DASH,
   type CabinetFace,
   type CabinetFootprint,
+  getCabinetEndHandles,
   getCabinetGeometry,
 } from "@geometry/cabinets";
 import { polygonToPoints } from "@geometry/junction";
@@ -13,17 +14,13 @@ export function CabinetsLayer({
   selected,
   preview,
   face,
-  anchor,
   movingId,
-  scale,
 }: {
   cabinets?: CabinetRun[];
   selected: ReadonlySet<string>;
   preview?: CabinetFootprint;
   face?: CabinetFace | null;
-  anchor?: Point;
   movingId?: string;
-  scale: number;
 }) {
   return (
     <g data-layer="cabinets" fill="none" pointerEvents="none">
@@ -42,13 +39,52 @@ export function CabinetsLayer({
         />
       )}
       {preview && <CabinetSymbol run={preview} active preview />}
-      {anchor && (
-        <circle
-          cx={anchor.x}
-          cy={anchor.y}
-          r={3 / scale}
-          fill="var(--sp-accent)"
-        />
+    </g>
+  );
+}
+
+export function CabinetHandles({
+  run,
+  anchor,
+  scale,
+}: {
+  run?: CabinetFootprint;
+  anchor?: Point;
+  scale: number;
+}) {
+  const ends = run && getCabinetEndHandles(run);
+  return (
+    <g
+      data-layer="cabinet-handles"
+      pointerEvents="none"
+      fill="var(--sp-bg)"
+      stroke="var(--sp-accent)"
+      strokeWidth={2 / scale}
+    >
+      {ends ? (
+        <>
+          <circle
+            data-cabinet-handle="start"
+            cx={ends.a.x}
+            cy={ends.a.y}
+            r={5 / scale}
+          />
+          <circle
+            data-cabinet-handle="end"
+            cx={ends.b.x}
+            cy={ends.b.y}
+            r={5 / scale}
+          />
+        </>
+      ) : (
+        anchor && (
+          <circle
+            data-cabinet-anchor=""
+            cx={anchor.x}
+            cy={anchor.y}
+            r={5 / scale}
+          />
+        )
       )}
     </g>
   );

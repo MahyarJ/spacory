@@ -31,6 +31,7 @@ connected room structures.
   Rooms and their areas are calculated from walls.
 - **Cabinets** — click or tap twice, or drag, to draw a straight run. Place it
   freely or snap its back edge to a wall face, then pull it free with **Select**.
+  Drag a round end handle to change its length or rotate it.
   Set exact **Length** and **Depth** in **Properties** and turn on
   **Upper cabinets** to show the dashed upper-cabinet line.
 - **Stairs** — choose **Stairs**, then click or tap to anchor and place a flight.
