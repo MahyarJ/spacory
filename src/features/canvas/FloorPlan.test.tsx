@@ -5,6 +5,7 @@ import { MAX_ROOM_NAME_LENGTH } from "@app/roomName";
 import {
   createInitialPlan,
   type Plan,
+  type Staircase,
   type StairFlight,
   type Wall,
 } from "@app/schema";
@@ -19,7 +20,14 @@ import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
 import { detectRooms, findRoomAt } from "@geometry/rooms";
-import { getStairFootprint, getStairRun } from "@geometry/stairs";
+import {
+  getStairFootprint,
+  getStairFootprints,
+  getStairRun,
+  stairBranch,
+  stairTerminal,
+  stairTreadDepth,
+} from "@geometry/stairs";
 import {
   act,
   cleanup,
@@ -103,6 +111,20 @@ function pointerEvent(
 const view = () => useApp.getState().view;
 const walls = () => useApp.getState().plan.walls;
 const stairs = () => useApp.getState().plan.stairs;
+const stairDepthReadout = () =>
+  screen
+    .getByText("Tread depth")
+    .parentElement?.querySelector("[data-stair-tread-depth]")?.textContent;
+
+const stairHandleCenter = (handle: Element) => {
+  const numberAttribute = (name: string) => Number(handle.getAttribute(name));
+  return handle.tagName === "rect"
+    ? {
+        x: numberAttribute("x") + numberAttribute("width") / 2,
+        y: numberAttribute("y") + numberAttribute("height") / 2,
+      }
+    : { x: numberAttribute("cx"), y: numberAttribute("cy") };
+};
 
 const straightStair: StairFlight = {
   id: "flight",
@@ -111,6 +133,18 @@ const straightStair: StairFlight = {
   width: 80,
   treadCount: 8,
   upTo: "b",
+};
+
+const loopingStair: Staircase = {
+  ...straightStair,
+  a: { x: 400, y: 120 },
+  b: { x: 680, y: 120 },
+  treadCount: 10,
+  after: [
+    { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+    { treadCount: 12, landing: { turn: 90, side: 1, depth: 80 } },
+    { treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } },
+  ],
 };
 
 describe("FloorPlan touch gestures", () => {
@@ -183,7 +217,7 @@ describe("FloorPlan touch gestures", () => {
   it.each([
     "mouse",
     "touch",
-  ])("draws independent stair flights by tapping and dragging with %s", (pointerType) => {
+  ])("chains stair placements and finishes a drag with %s", (pointerType) => {
     const plan = enclosedPlan();
     setup({ plan });
     render(<Toolbar />);
@@ -208,10 +242,10 @@ describe("FloorPlan touch gestures", () => {
       move(1, 279, 122, { pointerType, buttons: 0 });
       const draft = canvas.querySelector("[data-stair-draft]");
       expect(draft?.querySelector("polygon")?.getAttribute("points")).toBe(
-        "80,70 280,70 280,170 80,170",
+        "80,70 276,70 276,170 80,170",
       );
       const treads = draft?.querySelector('[data-stair-part="treads"]');
-      expect(treads?.querySelectorAll("polyline")).toHaveLength(11);
+      expect(treads?.querySelectorAll("polyline")).toHaveLength(6);
       expect(treads?.getAttribute("stroke-width")).toBe("1");
       expect(treads?.getAttribute("stroke-opacity")).toBeNull();
       expect(
@@ -223,17 +257,36 @@ describe("FloorPlan touch gestures", () => {
     up(1, 279, 122, pointerType);
     expect(stairs()?.[0]).toMatchObject({
       a: straightStair.a,
-      b: straightStair.b,
+      b: { x: 276, y: 120 },
       width: 100,
-      treadCount: 12,
+      treadCount: 7,
       upTo: "b",
     });
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
     expect(stairsTool.getAttribute("aria-pressed")).toBe("true");
+    expect(properties()).toBeTruthy();
+    tap(380, 120);
+    expect(stairs()).toHaveLength(1);
+    expect(stairs()?.[0].after).toEqual([{ treadCount: 4 }]);
+    expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
+      "388",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Finish stair" }));
     expect(properties()).toBeNull();
 
     down(1, 463, 100, { pointerType });
+    move(1, 460, 220, { pointerType });
+    expect(
+      canvas.querySelectorAll(
+        '[data-stair-draft] [data-stair-part="treads"] polyline',
+      ),
+    ).toHaveLength(3);
     move(1, 460, 243, { pointerType });
+    expect(
+      canvas.querySelectorAll(
+        '[data-stair-draft] [data-stair-part="treads"] polyline',
+      ),
+    ).toHaveLength(4);
     expect(properties()).toBeNull();
     expect(
       canvas
@@ -246,19 +299,931 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toHaveLength(2);
     expect(stairs()?.[1]).toMatchObject({
       a: { x: 460, y: 100 },
-      b: { x: 460, y: 260 },
+      b: { x: 460, y: 268 },
+      treadCount: 6,
       upTo: "b",
     });
+    expect(stairTreadDepth(stairs()![1])).toBe(28);
     expect(walls()).toEqual(plan.walls);
     expect(canvas.querySelector('[data-layer="rooms"]')?.textContent).toBe(
       roomText,
     );
-    expect(loadPersistedHistory()?.past).toHaveLength(2);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
     const saved = stairs();
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     expect(stairs()).toHaveLength(1);
     fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
     expect(stairs()).toEqual(saved);
+  });
+
+  it.each([
+    { pointerType: "mouse", turn: 90, side: 1 },
+    { pointerType: "touch", turn: 90, side: -1 },
+    { pointerType: "mouse", turn: 180, side: -1 },
+    { pointerType: "touch", turn: 180, side: 1 },
+  ])("extends a saved stair through a $turn° landing on side $side using $pointerType", ({
+    pointerType,
+    turn,
+    side,
+  }) => {
+    const saved: Staircase = {
+      ...straightStair,
+      a: { x: 80, y: 320 },
+      b: { x: 360, y: 320 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    tap(360, 320);
+    expect(
+      screen.queryByRole("group", { name: "Continue staircase" }),
+    ).toBeNull();
+    const x = turn === 90 ? 400 : 40;
+    const y = 320 + side * (turn === 90 ? 200 : 120);
+    down(1, x, y, { pointerType });
+    expect(
+      canvas.querySelector('[data-stair-draft] [data-stair-part="joins"]')
+        ?.children,
+    ).toHaveLength(2);
+    expect(stairs()).toEqual([saved]);
+    up(1, x, y, pointerType);
+    const stair = stairs()![0];
+    const expectedCount = turn === 90 ? 6 : 11;
+    expect(stairs()).toHaveLength(1);
+    expect(stair).toMatchObject({
+      ...saved,
+      after: [{ treadCount: expectedCount, landing: { turn, side } }],
+    });
+    expect(stairTreadDepth(stair)).toBe(28);
+    expect(getStairRun(stairTerminal(stair, "b"))).toBe(expectedCount * 28);
+    if (turn === 180) expect(stairTerminal(stair, "b").b.x).toBe(52);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+
+    const symbol = canvas.querySelector('[data-stair-id="flight"]')!;
+    const marks = (node: Element, part: string) =>
+      [...node.querySelectorAll(`[data-stair-part="${part}"] polyline`)].map(
+        (element) => element.getAttribute("points"),
+      );
+    const plan = useApp.getState().plan;
+    const exported = new DOMParser().parseFromString(
+      buildExportSvg(plan).markup,
+      "image/svg+xml",
+    ).documentElement;
+    for (const part of ["footprint", "treads", "joins", "direction"])
+      expect(marks(symbol, part)).toEqual(marks(exported, part));
+    const bounds = getPlanBounds(plan)!;
+    for (const { x: px, y: py } of getStairFootprints(stair).flat()) {
+      expect(px).toBeGreaterThanOrEqual(bounds.minX);
+      expect(px).toBeLessThanOrEqual(bounds.maxX);
+      expect(py).toBeGreaterThanOrEqual(bounds.minY);
+      expect(py).toBeLessThanOrEqual(bounds.maxY);
+    }
+    expect(parsePlan(serializePlan(plan)).stairs).toEqual(plan.stairs);
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    const hit =
+      turn === 90 ? { x: 400, y: 320 } : { x: 420, y: 320 + side * 60 };
+    tap(hit.x, hit.y);
+    expect(symbol.getAttribute("data-stair-selected")).toBe("true");
+    const shape = marks(symbol, "footprint");
+    const before = marks(symbol, "direction");
+    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
+    expect(marks(symbol, "footprint")).toEqual(shape);
+    expect(marks(symbol, "direction")).not.toEqual(before);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("continues through two perpendicular clicks with %s", (pointerType) => {
+    const saved: Staircase = {
+      ...straightStair,
+      a: { x: 80, y: 320 },
+      b: { x: 360, y: 320 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    tap(360, 320);
+    tap(360, 520);
+    expect(stairs()?.[0]).toMatchObject({
+      ...saved,
+      after: [{ treadCount: 6, landing: { turn: 90, depth: 80 } }],
+    });
+    expect(
+      screen.queryByRole("button", { name: "Confirm landing" }),
+    ).toBeNull();
+    if (pointerType === "mouse") {
+      move(1, 600, 528, { pointerType, buttons: 0 });
+      expect(
+        canvas.querySelector('[data-stair-draft] [data-stair-part="joins"]')
+          ?.children,
+      ).toHaveLength(2);
+      expect(
+        canvas.querySelector(
+          '[data-stair-id="flight"] [data-stair-part="joins"]',
+        )?.children,
+      ).toHaveLength(2);
+    }
+    tap(600, 528);
+    expect(stairs()).toHaveLength(1);
+    expect(stairs()?.[0].after).toHaveLength(2);
+    expect(stairs()?.[0].after?.[1].landing).toMatchObject({
+      turn: 90,
+      depth: 80,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("fits one tread to a short straight continuation with %s", (pointerType) => {
+    const stair = { ...straightStair, b: { x: 360, y: 120 }, treadCount: 10 };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    const tap = (x: number) => {
+      down(1, x, 120, { pointerType });
+      up(1, x, 120, pointerType);
+    };
+    tap(360);
+    if (pointerType === "mouse") {
+      move(1, 380, 120, { pointerType, buttons: 0 });
+      const footprint = canvas.querySelector(
+        '[data-stair-draft] [data-stair-part="footprint"]',
+      );
+      expect(
+        footprint?.querySelector('polyline[points="388,80 388,160"]'),
+      ).toBeTruthy();
+      expect(stairs()).toEqual([stair]);
+    }
+    tap(380);
+    expect(stairs()).toEqual([{ ...stair, after: [{ treadCount: 1 }] }]);
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 388, y: 120 });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("shows the proposed shortening and restores the original flights for a regular turn", () => {
+    const saved: Staircase = {
+      ...straightStair,
+      b: { x: 400, y: 120 },
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType: "mouse" });
+      up(1, x, y, "mouse");
+    };
+    const committed = (part: string) =>
+      canvas.querySelector(
+        `[data-stair-id="flight"] [data-stair-part="${part}"]`,
+      )?.innerHTML;
+    const draftPart = (part: string) =>
+      canvas.querySelector(`[data-stair-draft] [data-stair-part="${part}"]`);
+    tap(400, 120);
+    tap(440, 320);
+    const before = stairs()![0];
+    const footprint = committed("footprint");
+    const treads = committed("treads");
+    expect(before.after).toHaveLength(1);
+    expect(footprint).toBeTruthy();
+    expect(treads).toBeTruthy();
+
+    // This point would shorten the second flight to make room for the turn.
+    move(1, 620, 300, { pointerType: "mouse", buttons: 0 });
+    expect(screen.getByRole("status").textContent).toContain("would shorten");
+    expect(committed("footprint")).toBeUndefined();
+    expect(committed("treads")).toBeUndefined();
+    const firstDraft = draftPart("footprint")?.innerHTML;
+    expect(firstDraft).toBeTruthy();
+    expect(draftPart("treads")?.children).toHaveLength(10);
+    expect(stairs()).toEqual([before]);
+    expect(
+      canvas.querySelectorAll('[data-stair-part="direction"] circle'),
+    ).toHaveLength(1);
+
+    move(1, 640, 340, { pointerType: "mouse", buttons: 0 });
+    expect(draftPart("footprint")?.innerHTML).not.toBe(firstDraft);
+    expect(committed("footprint")).toBe(footprint);
+    expect(committed("treads")).toBe(treads);
+    expect(stairs()).toEqual([before]);
+    tap(640, 340);
+    expect(stairs()?.[0].after).toHaveLength(2);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("keeps a return landing sized to both flight widths throughout a drag", () => {
+    const saved: Staircase = {
+      ...straightStair,
+      a: { x: 80, y: 320 },
+      b: { x: 360, y: 320 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const fixedLanding = () => {
+      const boundary = [
+        ...canvas.querySelectorAll(
+          '[data-stair-draft] [data-stair-part="footprint"] polyline',
+        ),
+      ].map((line) => line.getAttribute("points"));
+      expect(boundary).toContain("440,280 440,440");
+      expect(
+        screen.getByRole<HTMLInputElement>("spinbutton", {
+          name: "Landing depth",
+        }).value,
+      ).toBe("80");
+      expect(
+        screen.getByRole<HTMLInputElement>("spinbutton", {
+          name: "Return offset",
+        }).value,
+      ).toBe("80");
+    };
+    down(1, 360, 320, { pointerType: "mouse" });
+    move(1, 160, 440, { pointerType: "mouse" });
+    fixedLanding();
+    move(1, 40, 560, { pointerType: "mouse" });
+    fixedLanding();
+    up(1, 40, 560, "mouse");
+    expect(stairs()?.[0]).toMatchObject({
+      ...saved,
+      after: [
+        {
+          treadCount: 11,
+          landing: { turn: 180, side: 1, depth: 80, offset: 80 },
+        },
+      ],
+    });
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 52, y: 400 });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+  });
+
+  it("retains a Wall-style drawing point on undo and revalidates the old connection", () => {
+    setup({ tool: "stairs" });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    tap(80, 120);
+    tap(320, 120);
+    tap(440, 120);
+    const original = stairs()![0];
+    expect(original.after).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()?.[0].after).toBeUndefined();
+    expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
+      "444",
+    );
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
+    expect(stairs()).toEqual([original]);
+    expect(canvas.querySelector("[data-stair-start]")?.getAttribute("cx")).toBe(
+      "444",
+    );
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    tap(620, 120);
+    expect(stairs()).toHaveLength(2);
+    expect(stairs()?.[0].id).toBe(original.id);
+    expect(stairs()?.[0].after).toBeUndefined();
+    expect(stairs()?.[1].a).toEqual({ x: 444, y: 120 });
+  });
+
+  it("keeps an undersized or abandoned landing out of history and confirms shortening", () => {
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    const draftPart = (part: string) =>
+      canvas.querySelector(`[data-stair-draft] [data-stair-part="${part}"]`);
+    const savedPart = (part: string) =>
+      canvas.querySelector(
+        `[data-stair-id="flight"] [data-stair-part="${part}"]`,
+      );
+    tap(280, 120);
+    tap(300, 180);
+    expect(screen.getByRole("status").textContent).toContain(
+      "landing and a whole outgoing tread",
+    );
+    expect(stairs()).toEqual([straightStair]);
+    tap(260, 320);
+    expect(draftPart("treads")?.children).toHaveLength(9);
+    expect(savedPart("treads")).toBeNull();
+    expect(stairs()).toEqual([straightStair]);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    click("Cancel turn");
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    expect(savedPart("treads")?.children).toHaveLength(7);
+    expect(stairs()).toEqual([straightStair]);
+    tap(260, 320);
+    move(1, 320, 320, { pointerType: "mouse", buttons: 0 });
+    const confirmButton = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Confirm landing",
+    });
+    expect(confirmButton.disabled).toBe(true);
+    fireEvent.pointerLeave(canvas);
+    expect(confirmButton.disabled).toBe(false);
+    const proposedFootprint = draftPart("footprint")?.innerHTML;
+    const proposedTreads = draftPart("treads")?.innerHTML;
+    expect(proposedFootprint).toBeTruthy();
+    expect(proposedTreads).toBeTruthy();
+    click("Confirm landing");
+    expect(savedPart("footprint")?.innerHTML).toBe(proposedFootprint);
+    expect(savedPart("treads")?.innerHTML).toBe(proposedTreads);
+    expect(stairs()?.[0]).toMatchObject({
+      id: straightStair.id,
+      a: straightStair.a,
+      b: { x: 205, y: 120 },
+      treadCount: 5,
+      after: [{ treadCount: 6, landing: { turn: 90, depth: 95 } }],
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(canvas.querySelector("[data-stair-start]")).toBeNull();
+    expect(stairs()).toHaveLength(1);
+  });
+
+  it("keeps the preview live and accepts another point while a shortening is pending", () => {
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType: "mouse" });
+      up(1, x, y, "mouse");
+    };
+    const draftFootprint = () =>
+      canvas.querySelector('[data-stair-draft] [data-stair-part="footprint"]')
+        ?.innerHTML;
+    tap(280, 120);
+    tap(260, 320);
+    const pending = draftFootprint();
+    const confirmationPoint = () =>
+      canvas.querySelector("[data-stair-confirm-point]");
+    expect(pending).toBeTruthy();
+    expect(confirmationPoint()).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Confirm landing" }),
+    ).toBeTruthy();
+    expect(stairs()).toEqual([straightStair]);
+
+    move(1, 320, 320, { pointerType: "mouse", buttons: 0 });
+    expect(draftFootprint()).not.toBe(pending);
+    expect(confirmationPoint()).toBeNull();
+    move(1, 260, 320, { pointerType: "mouse", buttons: 0 });
+    expect(confirmationPoint()).toBeTruthy();
+    tap(320, 320);
+    expect(stairs()?.[0]).toMatchObject({
+      ...straightStair,
+      after: [{ treadCount: 6, landing: { turn: 90, depth: 80 } }],
+    });
+    expect(
+      screen.queryByRole("button", { name: "Confirm landing" }),
+    ).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("confirms a shortening only after a second tap on its marked point", () => {
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    tap(280, 120);
+    tap(260, 320);
+    expect(stairs()).toEqual([straightStair]);
+    expect(canvas.querySelector("[data-stair-confirm-point]")).toBeTruthy();
+    tap(260, 320);
+    expect(stairs()?.[0]).toMatchObject({
+      b: { x: 205, y: 120 },
+      treadCount: 5,
+      after: [{ treadCount: 6, landing: { turn: 90 } }],
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("accepts a new touch after blur even if the previous contact never lifted", () => {
+    setup({ tool: "stairs" });
+    down(1, 80, 120);
+    up(1, 80, 120);
+    down(2, 280, 120);
+    move(2, 280, 140);
+    fireEvent.blur(window);
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    down(3, 280, 120);
+    cancel(2, 280, 140);
+    up(3, 280, 120);
+    expect(stairs()?.[0]).toMatchObject({
+      a: { x: 80, y: 120 },
+      b: { x: 276, y: 120 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("previews adjusted return dimensions and moves a join through its handle", () => {
+    const saved: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+    };
+    setup({
+      tool: "stairs",
+      plan: { ...createInitialPlan(), stairs: [saved] },
+    });
+    render(<Toolbar />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const changeProperty = (name: string, value: string) => {
+      const input = screen.getByRole("spinbutton", { name });
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    };
+    const boundary = () =>
+      [
+        ...canvas.querySelectorAll(
+          '[data-stair-draft] [data-stair-part="footprint"] polyline',
+        ),
+      ].map((line) => line.getAttribute("points"));
+    down(1, 360, 120);
+    up(1, 360, 120);
+    const depthField = screen.getByRole("spinbutton", {
+      name: "Landing depth",
+    });
+    const offsetField = screen.getByRole("spinbutton", {
+      name: "Return offset",
+    });
+    move(1, 560, 120, { pointerType: "mouse", buttons: 0 });
+    expect(screen.getByRole("spinbutton", { name: "Landing depth" })).toBe(
+      depthField,
+    );
+    expect(screen.getByRole("spinbutton", { name: "Return offset" })).toBe(
+      offsetField,
+    );
+    changeProperty("Landing depth", "140");
+    changeProperty("Return offset", "160");
+    move(1, 40, 240, { pointerType: "mouse", buttons: 0 });
+    fireEvent.pointerLeave(canvas);
+    expect(boundary()).toContain("500,80 500,320");
+    expect(stairs()).toEqual([saved]);
+    down(1, 40, 240);
+    up(1, 40, 240);
+    expect(stairs()?.[0].after?.[0].landing).toEqual({
+      turn: 180,
+      side: 1,
+      depth: 140,
+      offset: 160,
+    });
+
+    click("Select");
+    down(1, 430, 200);
+    up(1, 430, 200);
+    const join = () =>
+      stairHandleCenter(
+        canvas.querySelector('rect[data-stair-handle="join"]')!,
+      );
+    expect(join()).toEqual({ x: 430, y: 280 });
+    down(1, 430, 280);
+    move(1, 430, 300);
+    expect(join()).toEqual({ x: 430, y: 300 });
+    expect(stairs()?.[0].after?.[0].landing).toMatchObject({ offset: 160 });
+    up(1, 430, 300);
+    expect(stairs()?.[0].after?.[0].landing).toMatchObject({ offset: 180 });
+    expect(stairTerminal(stairs()![0], "b").a).toEqual({ x: 360, y: 300 });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("applies a count edit while keeping all connected runs fixed", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        {
+          treadCount: 7,
+          landing: { turn: 180, side: 1, depth: 120, offset: 120 },
+        },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 420, 180);
+    up(1, 420, 180);
+    const flight = screen.getByRole("combobox", { name: "Flight" });
+    const depth = screen.getByText("Tread depth");
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Flight tread count",
+    });
+    expect(
+      depth.compareDocumentPosition(flight) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(input.value).toBe("10");
+    fireEvent.change(flight, { target: { value: "b-0" } });
+    const flightCount = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Flight tread count",
+    });
+    expect(flightCount.value).toBe("7");
+    fireEvent.change(flightCount, { target: { value: "1" } });
+    fireEvent.change(flightCount, { target: { value: "14" } });
+    expect(stairDepthReadout()).toBe("28 cm");
+    expect(
+      screen.queryByRole("spinbutton", { name: "Tread depth" }),
+    ).toBeNull();
+    expect(
+      canvas
+        .querySelector('[data-stair-handle="endpoint"][cy="120"]')
+        ?.getAttribute("cx"),
+    ).toBe("80");
+    expect(
+      canvas
+        .querySelector('[data-stair-handle="endpoint"][cy="240"]')
+        ?.getAttribute("cx"),
+    ).toBe("164");
+    expect(stairs()).toEqual([stair]);
+
+    fireEvent.keyDown(flightCount, { key: "Enter" });
+    const edited = stairs()![0];
+    expect(stairDepthReadout()).toBe("14 cm");
+    const { a, b } = stairTerminal(stair, "b");
+    expect(stairTerminal(edited, "b")).toEqual({ a, b, treadCount: 14 });
+    expect(stairTreadDepth(edited)).toBe(14);
+    expect(getStairFootprints(edited)).toEqual(getStairFootprints(stair));
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()).toEqual([stair]);
+  });
+
+  it("explains incompatible flight counts and applies a valid count without moving the runs", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 200, 120);
+    up(1, 200, 120);
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Flight tread count",
+    });
+    fireEvent.change(input, { target: { value: "8.5" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input.value).toBe("10");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Count must be a multiple of 2, up to 1000.",
+    );
+    expect(stairs()).toEqual([stair]);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.change(input, { target: { value: "8" } });
+    fireEvent.blur(input);
+    expect(input.value).toBe("8");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(stairs()?.[0].after?.[0].treadCount).toBe(4);
+    expect(getStairFootprints(stairs()![0])).toEqual(getStairFootprints(stair));
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("selects the flight at either terminal handle with %s", (pointerType) => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 200, 120, { pointerType });
+    up(1, 200, 120, pointerType);
+    const picker = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Flight",
+    });
+    const highlight = () =>
+      canvas
+        .querySelector('[data-stair-part="active-flight"]')
+        ?.getAttribute("points");
+    const run = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Run length" })
+        .value;
+    expect(picker.value).toBe("original");
+
+    down(1, 400, 300, { pointerType });
+    expect(picker.value).toBe("b-0");
+    expect(highlight()).toBe("440,160 440,300 360,300 360,160");
+    expect(run()).toBe("140");
+    move(1, 400, 328, { pointerType });
+    expect(highlight()).toBe("440,160 440,328 360,328 360,160");
+    up(1, 400, 328, pointerType);
+    expect(run()).toBe("168");
+
+    down(1, 80, 120, { pointerType });
+    expect(picker.value).toBe("original");
+    expect(highlight()).toBe("80,80 360,80 360,160 80,160");
+    up(1, 80, 120, pointerType);
+    expect(run()).toBe("280");
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("explains an unchanged Flight 2 fit and steps its free end by one tread", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        {
+          treadCount: 7,
+          landing: { turn: 180, side: 1, depth: 120, offset: 120 },
+        },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 420, 180);
+    up(1, 420, 180);
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-0" },
+    });
+    const run = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    fireEvent.change(run, { target: { value: "200" } });
+    fireEvent.keyDown(run, { key: "Enter" });
+    expect(run.value).toBe("196");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 196 cm (7 treads).",
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.keyDown(run, { key: "ArrowUp" });
+    expect(run.value).toBe("224");
+    expect(stairs()).toEqual([stair]);
+    fireEvent.keyDown(run, { key: "Enter" });
+
+    expect(run.value).toBe("224");
+    expect(stairs()?.[0]).toMatchObject({
+      a: stair.a,
+      b: stair.b,
+      after: [{ ...stair.after![0], treadCount: 8 }],
+    });
+    expect(stairTerminal(stairs()![0], "b")).toMatchObject({
+      a: { x: 360, y: 240 },
+      b: { x: 136, y: 240 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("applies the nearest feasible original run length at its free end", () => {
+    const stair = loopingStair;
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 500, 120);
+    up(1, 500, 120);
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    fireEvent.change(input, { target: { value: "364" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input.value).toBe("336");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 336 cm (12 treads).",
+    );
+    expect(stairs()?.[0]).toEqual({
+      ...stair,
+      a: { x: 344, y: 120 },
+      treadCount: 12,
+    });
+    expect(stairTerminal(stairs()![0], "b")).toEqual(stairTerminal(stair, "b"));
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("fits the nearest feasible intermediate length through the field and handle", () => {
+    const stair = loopingStair;
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 500, 120);
+    up(1, 500, 120);
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-1" },
+    });
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    fireEvent.change(input, { target: { value: "252" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input.value).toBe("280");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 280 cm (10 treads).",
+    );
+    const edited = stairs()![0];
+    const branch = stairBranch(edited, "b");
+    expect(branch[0]).toEqual(stairBranch(stair, "b")[0]);
+    expect(branch[1].run).toMatchObject({
+      a: { x: 680, y: 340 },
+      b: { x: 400, y: 340 },
+      treadCount: 10,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()).toEqual([stair]);
+
+    const pointerType = "mouse";
+    down(1, 344, 340, { pointerType });
+    move(1, 428, 340, { pointerType });
+    expect(
+      canvas.querySelector(
+        'circle[data-stair-handle="resize"][cx="400"][cy="340"]',
+      ),
+    ).toBeTruthy();
+    expect(stairs()).toEqual([stair]);
+    up(1, 428, 340, pointerType);
+    expect(stairs()).toEqual([edited]);
+    expect(input.value).toBe("280");
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("fits a whole-tread run when applying the edit", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        {
+          treadCount: 7,
+          landing: { turn: 180, side: 1, depth: 120, offset: 120 },
+        },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 420, 180);
+    up(1, 420, 180);
+    const end = () =>
+      canvas
+        .querySelector('[data-stair-handle="endpoint"][cy="240"]')!
+        .getAttribute("cx");
+    expect(end()).toBe("164");
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-0" },
+    });
+    const run = screen.getByRole("spinbutton", { name: "Run length" });
+    fireEvent.change(run, { target: { value: "320" } });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(end()).toBe("164");
+    expect(stairs()).toEqual([stair]);
+    fireEvent.keyDown(run, { key: "Escape" });
+    fireEvent.blur(run);
+    expect(stairs()).toEqual([stair]);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.change(run, { target: { value: "320" } });
+    fireEvent.blur(run);
+    expect(end()).toBe("52");
+    expect(getStairRun(stairTerminal(stairs()![0], "b"))).toBe(308);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 308 cm (11 treads).",
+    );
+    expect(stairDepthReadout()).toBe("28 cm");
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("shows all flight handles and highlights and resizes one middle flight in either direction", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 4, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 2 },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 200, 120);
+    up(1, 200, 120);
+    const flight = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Flight",
+    });
+    const handles = () =>
+      canvas.querySelectorAll('circle[data-stair-handle="resize"]');
+    const grip = () => stairHandleCenter(handles()[0]);
+    const highlighted = () =>
+      canvas
+        .querySelector('[data-stair-part="active-flight"]')
+        ?.getAttribute("points");
+    expect(handles()).toHaveLength(2);
+    expect(grip()).toEqual({ x: 400, y: 300 });
+    expect(highlighted()).toBe("80,80 360,80 360,160 80,160");
+    fireEvent.change(flight, { target: { value: "b-0" } });
+    expect(handles()).toHaveLength(2);
+    expect(highlighted()).toBe("440,160 440,300 360,300 360,160");
+
+    const input = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Run length" });
+    fireEvent.change(input(), { target: { value: "166" } });
+    expect(grip()).toEqual({ x: 400, y: 300 });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(input().value).toBe("168");
+    expect(grip()).toEqual({ x: 400, y: 328 });
+    const afterField = stairs()![0];
+    expect(afterField.a).toEqual(stair.a);
+    expect(afterField.b).toEqual(stair.b);
+    expect(stairTerminal(afterField, "b").b).toEqual({ x: 192, y: 368 });
+
+    fireEvent.change(flight, { target: { value: "original" } });
+    const pointerType = "mouse";
+    down(1, 400, 328, { pointerType });
+    expect(flight.value).toBe("b-0");
+    move(1, 420, 356, { pointerType });
+    expect(grip()).toEqual({ x: 400, y: 356 });
+    expect(stairs()).toEqual([afterField]);
+    up(1, 420, 356, pointerType);
+    expect(input().value).toBe("196");
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 192, y: 396 });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()).toEqual([afterField]);
+    expect(grip()).toEqual({ x: 400, y: 328 });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
+    expect(grip()).toEqual({ x: 400, y: 160 });
+    const beforeTouch = stairs()![0];
+    down(1, 400, 160);
+    move(1, 400, 132);
+    expect(grip()).toEqual({ x: 400, y: 132 });
+    up(1, 400, 132);
+    expect(stairs()?.[0].a).toEqual({ x: 80, y: 92 });
+    expect(stairs()?.[0].b).toEqual({ x: 360, y: 92 });
+    expect(stairTerminal(stairs()![0], "b")).toEqual(
+      stairTerminal(beforeTouch, "b"),
+    );
+    expect(stairDepthReadout()).toBe("28 cm");
+    expect(input().value).toBe("224");
+    expect(loadPersistedHistory()?.past).toHaveLength(4);
   });
 
   it("hides a stale stair preview after trackpad pan and uses the updated endpoint", () => {
@@ -271,7 +1236,7 @@ describe("FloorPlan touch gestures", () => {
     down(1, 80, 120, { pointerType });
     up(1, 80, 120, pointerType);
     move(1, 280, 120, { pointerType, buttons: 0 });
-    expect(preview()).toBe("80,70 280,70 280,170 80,170");
+    expect(preview()).toBe("80,70 276,70 276,170 80,170");
 
     fireEvent.wheel(canvas, { deltaX: 100, clientX: 280, clientY: 120 });
     expect(view().panX).toBe(-100);
@@ -279,12 +1244,12 @@ describe("FloorPlan touch gestures", () => {
     expect(canvas.querySelector("[data-stair-start]")).toBeTruthy();
 
     move(1, 280, 120, { pointerType, buttons: 0 });
-    expect(preview()).toBe("80,70 380,70 380,170 80,170");
+    expect(preview()).toBe("80,70 388,70 388,170 80,170");
     down(1, 280, 120, { pointerType });
     up(1, 280, 120, pointerType);
     expect(stairs()?.[0]).toMatchObject({
       a: { x: 80, y: 120 },
-      b: { x: 380, y: 120 },
+      b: { x: 388, y: 120 },
     });
   });
 
@@ -300,12 +1265,12 @@ describe("FloorPlan touch gestures", () => {
     down(1, 16, 24, { pointerType });
     move(1, 20, 24, { pointerType });
     const preview = canvas.querySelector("[data-stair-draft] polygon");
-    expect(preview?.getAttribute("points")).toBe("80,70 100,70 100,170 80,170");
+    expect(preview?.getAttribute("points")).toBe("80,70 108,70 108,170 80,170");
 
     up(1, 20, 24, pointerType);
     expect(stairs()?.[0]).toMatchObject({
       a: { x: 80, y: 120 },
-      b: { x: 100, y: 120 },
+      b: { x: 108, y: 120 },
     });
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
     expect(loadPersistedHistory()?.past).toHaveLength(1);
@@ -337,8 +1302,56 @@ describe("FloorPlan touch gestures", () => {
     up(1, 280, 120, pointerType);
     expect(stairs()?.[0]).toMatchObject({
       a: { x: 80, y: 120 },
-      b: { x: 280, y: 120 },
+      b: { x: 276, y: 120 },
     });
+  });
+
+  it("keeps the click chain active across small pointer movement at low zoom", () => {
+    setup({ tool: "stairs" });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const pointerType = "mouse";
+    down(1, 16, 24, { pointerType });
+    up(1, 16, 24, pointerType);
+    down(1, 56, 24, { pointerType });
+    up(1, 56, 24, pointerType);
+    move(1, 75, 24, { pointerType, buttons: 0 });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeTruthy();
+    down(1, 75, 24, { pointerType });
+    move(1, 78, 24, { pointerType });
+    up(1, 78, 24, pointerType);
+    expect(stairs()).toHaveLength(1);
+    expect(stairs()?.[0].after).toHaveLength(1);
+    move(1, 100, 24, { pointerType, buttons: 0 });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeTruthy();
+  });
+
+  it("ends a rejected drag and clears a lost mouse press without trailing a preview", () => {
+    setup({ tool: "stairs" });
+    render(<Toolbar />);
+    const pointerType = "mouse";
+    down(1, 80, 120, { pointerType });
+    up(1, 80, 120, pointerType);
+    down(1, 280, 120, { pointerType });
+    up(1, 280, 120, pointerType);
+    // A drag that folds onto the incoming run cannot commit a straight continuation.
+    down(1, 280, 120, { pointerType });
+    move(1, 100, 120, { pointerType });
+    up(1, 100, 120, pointerType);
+    expect(screen.getByRole("status").textContent).toContain("Draw ahead");
+    move(1, 440, 120, { pointerType, buttons: 0 });
+    expect(canvas.querySelector("[data-stair-start]")).toBeNull();
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+
+    down(1, 280, 120, { pointerType });
+    move(1, 440, 120, { pointerType });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeTruthy();
+    move(1, 460, 120, { pointerType, buttons: 0 });
+    expect(canvas.querySelector("[data-stair-start]")).toBeNull();
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    expect(stairs()).toHaveLength(1);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
   it("keeps a stationary stair press as the first endpoint when the viewport changes", () => {
@@ -358,11 +1371,38 @@ describe("FloorPlan touch gestures", () => {
     up(1, 180, 120);
     expect(stairs()?.[0]).toMatchObject({
       a: { x: 80, y: 120 },
-      b: { x: 280, y: 120 },
+      b: { x: 276, y: 120 },
     });
   });
 
-  it("cancels stairs on Escape, tool changes and interrupted touch drags", () => {
+  it.each([
+    "Wall",
+    "Stairs",
+  ])("keeps the active %s drawing point across a tool switch", (tool) => {
+    setup();
+    render(<Toolbar />);
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    click(tool);
+    tap(100, 220);
+    click("Select");
+    expect(canvas.querySelector("[data-stair-start]")).toBeNull();
+    click(tool);
+    tap(260, 220);
+    const drawn = tool === "Wall" ? walls() : stairs();
+    expect(drawn).toHaveLength(1);
+    expect(drawn?.[0]).toMatchObject({
+      a: { x: 100, y: 220 },
+      b: { x: tool === "Wall" ? 260 : 268, y: 220 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("cancels stairs on Escape and interrupted touch drags", () => {
     setup();
     render(<Toolbar />);
     const stairsTool = screen.getByRole("button", { name: "Stairs" });
@@ -379,8 +1419,7 @@ describe("FloorPlan touch gestures", () => {
     expect(properties()).toBeNull();
     tap(280, 120);
     expect(stairs()).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    fireEvent.click(stairsTool);
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(properties()).toBeNull();
     down(1, 80, 120);
     move(1, 280, 120);
@@ -396,7 +1435,7 @@ describe("FloorPlan touch gestures", () => {
     tap(220, 220);
     expect(stairs()?.[0]).toMatchObject({
       a: { x: 100, y: 220 },
-      b: { x: 220, y: 220 },
+      b: { x: 212, y: 220 },
     });
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
@@ -451,16 +1490,25 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
 
     down(1, 320, 180);
+    up(1, 320, 180);
+    move(1, 120, 420, { pointerType: "mouse", buttons: 0 });
+    expect(stairs()?.[0].b).toEqual({ x: 320, y: 180 });
+    expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+
+    down(1, 320, 180);
     move(1, 120, 420);
-    expect(footprint()).toBe("160,180 160,420 80,420 80,180");
+    expect(footprint()).toBe("160,180 160,430 80,430 80,180");
     expect(stairs()?.[0].b).toEqual({ x: 320, y: 180 });
     up(1, 120, 420);
-    expect(stairs()?.[0].b).toEqual({ x: 120, y: 420 });
+    expect(stairs()?.[0].b).toEqual({ x: 120, y: 430 });
 
-    down(1, 120, 420);
+    expect(stairTreadDepth(stairs()![0])).toBe(25);
+
+    down(1, 120, 430);
     move(1, 120, 180);
     up(1, 120, 180);
-    expect(stairs()?.[0].b).toEqual({ x: 120, y: 420 });
+    expect(stairs()?.[0].b).toEqual({ x: 120, y: 430 });
     expect(loadPersistedHistory()?.past).toHaveLength(2);
 
     const changeProperty = (name: string, value: string) => {
@@ -470,8 +1518,8 @@ describe("FloorPlan touch gestures", () => {
     };
     changeProperty("Flight width", "120");
     changeProperty("Run length", "300");
-    changeProperty("Tread count", "6");
-    changeProperty("Tread count", "6.5");
+    changeProperty("Flight tread count", "6");
+    changeProperty("Flight tread count", "6.5");
     expect(
       symbol().querySelectorAll('[data-stair-part="treads"] polyline'),
     ).toHaveLength(5);
@@ -505,7 +1553,107 @@ describe("FloorPlan touch gestures", () => {
     expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
   });
 
-  it("resizes a diagonal stair to the minimum run in Properties", () => {
+  it("updates the depth and treads after applying a straight flight's count", () => {
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [straightStair] },
+    });
+    render(<Toolbar />);
+    down(1, 180, 120);
+    up(1, 180, 120);
+    const input = screen.getByRole("spinbutton", {
+      name: "Flight tread count",
+    });
+    expect(stairDepthReadout()).toBe("25 cm");
+    fireEvent.change(input, { target: { value: "10" } });
+    expect(stairDepthReadout()).toBe("25 cm");
+    expect(
+      canvas.querySelectorAll('[data-stair-part="treads"] polyline'),
+    ).toHaveLength(7);
+    expect(stairs()?.[0].treadCount).toBe(8);
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(stairDepthReadout()).toBe("25 cm");
+    expect(
+      canvas.querySelectorAll('[data-stair-part="treads"] polyline'),
+    ).toHaveLength(7);
+    fireEvent.change(input, { target: { value: "10" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(stairDepthReadout()).toBe("20 cm");
+    expect(
+      canvas.querySelectorAll('[data-stair-part="treads"] polyline'),
+    ).toHaveLength(9);
+    expect(stairs()?.[0]).toEqual({ ...straightStair, treadCount: 10 });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("clamps a typed landing depth to the stair width and accepts a larger depth", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      after: [
+        {
+          treadCount: 6,
+          landing: { turn: 180, side: 1, depth: 100, offset: 120 },
+        },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 320, 180);
+    up(1, 320, 180);
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-0" },
+    });
+    const field = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Landing depth",
+    });
+    fireEvent.change(field, { target: { value: "60" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(stairs()?.[0].after?.[0].landing).toMatchObject({ depth: 80 });
+    expect(field.value).toBe("80");
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+
+    fireEvent.change(field, { target: { value: "140" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(stairs()?.[0].after?.[0].landing).toMatchObject({ depth: 140 });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("keeps an off-grid square landing on drag release", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      width: 90,
+      after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 105 } }],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 320, 120);
+    up(1, 320, 120);
+
+    const join = () =>
+      stairHandleCenter(
+        canvas.querySelector('rect[data-stair-handle="join"]')!,
+      );
+    expect(join()).toEqual({ x: 340, y: 120 });
+    down(1, 340, 120);
+    move(1, 320, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
+    move(1, 300, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
+    up(1, 300, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
+    expect(stairs()?.[0].after?.[0].landing).toMatchObject({ depth: 90 });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("resizes a diagonal stair to one tread in Properties", () => {
     const stair = { ...straightStair, b: { x: 200, y: 280 } };
     setup({
       tool: "select",
@@ -522,17 +1670,22 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     const resized = stairs()![0];
-    expect(getStairRun(resized)).toBeCloseTo(1, 12);
+    expect(getStairRun(resized)).toBeCloseTo(25, 12);
     expect(resized.a).toEqual(stair.a);
-    expect(input.value).toBe("1");
+    expect(resized.treadCount).toBe(1);
+    expect(input.value).toBe("25");
     expect(loadPersistedHistory()?.present.stairs).toEqual([resized]);
   });
 
   it("combines stairs with walls and outlines in marquee, additive drag, nudge and deletion", () => {
+    const connected: Staircase = {
+      ...straightStair,
+      after: [{ treadCount: 6, landing: { turn: 90, side: -1, depth: 80 } }],
+    };
     const plan: Plan = {
       ...createInitialPlan(),
       walls: [wall(60, 300, 320, 300, "wall")],
-      stairs: [straightStair],
+      stairs: [connected],
       outdoorOutlines: [
         {
           id: "path",
@@ -574,7 +1727,7 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" });
     const moved = useApp.getState().plan;
     expect(moved.stairs?.[0]).toEqual({
-      ...straightStair,
+      ...connected,
       a: { x: 140, y: 140 },
       b: { x: 340, y: 140 },
     });

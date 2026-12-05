@@ -1,10 +1,18 @@
-import type { MeasurementSystem, StairFlight } from "@app/schema";
+import { formatSystemLength } from "@app/format";
+import type { MeasurementSystem, Staircase } from "@app/schema";
 import { useApp } from "@app/store";
 import {
+  fitStairTreads,
+  ORIGINAL_STAIR_RUN,
+  type StairEdit,
+  stairTreadCountRange,
+} from "@geometry/stairEdits";
+import {
   getStairRun,
-  isValidTreadCount,
   MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
+  stairBranch,
+  stairTreadDepth,
 } from "@geometry/stairs";
 import { useRef, useState } from "react";
 import { parseDraft } from "./draftField";
@@ -16,42 +24,164 @@ export function StairOptions({
   stair,
   system,
 }: {
-  stair: StairFlight;
+  stair: Staircase;
   system: MeasurementSystem;
 }) {
   const update = useApp((s) => s.updateStair);
+  const pickedRun = useApp((s) => s.selectedStairRun);
+  const selectRun = useApp((s) => s.selectStairRun);
+  const runs = [
+    ...stairBranch(stair, "a")
+      .map(({ run, extension }, index) => ({
+        key: `a-${index}`,
+        ref: { end: "a" as const, index },
+        run,
+        landing: extension.landing,
+      }))
+      .reverse(),
+    {
+      key: "original",
+      ref: ORIGINAL_STAIR_RUN,
+      run: stair,
+      landing: undefined,
+    },
+    ...stairBranch(stair, "b").map(({ run, extension }, index) => ({
+      key: `b-${index}`,
+      ref: { end: "b" as const, index },
+      run,
+      landing: extension.landing,
+    })),
+  ];
+  if (stair.upTo === "a") runs.reverse();
+  const selected =
+    runs.find(
+      ({ ref }) => ref.end === pickedRun.end && ref.index === pickedRun.index,
+    ) ?? runs.find(({ key }) => key === "original")!;
+  const { run, ref, landing } = selected;
+  const countRange = stairTreadCountRange(stair, run.treadCount);
+  const sharedDepth = stairTreadDepth(stair);
+  const displayedDepth =
+    system === "metric"
+      ? `${Number(sharedDepth.toFixed(2))} cm`
+      : formatSystemLength(sharedDepth, system);
+  const nudgeRun = (length: number, direction: 1 | -1) =>
+    Math.max(
+      fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
+      Math.min(
+        MAX_STAIR_TREADS,
+        fitStairTreads(length, sharedDepth) + direction,
+      ),
+    ) * sharedDepth;
+  const field = (
+    id: string,
+    label: string,
+    lengthCm: number,
+    minCm: number,
+    toEdit: (value: number) => StairEdit,
+    nudge?: typeof nudgeRun,
+  ) => (
+    <LengthField
+      key={id}
+      id={id}
+      label={label}
+      lengthCm={Number(lengthCm.toFixed(4))}
+      minCm={minCm}
+      system={system}
+      precise
+      nudge={nudge}
+      onCommit={(value) => update(stair.id, toEdit(value))}
+    />
+  );
   return (
     <>
-      <LengthField
-        id="stair-width-input"
-        label="Flight width"
-        lengthCm={stair.width}
-        minCm={MIN_STAIR_DIMENSION}
-        system={system}
-        onCommit={(width) => update(stair.id, { width })}
-      />
-      <LengthField
-        id="stair-run-input"
-        label="Run length"
-        lengthCm={getStairRun(stair)}
-        minCm={MIN_STAIR_DIMENSION}
-        system={system}
-        onCommit={(run) => update(stair.id, { run })}
-      />
+      {field(
+        "stair-width-input",
+        "Flight width",
+        stair.width,
+        MIN_STAIR_DIMENSION,
+        (value) => ({ kind: "width", value }),
+      )}
+      <div className={styles.optionGroup}>
+        <span>Tread depth</span>
+        <span data-stair-tread-depth>{displayedDepth}</span>
+      </div>
+      {runs.length > 1 && (
+        <div className={styles.optionGroup}>
+          <label htmlFor="stair-flight">Flight</label>
+          <select
+            id="stair-flight"
+            className={styles.flightInput}
+            value={selected.key}
+            onChange={(event) =>
+              selectRun(runs.find(({ key }) => key === event.target.value)!.ref)
+            }
+          >
+            {runs.map(({ key }, index) => (
+              <option key={key} value={key}>
+                Flight {index + 1}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {field(
+        `stair-run-${selected.key}`,
+        "Run length",
+        getStairRun(run),
+        MIN_STAIR_DIMENSION,
+        (value) => ({ kind: "run", ref, value }),
+        nudgeRun,
+      )}
       <TreadCountField
-        count={stair.treadCount}
-        onCommit={(treadCount) => update(stair.id, { treadCount })}
+        key={selected.key}
+        count={run.treadCount}
+        step={countRange.step}
+        max={countRange.step * countRange.maxMultiplier}
+        onCommit={(value) => update(stair.id, { kind: "count", ref, value })}
       />
+      {landing && ref.index !== undefined && (
+        <>
+          {field(
+            `stair-landing-depth-${selected.key}`,
+            "Landing depth",
+            landing.depth,
+            MIN_STAIR_DIMENSION,
+            (value) => ({
+              kind: "landing",
+              ref: { end: ref.end, index: ref.index! },
+              dimension: "depth",
+              value,
+            }),
+          )}
+          {landing.turn === 180 &&
+            field(
+              `stair-landing-offset-${selected.key}`,
+              "Return offset",
+              landing.offset,
+              MIN_STAIR_DIMENSION,
+              (value) => ({
+                kind: "landing",
+                ref: { end: ref.end, index: ref.index! },
+                dimension: "offset",
+                value,
+              }),
+            )}
+        </>
+      )}
     </>
   );
 }
 
 function TreadCountField({
   count,
+  step,
+  max,
   onCommit,
 }: {
   count: number;
-  onCommit: (count: number) => void;
+  step: number;
+  max: number;
+  onCommit: (count: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const dirty = useRef(false);
@@ -60,11 +190,10 @@ function TreadCountField({
     setDraft(null);
   };
   const commit = () => {
-    if (!dirty.current) return;
-    const value = parseDraft(draft ?? "", 1);
+    if (!dirty.current || draft === null) return;
+    const next = parseDraft(draft, 1);
     finish();
-    if (value !== null && value !== count && isValidTreadCount(value))
-      onCommit(value);
+    onCommit(next);
   };
   const fieldRef = useCommitOnClickAway(commit);
 
@@ -79,15 +208,15 @@ function TreadCountField({
         commit();
       }}
     >
-      <label htmlFor="stair-treads-input">Tread count</label>
+      <label htmlFor="stair-treads-input">Flight tread count</label>
       <input
         id="stair-treads-input"
         className={styles.lengthInput}
         type="number"
         inputMode="numeric"
-        min={1}
-        max={MAX_STAIR_TREADS}
-        step={1}
+        min={step}
+        max={max}
+        step={step}
         value={draft ?? count}
         onChange={(event) => {
           dirty.current = true;

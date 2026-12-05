@@ -7,7 +7,12 @@ import {
   loadPersistedHistory,
   savePersistedHistory,
 } from "./persistence";
-import { createInitialPlan, type Plan, type StairFlight } from "./schema";
+import {
+  createInitialPlan,
+  type Plan,
+  type Staircase,
+  type StairFlight,
+} from "./schema";
 
 /** Minimal in-memory localStorage stand-in for the node test environment. */
 function makeStorage(overrides: Partial<Storage> = {}): Storage {
@@ -99,6 +104,61 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(redo(redo(loadPersistedHistory()!)).present.stairs).toEqual(
       restored.present.stairs,
     );
+  });
+
+  it("replays legacy field patches before and after extending a reloaded stair", () => {
+    const plan = createInitialPlan();
+    const flight: StairFlight = {
+      id: "original",
+      a: { x: 0, y: 0 },
+      b: { x: 280, y: 0 },
+      width: 80,
+      treadCount: 10,
+      upTo: "b",
+    };
+    const placed = commit(createHistory(plan), { ...plan, stairs: [flight] });
+    const resized = commit(placed, {
+      ...placed.present,
+      stairs: [{ ...flight, b: { x: 336, y: 0 }, treadCount: 12 }],
+    });
+    const reversed = commit(resized, {
+      ...resized.present,
+      stairs: [{ ...resized.present.stairs![0], upTo: "a" }],
+    });
+    savePersistedHistory(undo(reversed));
+    const legacy = loadPersistedHistory()!;
+    expect(legacy.past.at(-1)?.map(({ path }) => path)).toEqual(
+      expect.arrayContaining(["/stairs/0/b/x", "/stairs/0/treadCount"]),
+    );
+    expect(legacy.future.at(-1)).toContainEqual({
+      op: "replace",
+      path: "/stairs/0/upTo",
+      value: "a",
+    });
+    const restored = redo(legacy);
+    expect(restored.present.stairs).toEqual(reversed.present.stairs);
+    const connected: Staircase = {
+      ...restored.present.stairs![0],
+      after: [
+        {
+          treadCount: 11,
+          landing: { turn: 180, side: 1, depth: 140, offset: 120 },
+        },
+      ],
+    };
+    const extended = commit(restored, {
+      ...restored.present,
+      stairs: [connected],
+    });
+    savePersistedHistory(extended);
+    const reloaded = loadPersistedHistory()!;
+    expect(reloaded.present.stairs).toEqual([connected]);
+    const old = undo(undo(undo(reloaded)));
+    expect(old.present.stairs).toEqual([flight]);
+    savePersistedHistory(old);
+    expect(redo(redo(redo(loadPersistedHistory()!))).present.stairs).toEqual([
+      connected,
+    ]);
   });
 
   it("rejects an invalid flight in a restored history patch", () => {

@@ -13,7 +13,8 @@ import {
   type PlanLabel,
   type Point,
   type RoomName,
-  type StairFlight,
+  type Staircase,
+  type StairExtension,
   type Wall,
   type WallAttachment,
 } from "./schema";
@@ -82,7 +83,35 @@ function asRoomName(v: unknown, i: number): RoomName {
   return { anchor: asPoint(v.anchor, `roomNames[${i}].anchor`), name: v.name };
 }
 
-function asStair(v: unknown, index: number): StairFlight {
+function asStairExtensions(raw: unknown, where: string): StairExtension[] {
+  if (!Array.isArray(raw))
+    throw new PlanParseError(`${where} must be an array`);
+  return raw.map((entry, index) => {
+    const location = `${where}[${index}]`;
+    if (!isObject(entry) || !isFiniteNumber(entry.treadCount))
+      throw new PlanParseError(`${location} must have a tread count`);
+    const { landing, treadCount } = entry;
+    if (landing === undefined) return { treadCount };
+    if (
+      !isObject(landing) ||
+      (landing.side !== -1 && landing.side !== 1) ||
+      !isFiniteNumber(landing.depth)
+    )
+      throw new PlanParseError(`${location} has an invalid landing`);
+    const { side, turn, depth } = landing;
+    if (turn === 90) return { treadCount, landing: { side, turn, depth } };
+    if (turn === 180 && isFiniteNumber(landing.offset))
+      return {
+        treadCount,
+        landing: { side, turn, depth, offset: landing.offset },
+      };
+    throw new PlanParseError(
+      `${location} has an invalid turn or return offset`,
+    );
+  });
+}
+
+function asStair(v: unknown, index: number): Staircase {
   const where = `stairs[${index}]`;
   if (
     !isObject(v) ||
@@ -96,20 +125,26 @@ function asStair(v: unknown, index: number): StairFlight {
       `${where} must have an id, width, tread count and upward endpoint`,
     );
   }
-  const stair: StairFlight = {
+  const stair: Staircase = {
     id: v.id,
     a: asPoint(v.a, `${where}.a`),
     b: asPoint(v.b, `${where}.b`),
     width: v.width,
     treadCount: v.treadCount,
     upTo: v.upTo,
+    ...(v.before === undefined
+      ? {}
+      : { before: asStairExtensions(v.before, `${where}.before`) }),
+    ...(v.after === undefined
+      ? {}
+      : { after: asStairExtensions(v.after, `${where}.after`) }),
   };
   if (!isValidStair(stair))
-    throw new PlanParseError(`${where} has invalid flight geometry`);
+    throw new PlanParseError(`${where} has invalid staircase geometry`);
   return stair;
 }
 
-export function coerceStairs(raw: unknown): StairFlight[] | undefined {
+export function coerceStairs(raw: unknown): Staircase[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw))
     throw new PlanParseError('"stairs" must be an array.');

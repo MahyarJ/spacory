@@ -1,4 +1,4 @@
-import { isDoor, type Plan } from "@app/schema";
+import { isDoor, type Plan, type Point } from "@app/schema";
 import { getPlanBounds } from "./bounds";
 import {
   FIXTURE_STROKE_WIDTH,
@@ -114,12 +114,23 @@ export function buildExportSvg(
 
   const stairShapes = plan.stairs
     ?.map((stair) => {
-      const { footprint, treads, arrow } = getStairGeometry(stair);
+      const { footprint, boundary, treads, joins, arrow } =
+        getStairGeometry(stair);
+      const lines = (segments: Point[][]) =>
+        segments
+          .map((line) => `<polyline points="${polygonToPoints(line)}" />`)
+          .join("");
+      const outline = boundary.length
+        ? `<g data-stair-part="footprint">${lines(boundary)}</g>`
+        : `<polygon data-stair-part="footprint" points="${polygonToPoints(footprint)}" />`;
       return (
-        `<g><polygon data-stair-part="footprint" points="${polygonToPoints(footprint)}" />` +
-        `<g data-stair-part="treads" stroke-width="${STAIR_TREAD_STROKE_WIDTH}">${treads.map((line) => `<polyline points="${polygonToPoints(line)}" />`).join("")}</g>` +
+        `<g>${outline}` +
+        `<g data-stair-part="treads" stroke-width="${STAIR_TREAD_STROKE_WIDTH}">${lines(treads)}</g>` +
+        (joins.length
+          ? `<g data-stair-part="joins" stroke-width="${STAIR_TREAD_STROKE_WIDTH}">${lines(joins)}</g>`
+          : "") +
         `<g data-stair-part="direction" stroke-width="${arrow.strokeWidth}"><circle cx="${arrow.tail.x}" cy="${arrow.tail.y}" r="${arrow.radius}" />` +
-        `<polyline points="${polygonToPoints(arrow.shaft)}" /><polyline points="${polygonToPoints(arrow.head)}" /></g></g>`
+        `${lines([arrow.shaft, arrow.head])}</g></g>`
       );
     })
     .join("");

@@ -29,12 +29,36 @@ connected room structures.
   Moving a wall away reveals the outline in place. Selected outlines show
   their full shape while editing. Fit, autosave, and JSON include outlines.
   Rooms and their areas are calculated from walls.
-- **Stairs** — choose **Stairs**, then click or tap the two ends of the flight
-  or drag from one end to the other. The arrow points up in the drawing
-  direction. Press Esc to cancel an unfinished flight.
-  In **Select**, drag the flight to move it, drag either endpoint to resize or
-  rotate it, or use **Properties** to edit flight width, run length, and tread
-  count or reverse the arrow.
+- **Stairs** — choose **Stairs**, then click or tap to anchor and place a flight.
+  Keep placing points to extend the same stair, or press and drag to place one
+  addition and finish. Press Esc or choose **Finish stair** to clear the
+  drawing point. Switching tools pauses the chain at that point. To resume a
+  finished chain, tap a marked stair end with **Stairs** active.
+  Place the next point ahead to continue straight, to the side for a 90° turn,
+  or to the side and back for a 180° return. The preview shows the inferred
+  landing and lets you adjust its dimensions in **Properties**. A return
+  starts with one flight width of depth and space for two side-by-side flights.
+  If a landing would shorten a flight, the preview shows the shorter run.
+  Click or tap the marked point again to confirm, or place a different point
+  to revise the turn.
+  New stairs use a tread depth of 28 cm (about 11 in). Dragging or resizing
+  fits the nearest whole number of treads, rounding ties down. Extending an
+  existing stair uses its saved tread depth. A 320 cm request at 28 cm per tread
+  produces 11 treads over 308 cm, so an endpoint can land off the grid.
+  In **Select**, move the whole stair or drag an endpoint or landing handle.
+  Use **Properties** to edit the width, runs, landings, and tread count, or
+  to reverse the ascent arrow. Field edits apply on Enter or when you leave
+  the field. Use the Up and Down arrow keys in Run length to add or remove a
+  whole tread. Properties shows the fitted length after you apply an edit.
+  Resizing fits the closest whole-tread length that avoids overlap, with
+  the shorter length preferred at a tie.
+  The selected staircase shows a round handle at each intermediate flight's
+  uphill edge and a square handle at each landing's arrow bend. Use **Flight**
+  to highlight a flight. Run length and the round handle keep its lower end
+  fixed and shift the upper end and connected flights as a group.
+  **Flight tread count** is for the picked flight. Applying it updates the
+  shared, read-only Tread depth and keeps every run length fixed.
+  A landing snaps to the full flight width even between grid lines.
   Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
   SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners

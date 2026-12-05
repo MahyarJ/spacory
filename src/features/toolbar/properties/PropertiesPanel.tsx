@@ -24,6 +24,7 @@ import { flushSync } from "react-dom";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { RoomNameOptions } from "./RoomNameOptions";
+import { StairDrawOptions } from "./StairDrawOptions";
 import { StairOptions } from "./StairOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
 import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
@@ -31,6 +32,8 @@ import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
+  const stairDraw = useApp((s) => s.stairDraw);
+  const stairMessage = useApp((s) => s.stairMessage);
   const selectedStairs = useApp((s) => s.selectedStairs);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
@@ -98,6 +101,7 @@ export function PropertiesPanel() {
 
   if (
     tool !== "wall" &&
+    !(tool === "stairs" && (stairDraw?.connection || stairMessage)) &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
     return null;
@@ -111,6 +115,7 @@ export function PropertiesPanel() {
     >
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
+        {tool === "stairs" && <StairDrawOptions />}
         {selectedStair && (
           <StairOptions
             key={selectedStair.id}
@@ -219,10 +224,15 @@ export function PropertiesPanel() {
               selectedStair &&
               (() =>
                 updateStair(selectedStair.id, {
-                  upTo: selectedStair.upTo === "a" ? "b" : "a",
+                  kind: "reverse",
                 }))
             }
           />
+        )}
+        {selectedStair && stairMessage && (
+          <small className={styles.stairHint} role="status">
+            {stairMessage}
+          </small>
         )}
       </div>
       {selectedWall && <WallResizeStatus />}

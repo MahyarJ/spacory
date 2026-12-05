@@ -1060,3 +1060,47 @@ treads, and centerline arrow. The open tail circle and open arrowhead follow
 the ascent convention in [ISO 7519](https://www.iso.org/obp/ui/#iso:std:iso:7519:ed-3:v1:en).
 The symbol shows the full flight. Fit uses its footprint, and room detection
 continues to use wall topology.
+
+## Continuous stair geometry and legacy history
+
+A staircase retains its original flight's endpoints, width, count and ascent
+end. Optional extensions describe whole-tread runs and flat landings outward
+from either end of that flight. Keeping the original fields and their meanings
+lets saved undo and redo patches replay against straight stairs. Deriving joined
+positions from the original flight keeps each landing attached during edits and
+lets canvas, hit testing, bounds and image export read the same geometry.
+
+The outgoing point selects the turn in the incoming flight's frame. Forward
+points extend along its axis, points to the side form a quarter turn, and
+points far enough back to fit another tread can form a return. A quarter turn
+extends forward by a flight width for a perpendicular target, including
+small deviations caused by snapping. A target farther back can call for
+shortening the incoming flight, which requires confirmation. A return starts
+with one flight width of depth and two flight widths across. Its depth and
+offset can be adjusted in the preview.
+
+While drawing a continuation, the editor overlays the proposed flight and
+landing on the committed footprint. If the incoming flight needs shortening,
+the editor shows the full proposed staircase with the shortened footprint,
+treads, and ascent route. Confirmation applies that geometry in one step.
+
+New stairs start at 28 cm per tread. Drawing and resizing fit whole treads
+at the existing depth, including when extending a stair saved with a different
+depth. Free-end edits fit the closest whole-tread length that avoids overlap.
+Editing tread count holds the run lengths in place and updates the
+read-only depth. Multiplying the current depth by the greatest common divisor
+of the counts gives the largest shared depth that fits all flights.
+
+Stair property fields apply on Enter or blur, like opening width. The canvas
+and tread depth readout use the committed plan. Drawing and direct handle
+drags still show live geometry so users can place the flight or landing.
+
+An intermediate flight resizes from its uphill end. The lower join stays in
+place, and the geometry above the flight moves as a group. If an overlap
+blocks the requested length, the editor checks both shorter and longer
+whole-tread lengths in order of distance. The selected
+staircase shows a round handle at the center of each intermediate flight's
+uphill edge and a square handle at each landing's arrow bend. For a return,
+the square goes at the bend beside the return flight. The Flight picker
+highlights its footprint on the canvas. The count field belongs to that
+flight, and the shared tread depth appears above the picker.

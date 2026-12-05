@@ -33,6 +33,10 @@
 
 .lengthInput {
   width: 72px;
+}
+
+.lengthInput,
+.flightInput {
   min-height: var(--sp-toolbar-button-height);
   padding: 4px 8px;
   border: 1px solid var(--sp-text);
@@ -44,6 +48,10 @@
 .unit {
   font-size: 12px;
   opacity: 0.8;
+}
+
+.stairHint {
+  font-size: 12px;
 }
 
 .resizeSummary {
@@ -92,6 +100,7 @@
 
 @media (pointer: coarse) {
   .lengthInput,
+  .flightInput,
   .actionButton {
     min-height: var(--sp-touch-target);
   }

@@ -4,7 +4,7 @@ import {
   type Outline,
   type PlanLabel,
   type Point,
-  type StairFlight,
+  type Staircase,
   type Wall,
 } from "@app/schema";
 import {
@@ -80,9 +80,16 @@ import {
 } from "@geometry/rooms";
 import { applyInverseViewTransform, snapToGrid } from "@geometry/snap";
 import {
-  DEFAULT_STAIR,
+  pickStairDrawStart,
+  previewStairDraw,
+  previewStairEdit,
+  type StairHandleRef,
+  sameStairPoint,
+  stairHandles,
+} from "@geometry/stairEdits";
+import {
+  getStairRun,
   hitStair,
-  isValidStair,
   stairHandleRadius,
   stairIntersectsRect,
 } from "@geometry/stairs";
@@ -118,7 +125,13 @@ import { PlanLabelsLayer } from "./PlanLabelsLayer";
 import { RoomFocusLayer } from "./RoomFocusLayer";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
-import { StairEndpointHandles, StairSymbol, StairsLayer } from "./StairsLayer";
+import {
+  StairContinuationHandles,
+  StairDrawMarkers,
+  StairEndpointHandles,
+  StairSymbol,
+  StairsLayer,
+} from "./StairsLayer";
 import { useCanvasWheel } from "./useCanvasWheel";
 import {
   WALL_ENDPOINT_RADIUS,
@@ -172,8 +185,9 @@ type StairPress = { pointerId: number; client: Point } & (
     }
   | {
       kind: "endpoint";
-      stair: StairFlight;
-      end: "a" | "b";
+      stair: Staircase;
+      handle: StairHandleRef;
+      point: Point;
       grabWorld: Point;
       snap: boolean;
     }
@@ -343,17 +357,21 @@ export function FloorPlan() {
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
       : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
-  const stairStart = useApp((s) => s.stairStart);
-  const setStairStart = useApp((s) => s.setStairStart);
-  const [stairPreview, setStairPreview] = useState<StairFlight>();
+  const stairDraw = useApp((s) => s.stairDraw);
+  const selectedStairRun = useApp((s) => s.selectedStairRun);
+  const setStairDraw = useApp((s) => s.setStairDraw);
+  const [stairDrag, setStairDrag] =
+    useState<ReturnType<typeof previewStairEdit>>();
+  const stairPreview =
+    stairDrag && "stair" in stairDrag ? stairDrag.stair : undefined;
   const clearStairPress = useCallback(() => {
     stairPressRef.current = null;
-    setStairPreview(undefined);
+    setStairDrag(undefined);
   }, []);
   const clearStairGesture = useCallback(() => {
     clearStairPress();
-    setStairStart(null);
-  }, [clearStairPress, setStairStart]);
+    setStairDraw(null);
+  }, [clearStairPress, setStairDraw]);
   const outlinePressRef = useRef<OutlinePress | null>(null);
   const [outlinePreview, setOutlinePreview] = useState<Outline>();
   const editedOutline =
@@ -423,7 +441,8 @@ export function FloorPlan() {
     () =>
       useApp.subscribe((state, previous) => {
         const viewportChanged = state.view !== previous.view;
-        if (viewportChanged && state.tool === "stairs") setCursor(null);
+        if (viewportChanged && state.tool === "stairs")
+          state.pointStairDraw(undefined);
         if (
           viewportChanged ||
           state.tool !== previous.tool ||
@@ -439,7 +458,9 @@ export function FloorPlan() {
         if (
           state.tool !== previous.tool ||
           state.selectedStairs !== previous.selectedStairs ||
-          (state.stairStart === null && previous.stairStart !== null) ||
+          (state.stairDraw === null && previous.stairDraw !== null) ||
+          (state.plan.stairs !== previous.plan.stairs &&
+            stairPressRef.current?.kind === "draw") ||
           (stairPressRef.current?.kind === "endpoint" &&
             (viewportChanged || state.plan.stairs !== previous.plan.stairs))
         )
@@ -614,9 +635,31 @@ export function FloorPlan() {
     window.addEventListener("keyup", onKeyUp, true);
     const onBlur = () => {
       releaseSpace();
+      const state = useApp.getState();
+      if (
+        state.tool === "stairs" ||
+        stairPressRef.current?.kind === "endpoint"
+      ) {
+        const surface = svgRef.current;
+        const activePointers = [...pointers.current.keys()];
+        pointers.current.clear();
+        pinch.current = null;
+        multiTouch.current = false;
+        panPointer.current = null;
+        if (state.isPanning) state.setIsPanning(false);
+        for (const id of activePointers) {
+          if (surface?.hasPointerCapture(id)) surface.releasePointerCapture(id);
+        }
+      }
       cancelDrawnSelectionDrag();
       clearOutlinePress();
-      clearStairGesture();
+      clearStairPress();
+      if (state.stairDraw?.target)
+        state.setStairDraw({
+          ...state.stairDraw,
+          target: undefined,
+          confirmation: undefined,
+        });
       setOutlineCursor(null);
     };
     window.addEventListener("blur", onBlur);
@@ -625,7 +668,12 @@ export function FloorPlan() {
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("blur", onBlur);
     };
-  }, [cancelDrawnSelectionDrag, clearOutlinePress, clearStairGesture]);
+  }, [
+    cancelDrawnSelectionDrag,
+    clearOutlinePress,
+    clearStairGesture,
+    clearStairPress,
+  ]);
 
   const toWorld = (clientX: number, clientY: number) => {
     return applyInverseViewTransform(
@@ -890,16 +938,16 @@ export function FloorPlan() {
     )
       return;
     const world = toWorld(event.clientX, event.clientY);
-    const endpoint = press.stair[press.end];
+    const endpoint = press.point;
     const target = {
       x: endpoint.x + (world.x - press.grabWorld.x),
       y: endpoint.y + (world.y - press.grabWorld.y),
     };
-    const candidate = {
-      ...press.stair,
-      [press.end]: press.snap ? snapToGrid(target, plan.meta.gridSize) : target,
-    };
-    if (isValidStair(candidate)) return candidate;
+    return {
+      kind: "handle",
+      ref: press.handle,
+      target: press.snap ? snapToGrid(target, plan.meta.gridSize) : target,
+    } as const;
   };
 
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
@@ -938,20 +986,36 @@ export function FloorPlan() {
 
     if (tool === "stairs") {
       if (e.button === 0) {
-        const start = stairStart ?? snapToGrid(world, plan.meta.gridSize);
+        const snapped = snapToGrid(world, plan.meta.gridSize);
+        const point = e.altKey ? world : snapped;
+        const draw =
+          stairDraw ??
+          pickStairDrawStart(
+            plan,
+            world,
+            point,
+            outlineHitTolerance(e.pointerType, view.scale),
+          );
+        const startsAtAnchor =
+          !stairDraw ||
+          sameOutlinePoint(snapped, snapToGrid(draw.point, plan.meta.gridSize));
         stairPressRef.current = {
           kind: "draw",
           pointerId: e.pointerId,
           client: { x: e.clientX, y: e.clientY },
-          start,
-          continuing: stairStart !== null,
-          shortDragDistance: Math.max(
-            MIN_STAIR_DRAG_DISTANCE,
-            (plan.meta.gridSize * view.scale) / 2,
-          ),
+          start: point,
+          continuing: stairDraw !== null,
+          // A short drag can start at the anchor. A click farther along an
+          // existing chain gets the full tap tolerance before ending the draw.
+          shortDragDistance: startsAtAnchor
+            ? Math.max(
+                MIN_STAIR_DRAG_DISTANCE,
+                (plan.meta.gridSize * view.scale) / 2,
+              )
+            : Infinity,
         };
-        setStairStart(start);
-        setCursor(world);
+        if (!stairDraw) setStairDraw(draw);
+        else useApp.getState().pointStairDraw(point);
       }
       return;
     }
@@ -982,25 +1046,32 @@ export function FloorPlan() {
         selectedStair &&
         currentStairs?.find(({ id }) => id === selectedStair.id);
       if (e.button === 0 && stair) {
-        const radius = stairHandleRadius(
-          stair,
-          view.scale,
-          e.pointerType === "touch" ? 14 : undefined,
-        );
-        const end = (["a", "b"] as const).find(
-          (end) =>
-            Math.hypot(world.x - stair[end].x, world.y - stair[end].y) <=
-            radius,
-        );
-        if (end) {
+        const handles = stairHandles(stair);
+        let nearestDistance = Infinity;
+        let handle: (typeof handles)[number] | undefined;
+        for (const candidate of handles) {
+          const distance = getStairRun({ a: world, b: candidate.point });
+          const radius = stairHandleRadius(
+            candidate.run,
+            view.scale,
+            e.pointerType === "touch" ? 14 : undefined,
+          );
+          if (distance <= radius && distance < nearestDistance) {
+            nearestDistance = distance;
+            handle = candidate;
+          }
+        }
+        if (handle) {
+          if (handle.flight) useApp.getState().selectStairRun(handle.flight);
           stairPressRef.current = {
             kind: "endpoint",
             pointerId: e.pointerId,
             client: { x: e.clientX, y: e.clientY },
             stair,
-            end,
+            handle: handle.ref,
+            point: handle.dragFrom ?? handle.point,
             grabWorld: world,
-            snap: !e.altKey,
+            snap: !e.altKey && !("resize" in handle.ref),
           };
           return;
         }
@@ -1374,16 +1445,38 @@ export function FloorPlan() {
     }
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
+      if (e.pointerType === "mouse" && !(e.buttons & 1)) {
+        onPointerCancel(e);
+        return;
+      }
       if (stairPress.kind === "draw") {
         const travel = stairPressTravel(stairPress, e);
         const previewEnd =
           stairPress.continuing ||
           travel > TAP_THRESHOLD ||
           travel >= stairPress.shortDragDistance;
-        setCursor(previewEnd ? world : null);
+        useApp
+          .getState()
+          .pointStairDraw(
+            previewEnd
+              ? e.altKey
+                ? world
+                : snapToGrid(world, plan.meta.gridSize)
+              : undefined,
+          );
       } else if (e.buttons === 1) {
-        setStairPreview(moveStairEndpoint(stairPress, e));
+        const edit = moveStairEndpoint(stairPress, e);
+        setStairDrag(edit && previewStairEdit(stairPress.stair, edit));
       }
+      return;
+    }
+    if (tool === "stairs") {
+      if (e.pointerType !== "touch" && e.buttons === 0)
+        useApp
+          .getState()
+          .pointStairDraw(
+            e.altKey ? world : snapToGrid(world, plan.meta.gridSize),
+          );
       return;
     }
     setCursor(world);
@@ -1516,37 +1609,45 @@ export function FloorPlan() {
   };
 
   const onPointerUp: React.PointerEventHandler<SVGSVGElement> = (e) => {
-    if (!svgRef.current) return;
+    if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
+    if (wasMultiTouch || finishPan(e.pointerId)) return;
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
       stairPressRef.current = null;
       const state = useApp.getState();
       if (stairPress.kind === "endpoint") {
-        setStairPreview(undefined);
-        const next = moveStairEndpoint(stairPress, e);
-        if (next && state.plan.stairs?.includes(stairPress.stair)) {
-          state.updateStair(next.id, {
-            [stairPress.end]: next[stairPress.end],
-          });
+        setStairDrag(undefined);
+        const edit = moveStairEndpoint(stairPress, e);
+        if (edit && state.plan.stairs?.includes(stairPress.stair)) {
+          state.updateStair(stairPress.stair.id, edit);
         }
       } else {
         const travel = stairPressTravel(stairPress, e);
-        const dragged = travel > TAP_THRESHOLD;
         const world = toWorld(e.clientX, e.clientY);
-        const end = snapToGrid(world, plan.meta.gridSize);
-        const shortDrag =
-          travel >= stairPress.shortDragDistance &&
-          !sameOutlinePoint(stairPress.start, end);
-        if (stairPress.continuing || dragged || shortDrag) {
-          setCursor(world);
-          if (state.addStair(stairPress.start, end) || dragged)
-            setStairStart(null);
+        const end = e.altKey ? world : snapToGrid(world, plan.meta.gridSize);
+        const dragged =
+          travel > TAP_THRESHOLD ||
+          (travel >= stairPress.shortDragDistance &&
+            !sameOutlinePoint(stairPress.start, end));
+        if (stairPress.continuing || dragged) {
+          const pending = state.stairDraw?.confirmation;
+          const confirms =
+            pending &&
+            !dragged &&
+            sameStairPoint(stairPress.start, pending.point) &&
+            sameStairPoint(end, pending.point);
+          state.pointStairDraw(end);
+          state.placeStairAddition(
+            end,
+            confirms ? pending.finish : dragged,
+            !!confirms,
+          );
         } else {
-          setCursor(null);
+          state.pointStairDraw(undefined);
         }
       }
       return;
@@ -1760,11 +1861,12 @@ export function FloorPlan() {
   // going out of range). Nothing is committed: drafts vanish and a live drag is
   // rolled back, so the canvas isn't left half-dragging.
   const onPointerCancel: React.PointerEventHandler<SVGSVGElement> = (e) => {
-    if (!svgRef.current) return;
+    if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
+    const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (releasePointer(e.pointerId) || finishPan(e.pointerId)) return;
+    if (wasMultiTouch || finishPan(e.pointerId)) return;
     abortGesture();
   };
 
@@ -1865,17 +1967,31 @@ export function FloorPlan() {
     );
   })();
 
-  const stairDraft: StairFlight | undefined =
-    tool === "stairs" && stairStart && cursor && !isPanning
-      ? {
-          ...DEFAULT_STAIR,
-          id: "draft",
-          a: stairStart,
-          b: snapToGrid(cursor, plan.meta.gridSize),
-          upTo: "b",
-        }
+  const stairDraft =
+    tool === "stairs" && stairDraw?.target && !isPanning
+      ? previewStairDraw(plan, stairDraw, stairDraw.target)
       : undefined;
-  const showStairDraft = stairDraft && isValidStair(stairDraft);
+  const shownStairDraft =
+    stairDraft && "stair" in stairDraft ? stairDraft : undefined;
+  const replacedStairId = shownStairDraft?.changedIncoming
+    ? shownStairDraft.source?.id
+    : undefined;
+
+  const pendingTurn = stairDraw?.confirmation;
+  const stairConfirmPoint =
+    shownStairDraft?.changedIncoming &&
+    pendingTurn &&
+    stairDraw?.target &&
+    sameStairPoint(stairDraw.target, pendingTurn.point)
+      ? pendingTurn.point
+      : undefined;
+  const stairStartPoint =
+    tool === "stairs" &&
+    stairDraw &&
+    !isPanning &&
+    (!shownStairDraft || shownStairDraft.changedIncoming)
+      ? stairDraw.point
+      : undefined;
 
   const openingPreview = (() => {
     if (!opening) return null;
@@ -1923,7 +2039,12 @@ export function FloorPlan() {
         onPointerLeave={() => {
           if (!fixturePress.current) setFixturePointer(null);
           if (tool === "outline") setOutlineCursor(null);
-          if (tool === "stairs" && !stairPressRef.current) setCursor(null);
+          if (
+            tool === "stairs" &&
+            (!shownStairDraft?.landing || stairDraw?.confirmation) &&
+            !stairPressRef.current
+          )
+            useApp.getState().pointStairDraw(undefined);
         }}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1945,9 +2066,16 @@ export function FloorPlan() {
             preview={editedOutline}
           />
           <StairsLayer
-            stairs={plan.stairs}
+            stairs={
+              replacedStairId
+                ? plan.stairs?.filter(({ id }) => id !== replacedStairId)
+                : plan.stairs
+            }
             selected={selectedStairs}
+            activeFlight={selectedStair ? selectedStairRun : undefined}
             preview={stairPreview}
+            draftRouteId={shownStairDraft?.source?.id}
+            scale={view.scale}
           />
           <WallsLayer geometry={wallGeometry} />
           <ItemsLayer />
@@ -2000,17 +2128,26 @@ export function FloorPlan() {
               scale={view.scale}
             />
           )}
-          {showStairDraft && <StairSymbol stair={stairDraft} draft />}
-          {tool === "stairs" && stairStart && !isPanning && !showStairDraft && (
-            <circle
-              data-stair-start
-              cx={stairStart.x}
-              cy={stairStart.y}
-              r={4 / view.scale}
-              fill="var(--sp-accent)"
-              pointerEvents="none"
+          {tool === "stairs" && !stairDraw && !isPanning && (
+            <StairContinuationHandles stairs={plan.stairs} scale={view.scale} />
+          )}
+          {shownStairDraft && (
+            <StairSymbol
+              stair={shownStairDraft.stair}
+              additionEnd={
+                shownStairDraft.source && !replacedStairId
+                  ? stairDraw?.connection?.end
+                  : undefined
+              }
+              scale={view.scale}
+              draft
             />
           )}
+          <StairDrawMarkers
+            start={stairStartPoint}
+            confirmation={stairConfirmPoint}
+            scale={view.scale}
+          />
           {outlineDraftPreview}
           {wallPreview}
           {openingPreview}
