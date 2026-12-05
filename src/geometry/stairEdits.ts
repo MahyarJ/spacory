@@ -10,7 +10,6 @@ import {
   DEFAULT_STAIR_WIDTH,
   getStairRun,
   isValidStair,
-  isValidTreadCount,
   MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
   offsetStairPoint,
@@ -56,7 +55,7 @@ export const ORIGINAL_STAIR_RUN: StairRunRef = { end: "b" };
 
 export type StairEdit =
   | { kind: "width"; value: number }
-  | { kind: "count"; ref: StairRunRef; value: number }
+  | { kind: "count"; ref: StairRunRef; value: number | null }
   | { kind: "run"; ref: StairRunRef; value: number }
   | {
       kind: "landing";
@@ -73,6 +72,7 @@ export type StairHandleRef =
 
 interface StairHandle {
   ref: StairHandleRef;
+  flight?: StairRunRef;
   run: ReturnType<typeof stairTerminal>;
   point: Point;
   dragFrom?: Point;
@@ -300,9 +300,9 @@ export function previewStairDraw(
       };
     landing = { turn: 180, side, depth: landingDepth, offset };
   }
-  if (requested < Math.max(depth, MIN_STAIR_DIMENSION) - TOLERANCE)
+  if (requested < MIN_STAIR_DIMENSION - TOLERANCE)
     return {
-      error: "Draw ahead at least one tread or draw to the side to turn.",
+      error: "Draw ahead to continue or draw to the side to turn.",
     };
   const key = stairExtensionKey(end);
   const result = fitTerminalRun(requested, depth, (treadCount) => ({
@@ -327,7 +327,14 @@ export function stairHandles(stair: Staircase) {
   for (const end of ["a", "b"] as const) {
     const branch = stairBranch(stair, end);
     const tip = branch.at(-1)?.run ?? stairTerminal(stair, end);
-    handles.push({ ref: { end }, run: tip, point: tip.b });
+    handles.push({
+      ref: { end },
+      flight: branch.length
+        ? { end, index: branch.length - 1 }
+        : ORIGINAL_STAIR_RUN,
+      run: tip,
+      point: tip.b,
+    });
     for (const [index, { run, landing }] of branch.entries()) {
       if (landing)
         handles.push({
@@ -337,17 +344,21 @@ export function stairHandles(stair: Staircase) {
           // Apply the drag displacement to the exit, which defines the dimensions.
           dragFrom: run.a,
         });
-      if (index < branch.length - 1)
+      if (index < branch.length - 1) {
+        const flight = { end, index };
         handles.push({
-          ref: { resize: { end, index } },
+          ref: { resize: flight },
+          flight,
           run,
           point: end === stair.upTo ? run.b : run.a,
         });
+      }
     }
   }
   if (isIntermediateRun(stair, ORIGINAL_STAIR_RUN))
     handles.push({
       ref: { resize: ORIGINAL_STAIR_RUN },
+      flight: ORIGINAL_STAIR_RUN,
       run: stair,
       point: stair[stair.upTo],
     });
@@ -532,13 +543,19 @@ function editStairTreads(
       ? stair.treadCount
       : stair[stairExtensionKey(end)]?.[index]?.treadCount;
   if (count === undefined) return { error: "Choose an existing flight." };
-  if (!isValidTreadCount(value)) return { error: "Enter a whole tread count." };
 
   const { divisor, step, maxMultiplier } = stairTreadCountRange(stair, count);
-  const multiplier = value / step;
-  if (!Number.isInteger(multiplier) || multiplier > maxMultiplier)
+  const multiplier = value === null ? 0 : value / step;
+  if (
+    !Number.isInteger(multiplier) ||
+    multiplier < 1 ||
+    multiplier > maxMultiplier
+  )
     return {
-      error: `Count must be a multiple of ${step}, up to ${step * maxMultiplier}.`,
+      error:
+        step === 1
+          ? `Enter a whole tread count from 1 to ${maxMultiplier}.`
+          : `Count must be a multiple of ${step}, up to ${step * maxMultiplier}.`,
     };
 
   if (multiplier === divisor) return { stair };

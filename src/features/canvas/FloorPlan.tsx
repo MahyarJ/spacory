@@ -1062,8 +1062,7 @@ export function FloorPlan() {
           }
         }
         if (handle) {
-          if ("resize" in handle.ref)
-            useApp.getState().selectStairRun(handle.ref.resize);
+          if (handle.flight) useApp.getState().selectStairRun(handle.flight);
           stairPressRef.current = {
             kind: "endpoint",
             pointerId: e.pointerId,

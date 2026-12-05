@@ -9,7 +9,6 @@ import {
 } from "@geometry/stairEdits";
 import {
   getStairRun,
-  isValidTreadCount,
   MAX_STAIR_TREADS,
   MIN_STAIR_DIMENSION,
   stairBranch,
@@ -182,7 +181,7 @@ function TreadCountField({
   count: number;
   step: number;
   max: number;
-  onCommit: (count: number) => void;
+  onCommit: (count: number | null) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const dirty = useRef(false);
@@ -194,8 +193,7 @@ function TreadCountField({
     if (!dirty.current || draft === null) return;
     const next = parseDraft(draft, 1);
     finish();
-    if (next !== null && next !== count && isValidTreadCount(next))
-      onCommit(next);
+    onCommit(next);
   };
   const fieldRef = useCommitOnClickAway(commit);
 
