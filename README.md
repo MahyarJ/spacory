@@ -49,12 +49,13 @@ connected room structures.
   to reverse the ascent arrow. Field edits apply on Enter or when you leave
   the field. Use the Up and Down arrow keys in Run length to add or remove a
   whole tread. Properties shows the fitted length after you apply an edit.
-  Pick an intermediate flight in **Flight** to show its square resize handle.
-  Run length and the handle keep its lower end fixed and shift the upper end
-  and connected flights in the direction of the ascent arrow.
-  Applying a tread count updates the read-only Tread depth value and keeps
-  every run length fixed.
-  A landing handle snaps to the full flight width even between grid lines.
+  The selected staircase shows a round handle at each intermediate flight's
+  uphill edge and a square handle at each landing's arrow bend. Use **Flight**
+  to highlight a flight. Run length and the round handle keep its lower end
+  fixed and shift the upper end and connected flights as a group.
+  **Flight tread count** is for the picked flight. Applying it updates the
+  shared, read-only Tread depth and keeps every run length fixed.
+  A landing snaps to the full flight width even between grid lines.
   Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
   SVG, and PNG export.
 - 🔵 **Smart junctions** — where walls meet, their geometry is mitered so corners

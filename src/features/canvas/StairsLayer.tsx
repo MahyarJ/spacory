@@ -1,7 +1,12 @@
 import type { Point, Staircase } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
-import { type StairRunRef, stairHandles } from "@geometry/stairEdits";
 import {
+  type StairRunRef,
+  stairHandles,
+  stairRunAt,
+} from "@geometry/stairEdits";
+import {
+  getStairFootprint,
   getStairGeometry,
   STAIR_TREAD_STROKE_WIDTH,
   type StairEnd,
@@ -18,6 +23,7 @@ function StairLines({ lines }: { lines: Point[][] }) {
 export function StairSymbol({
   stair,
   selected = false,
+  activeFlight,
   draft = false,
   additionEnd,
   showDirection = true,
@@ -25,6 +31,7 @@ export function StairSymbol({
 }: {
   stair: Staircase;
   selected?: boolean;
+  activeFlight?: StairRunRef;
   draft?: boolean;
   additionEnd?: StairEnd;
   showDirection?: boolean;
@@ -35,6 +42,10 @@ export function StairSymbol({
     additionEnd,
   );
   const narrow = Math.max(STAIR_TREAD_STROKE_WIDTH, 0.65 / scale);
+  const highlightedRun =
+    activeFlight && (stair.before?.length || stair.after?.length)
+      ? (stairRunAt(stair, activeFlight) ?? stair)
+      : undefined;
   return (
     <g
       data-stair-id={draft ? undefined : stair.id}
@@ -47,6 +58,17 @@ export function StairSymbol({
       strokeLinejoin="round"
       pointerEvents="none"
     >
+      {highlightedRun && (
+        <polygon
+          data-stair-part="active-flight"
+          points={polygonToPoints(
+            getStairFootprint({ ...highlightedRun, width: stair.width }),
+          )}
+          fill="var(--sp-accent)"
+          fillOpacity={0.16}
+          stroke="none"
+        />
+      )}
       {boundary.length ? (
         <g data-stair-part="footprint">
           <StairLines lines={boundary} />
@@ -82,12 +104,14 @@ export function StairSymbol({
 export function StairsLayer({
   stairs,
   selected,
+  activeFlight,
   preview,
   draftRouteId,
   scale,
 }: {
   stairs?: Staircase[];
   selected: ReadonlySet<string>;
+  activeFlight?: StairRunRef;
   preview?: Staircase;
   draftRouteId?: string;
   scale: number;
@@ -101,6 +125,7 @@ export function StairsLayer({
           scale={scale}
           stair={preview?.id === stair.id ? preview : stair}
           selected={selected.has(stair.id)}
+          activeFlight={selected.has(stair.id) ? activeFlight : undefined}
           showDirection={stair.id !== draftRouteId}
         />
       ))}
@@ -110,23 +135,21 @@ export function StairsLayer({
 
 export function StairEndpointHandles({
   stair,
-  selectedRun,
   scale,
 }: {
   stair: Staircase;
-  selectedRun: StairRunRef;
   scale: number;
 }) {
   return (
     <g data-layer="stair-endpoint-handles" pointerEvents="none">
-      {stairHandles(stair, selectedRun).map(({ ref, run, point }) => {
+      {stairHandles(stair).map(({ ref, run, point }) => {
         const radius = stairHandleRadius(run, scale);
-        if ("resize" in ref) {
+        if ("join" in ref && ref.join !== undefined) {
           const half = (radius * 2) / 3;
           return (
             <rect
-              key="resize"
-              data-stair-handle="resize"
+              key={`${ref.end}-join-${ref.join}`}
+              data-stair-handle="join"
               x={point.x - half}
               y={point.y - half}
               width={half * 2}
@@ -137,14 +160,18 @@ export function StairEndpointHandles({
             />
           );
         }
+        const key =
+          "resize" in ref
+            ? `${ref.resize.end}-resize-${ref.resize.index ?? "original"}`
+            : `${ref.end}-end`;
         return (
           <circle
-            key={`${ref.end}-${ref.join ?? "end"}`}
-            data-stair-handle={ref.join === undefined ? "endpoint" : "join"}
+            key={key}
+            data-stair-handle={"resize" in ref ? "resize" : "endpoint"}
             cx={point.x}
             cy={point.y}
             r={(5 * radius) / 6}
-            fill={ref.join === undefined ? "var(--sp-bg)" : "var(--sp-accent)"}
+            fill="var(--sp-bg)"
             stroke="var(--sp-accent)"
             strokeWidth={radius / 3}
           />

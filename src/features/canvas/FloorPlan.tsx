@@ -1041,7 +1041,7 @@ export function FloorPlan() {
         selectedStair &&
         currentStairs?.find(({ id }) => id === selectedStair.id);
       if (e.button === 0 && stair) {
-        const handles = stairHandles(stair, selectedStairRun);
+        const handles = stairHandles(stair);
         let nearestDistance = Infinity;
         let handle: (typeof handles)[number] | undefined;
         for (const candidate of handles) {
@@ -1057,13 +1057,15 @@ export function FloorPlan() {
           }
         }
         if (handle) {
+          if ("resize" in handle.ref)
+            useApp.getState().selectStairRun(handle.ref.resize);
           stairPressRef.current = {
             kind: "endpoint",
             pointerId: e.pointerId,
             client: { x: e.clientX, y: e.clientY },
             stair,
             handle: handle.ref,
-            point: handle.point,
+            point: handle.dragFrom ?? handle.point,
             grabWorld: world,
             snap: !e.altKey && !("resize" in handle.ref),
           };
@@ -2052,6 +2054,7 @@ export function FloorPlan() {
           <StairsLayer
             stairs={plan.stairs}
             selected={selectedStairs}
+            activeFlight={selectedStair ? selectedStairRun : undefined}
             preview={stairPreview}
             draftRouteId={shownStairDraft?.source?.id}
             scale={view.scale}
@@ -2104,7 +2107,6 @@ export function FloorPlan() {
           {selectedStair && (
             <StairEndpointHandles
               stair={stairPreview ?? selectedStair}
-              selectedRun={selectedStairRun}
               scale={view.scale}
             />
           )}

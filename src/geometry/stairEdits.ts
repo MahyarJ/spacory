@@ -71,6 +71,13 @@ export type StairHandleRef =
   | { end: StairEnd; join?: number }
   | { resize: StairRunRef };
 
+interface StairHandle {
+  ref: StairHandleRef;
+  run: ReturnType<typeof stairTerminal>;
+  point: Point;
+  dragFrom?: Point;
+}
+
 function checked(stair: Staircase): StairResult {
   return isValidStair(stair) ? { stair } : { error: INVALID_LAYOUT };
 }
@@ -288,29 +295,35 @@ export function previewStairDraw(
     : result;
 }
 
-export function stairHandles(stair: Staircase, selectedRun: StairRunRef) {
-  const handles = (["a", "b"] as const).flatMap((end) => {
+export function stairHandles(stair: Staircase) {
+  const handles: StairHandle[] = [];
+  for (const end of ["a", "b"] as const) {
     const branch = stairBranch(stair, end);
     const tip = branch.at(-1)?.run ?? stairTerminal(stair, end);
-    return [
-      { ref: { end } as StairHandleRef, run: tip, point: tip.b },
-      ...branch.flatMap(({ run, landing }, join) =>
-        landing ? [{ ref: { end, join }, run, point: run.a }] : [],
-      ),
-    ];
-  });
-  const ref = stairRunAt(stair, selectedRun) ? selectedRun : ORIGINAL_STAIR_RUN;
-  if (isIntermediateRun(stair, ref)) {
-    const run = stairUphillRun(stair, ref)!;
-    // Put the resize marker on the riser's edge so the landing handle can
-    // stay at the center when both share the same end of the run.
-    const point = offsetStairPoint(
-      run.b,
-      stairAxes(run).across,
-      stair.width / 2,
-    );
-    handles.push({ ref: { resize: ref }, run, point });
+    handles.push({ ref: { end }, run: tip, point: tip.b });
+    for (const [index, { run, landing }] of branch.entries()) {
+      if (landing)
+        handles.push({
+          ref: { end, join: index },
+          run,
+          point: landing.walk.at(-1)!,
+          // Apply the drag displacement to the exit, which defines the dimensions.
+          dragFrom: run.a,
+        });
+      if (index < branch.length - 1)
+        handles.push({
+          ref: { resize: { end, index } },
+          run,
+          point: end === stair.upTo ? run.b : run.a,
+        });
+    }
   }
+  if (isIntermediateRun(stair, ORIGINAL_STAIR_RUN))
+    handles.push({
+      ref: { resize: ORIGINAL_STAIR_RUN },
+      run: stair,
+      point: stair[stair.upTo],
+    });
   return handles;
 }
 

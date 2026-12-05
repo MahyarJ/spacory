@@ -115,6 +115,16 @@ const stairDepthReadout = () =>
     .getByText("Tread depth")
     .parentElement?.querySelector("[data-stair-tread-depth]")?.textContent;
 
+const stairHandleCenter = (handle: Element) => {
+  const numberAttribute = (name: string) => Number(handle.getAttribute(name));
+  return handle.tagName === "rect"
+    ? {
+        x: numberAttribute("x") + numberAttribute("width") / 2,
+        y: numberAttribute("y") + numberAttribute("height") / 2,
+      }
+    : { x: numberAttribute("cx"), y: numberAttribute("cy") };
+};
+
 const straightStair: StairFlight = {
   id: "flight",
   a: { x: 80, y: 120 },
@@ -743,13 +753,15 @@ describe("FloorPlan touch gestures", () => {
     down(1, 430, 200);
     up(1, 430, 200);
     const join = () =>
-      canvas.querySelector('[data-stair-handle="join"]')?.getAttribute("cy");
-    expect(join()).toBe("280");
-    down(1, 360, 280);
-    move(1, 360, 300);
-    expect(join()).toBe("300");
+      stairHandleCenter(
+        canvas.querySelector('rect[data-stair-handle="join"]')!,
+      );
+    expect(join()).toEqual({ x: 430, y: 280 });
+    down(1, 430, 280);
+    move(1, 430, 300);
+    expect(join()).toEqual({ x: 430, y: 300 });
     expect(stairs()?.[0].after?.[0].landing).toMatchObject({ offset: 160 });
-    up(1, 360, 300);
+    up(1, 430, 300);
     expect(stairs()?.[0].after?.[0].landing).toMatchObject({ offset: 180 });
     expect(stairTerminal(stairs()![0], "b").a).toEqual({ x: 360, y: 300 });
     expect(loadPersistedHistory()?.past).toHaveLength(2);
@@ -774,12 +786,22 @@ describe("FloorPlan touch gestures", () => {
     render(<Toolbar />);
     down(1, 420, 180);
     up(1, 420, 180);
-    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
-      target: { value: "b-0" },
+    const flight = screen.getByRole("combobox", { name: "Flight" });
+    const depth = screen.getByText("Tread depth");
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Flight tread count",
     });
-    const input = screen.getByRole("spinbutton", { name: "Tread count" });
-    fireEvent.change(input, { target: { value: "1" } });
-    fireEvent.change(input, { target: { value: "14" } });
+    expect(
+      depth.compareDocumentPosition(flight) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(input.value).toBe("10");
+    fireEvent.change(flight, { target: { value: "b-0" } });
+    const flightCount = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Flight tread count",
+    });
+    expect(flightCount.value).toBe("7");
+    fireEvent.change(flightCount, { target: { value: "1" } });
+    fireEvent.change(flightCount, { target: { value: "14" } });
     expect(stairDepthReadout()).toBe("28 cm");
     expect(
       screen.queryByRole("spinbutton", { name: "Tread depth" }),
@@ -796,7 +818,7 @@ describe("FloorPlan touch gestures", () => {
     ).toBe("164");
     expect(stairs()).toEqual([stair]);
 
-    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(flightCount, { key: "Enter" });
     const edited = stairs()![0];
     expect(stairDepthReadout()).toBe("14 cm");
     const { a, b } = stairTerminal(stair, "b");
@@ -907,7 +929,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("applies a middle-flight length and drags its uphill end in either ascent direction", () => {
+  it("shows all flight handles and highlights and resizes one middle flight in either direction", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -915,6 +937,7 @@ describe("FloorPlan touch gestures", () => {
       after: [
         { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
         { treadCount: 4, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 2 },
       ],
     };
     setup({
@@ -924,64 +947,65 @@ describe("FloorPlan touch gestures", () => {
     render(<Toolbar />);
     down(1, 200, 120);
     up(1, 200, 120);
-    expect(canvas.querySelector('[data-stair-handle="resize"]')).toBeNull();
-    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
-      target: { value: "b-0" },
+    const flight = screen.getByRole<HTMLSelectElement>("combobox", {
+      name: "Flight",
     });
+    const handles = () =>
+      canvas.querySelectorAll('circle[data-stair-handle="resize"]');
+    const grip = () => stairHandleCenter(handles()[0]);
+    const highlighted = () =>
+      canvas
+        .querySelector('[data-stair-part="active-flight"]')
+        ?.getAttribute("points");
+    expect(handles()).toHaveLength(2);
+    expect(grip()).toEqual({ x: 400, y: 300 });
+    expect(highlighted()).toBe("80,80 360,80 360,160 80,160");
+    fireEvent.change(flight, { target: { value: "b-0" } });
+    expect(handles()).toHaveLength(2);
+    expect(highlighted()).toBe("440,160 440,300 360,300 360,160");
 
-    const grip = () => {
-      const marker = canvas.querySelector('[data-stair-handle="resize"]')!;
-      return {
-        x:
-          Number(marker.getAttribute("x")) +
-          Number(marker.getAttribute("width")) / 2,
-        y:
-          Number(marker.getAttribute("y")) +
-          Number(marker.getAttribute("height")) / 2,
-      };
-    };
-    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
-      name: "Run length",
-    });
-    expect(grip()).toEqual({ x: 360, y: 300 });
-    fireEvent.change(input, { target: { value: "166" } });
-    expect(grip()).toEqual({ x: 360, y: 300 });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(input.value).toBe("168");
-    expect(grip()).toEqual({ x: 360, y: 328 });
+    const input = () =>
+      screen.getByRole<HTMLInputElement>("spinbutton", { name: "Run length" });
+    fireEvent.change(input(), { target: { value: "166" } });
+    expect(grip()).toEqual({ x: 400, y: 300 });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(input().value).toBe("168");
+    expect(grip()).toEqual({ x: 400, y: 328 });
     const afterField = stairs()![0];
     expect(afterField.a).toEqual(stair.a);
     expect(afterField.b).toEqual(stair.b);
-    expect(stairTerminal(afterField, "b").b).toEqual({ x: 248, y: 368 });
+    expect(stairTerminal(afterField, "b").b).toEqual({ x: 192, y: 368 });
 
+    fireEvent.change(flight, { target: { value: "original" } });
     const pointerType = "mouse";
-    down(1, 360, 328, { pointerType });
-    move(1, 380, 356, { pointerType });
-    expect(grip()).toEqual({ x: 360, y: 356 });
+    down(1, 400, 328, { pointerType });
+    expect(flight.value).toBe("b-0");
+    move(1, 420, 356, { pointerType });
+    expect(grip()).toEqual({ x: 400, y: 356 });
     expect(stairs()).toEqual([afterField]);
-    up(1, 380, 356, pointerType);
-    expect(input.value).toBe("196");
+    up(1, 420, 356, pointerType);
+    expect(input().value).toBe("196");
     expect(loadPersistedHistory()?.past).toHaveLength(2);
-    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 248, y: 396 });
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 192, y: 396 });
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     expect(stairs()).toEqual([afterField]);
-    expect(grip()).toEqual({ x: 360, y: 328 });
+    expect(grip()).toEqual({ x: 400, y: 328 });
     fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
 
     fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
-    expect(grip()).toEqual({ x: 440, y: 160 });
+    expect(grip()).toEqual({ x: 400, y: 160 });
     const beforeTouch = stairs()![0];
-    down(1, 440, 160);
-    move(1, 440, 132);
-    expect(grip()).toEqual({ x: 440, y: 132 });
-    up(1, 440, 132);
+    down(1, 400, 160);
+    move(1, 400, 132);
+    expect(grip()).toEqual({ x: 400, y: 132 });
+    up(1, 400, 132);
     expect(stairs()?.[0].a).toEqual({ x: 80, y: 92 });
     expect(stairs()?.[0].b).toEqual({ x: 360, y: 92 });
     expect(stairTerminal(stairs()![0], "b")).toEqual(
       stairTerminal(beforeTouch, "b"),
     );
     expect(stairDepthReadout()).toBe("28 cm");
-    expect(input.value).toBe("224");
+    expect(input().value).toBe("224");
     expect(loadPersistedHistory()?.past).toHaveLength(4);
   });
 
@@ -1277,8 +1301,8 @@ describe("FloorPlan touch gestures", () => {
     };
     changeProperty("Flight width", "120");
     changeProperty("Run length", "300");
-    changeProperty("Tread count", "6");
-    changeProperty("Tread count", "6.5");
+    changeProperty("Flight tread count", "6");
+    changeProperty("Flight tread count", "6.5");
     expect(
       symbol().querySelectorAll('[data-stair-part="treads"] polyline'),
     ).toHaveLength(5);
@@ -1320,7 +1344,9 @@ describe("FloorPlan touch gestures", () => {
     render(<Toolbar />);
     down(1, 180, 120);
     up(1, 180, 120);
-    const input = screen.getByRole("spinbutton", { name: "Tread count" });
+    const input = screen.getByRole("spinbutton", {
+      name: "Flight tread count",
+    });
     expect(stairDepthReadout()).toBe("25 cm");
     fireEvent.change(input, { target: { value: "10" } });
     expect(stairDepthReadout()).toBe("25 cm");
@@ -1393,17 +1419,18 @@ describe("FloorPlan touch gestures", () => {
     down(1, 320, 120);
     up(1, 320, 120);
 
-    const joinX = () =>
-      canvas.querySelector('[data-stair-handle="join"]')?.getAttribute("cx");
-    expect(joinX()).toBe("340");
-    down(1, 340, 165);
-    move(1, 320, 165);
-    expect(joinX()).toBe("325");
-    move(1, 300, 165);
-    expect(joinX()).toBe("325");
-    up(1, 300, 165);
-
-    expect(joinX()).toBe("325");
+    const join = () =>
+      stairHandleCenter(
+        canvas.querySelector('rect[data-stair-handle="join"]')!,
+      );
+    expect(join()).toEqual({ x: 340, y: 120 });
+    down(1, 340, 120);
+    move(1, 320, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
+    move(1, 300, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
+    up(1, 300, 120);
+    expect(join()).toEqual({ x: 325, y: 120 });
     expect(stairs()?.[0].after?.[0].landing).toMatchObject({ depth: 90 });
     expect(screen.queryByRole("status")).toBeNull();
     expect(loadPersistedHistory()?.past).toHaveLength(1);

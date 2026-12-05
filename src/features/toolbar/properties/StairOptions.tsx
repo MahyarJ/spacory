@@ -102,6 +102,10 @@ export function StairOptions({
         MIN_STAIR_DIMENSION,
         (value) => ({ kind: "width", value }),
       )}
+      <div className={styles.optionGroup}>
+        <span>Tread depth</span>
+        <span data-stair-tread-depth>{displayedDepth}</span>
+      </div>
       {runs.length > 1 && (
         <div className={styles.optionGroup}>
           <label htmlFor="stair-flight">Flight</label>
@@ -136,10 +140,6 @@ export function StairOptions({
         max={countRange.step * countRange.maxMultiplier}
         onCommit={(value) => update(stair.id, { kind: "count", ref, value })}
       />
-      <div className={styles.optionGroup}>
-        <span>Tread depth</span>
-        <span data-stair-tread-depth>{displayedDepth}</span>
-      </div>
       {landing && ref.index !== undefined && (
         <>
           {field(
@@ -210,7 +210,7 @@ function TreadCountField({
         commit();
       }}
     >
-      <label htmlFor="stair-treads-input">Tread count</label>
+      <label htmlFor="stair-treads-input">Flight tread count</label>
       <input
         id="stair-treads-input"
         className={styles.lengthInput}
