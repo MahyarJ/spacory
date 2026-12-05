@@ -92,7 +92,6 @@ import {
   hitStair,
   stairHandleRadius,
   stairIntersectsRect,
-  stairTerminal,
 } from "@geometry/stairs";
 import {
   findNearestWall,
@@ -126,7 +125,12 @@ import { PlanLabelsLayer } from "./PlanLabelsLayer";
 import { RoomFocusLayer } from "./RoomFocusLayer";
 import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
-import { StairEndpointHandles, StairSymbol, StairsLayer } from "./StairsLayer";
+import {
+  StairContinuationHandles,
+  StairEndpointHandles,
+  StairSymbol,
+  StairsLayer,
+} from "./StairsLayer";
 import { useCanvasWheel } from "./useCanvasWheel";
 import {
   WALL_ENDPOINT_RADIUS,
@@ -2118,24 +2122,7 @@ export function FloorPlan() {
             />
           )}
           {tool === "stairs" && !stairDraw && !isPanning && (
-            <g data-layer="stair-continuation-points" pointerEvents="none">
-              {plan.stairs?.flatMap((stair) =>
-                (["a", "b"] as const).map((end) => {
-                  const { b: point } = stairTerminal(stair, end);
-                  return (
-                    <circle
-                      key={`${stair.id}-${end}`}
-                      cx={point.x}
-                      cy={point.y}
-                      r={4 / view.scale}
-                      fill="var(--sp-bg)"
-                      stroke="var(--sp-accent)"
-                      strokeWidth={1.5 / view.scale}
-                    />
-                  );
-                }),
-              )}
-            </g>
+            <StairContinuationHandles stairs={plan.stairs} scale={view.scale} />
           )}
           {shownStairDraft && (
             <StairSymbol

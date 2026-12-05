@@ -11,6 +11,7 @@ import {
   STAIR_TREAD_STROKE_WIDTH,
   type StairEnd,
   stairHandleRadius,
+  stairTerminal,
 } from "@geometry/stairs";
 
 function StairLines({ lines }: { lines: Point[][] }) {
@@ -177,6 +178,35 @@ export function StairEndpointHandles({
           />
         );
       })}
+    </g>
+  );
+}
+
+export function StairContinuationHandles({
+  stairs,
+  scale,
+}: {
+  stairs?: readonly Staircase[];
+  scale: number;
+}) {
+  return (
+    <g data-layer="stair-continuation-points" pointerEvents="none">
+      {stairs?.flatMap((stair) =>
+        (["a", "b"] as const).map((end) => {
+          const point = stairTerminal(stair, end).b;
+          return (
+            <circle
+              key={`${stair.id}-${end}`}
+              cx={point.x}
+              cy={point.y}
+              r={4 / scale}
+              fill="var(--sp-bg)"
+              stroke="var(--sp-accent)"
+              strokeWidth={1.5 / scale}
+            />
+          );
+        }),
+      )}
     </g>
   );
 }
