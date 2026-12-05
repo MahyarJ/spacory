@@ -45,12 +45,13 @@ connected room structures.
   existing stair uses its saved tread depth. A 320 cm request at 28 cm per tread
   produces 11 treads over 308 cm, so an endpoint can land off the grid.
   In **Select**, move the whole stair or drag an endpoint or landing handle.
-  Use **Properties** to preview and edit the width, runs, landings, tread
-  count, or to reverse the ascent arrow. For a flight with a free end,
-  use the Up and Down arrow keys in Run length to add or remove a
-  whole tread. Properties shows the fitted length after you apply an edit.
-  Editing tread count keeps all run lengths fixed. The read-only Tread depth
-  value previews the shared depth that fits whole treads in each flight.
+  Use **Properties** to edit the width, runs, landings, and tread count, or
+  to reverse the ascent arrow. Field edits apply on Enter or when you leave
+  the field. For a flight with a free end, use the Up and Down arrow keys in
+  Run length to add or remove a whole tread. Properties shows the fitted
+  length after you apply an edit.
+  Applying a tread count updates the read-only Tread depth value and keeps
+  every run length fixed.
   A landing handle snaps to the full flight width even between grid lines.
   Stairs support Shift-click and marquee selection, undo, autosave, and JSON,
   SVG, and PNG export.

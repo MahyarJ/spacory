@@ -4,9 +4,7 @@ import { useApp } from "@app/store";
 import {
   canResizeStairRun,
   fitStairTreads,
-  previewStairEdit,
   type StairEdit,
-  stairRunAt,
   stairTreadCountRange,
 } from "@geometry/stairEdits";
 import {
@@ -17,77 +15,11 @@ import {
   stairBranch,
   stairTreadDepth,
 } from "@geometry/stairs";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { parseDraft } from "./draftField";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { useCommitOnClickAway } from "./useCommitOnClickAway";
-
-function StairPropertyPreview({
-  stair,
-  edit,
-  system,
-}: {
-  stair: Staircase;
-  edit: StairEdit | null;
-  system: MeasurementSystem;
-}) {
-  const setPreview = useApp((s) => s.setStairEditPreview);
-  const result = edit && previewStairEdit(stair, edit);
-  const preview = result && "stair" in result ? result.stair : undefined;
-  const editing = result !== null;
-  let hint: string | undefined;
-  if (result && "error" in result) hint = result.error;
-  else if (preview && edit?.kind === "run") {
-    const run = stairRunAt(preview, edit.ref);
-    if (run)
-      hint = `${run.treadCount} treads · ${formatSystemLength(getStairRun(run), system)}`;
-  }
-  useLayoutEffect(() => {
-    if (!editing) return;
-    setPreview({ source: stair, stair: preview, hint });
-    return () => setPreview(null);
-  }, [setPreview, stair, preview, editing, hint]);
-  return null;
-}
-
-function StairDepthReadout({
-  stair,
-  system,
-}: {
-  stair: Staircase;
-  system: MeasurementSystem;
-}) {
-  const preview = useApp((s) => s.stairEditPreview);
-  const depth = stairTreadDepth(
-    preview?.source === stair ? (preview.stair ?? stair) : stair,
-  );
-  const displayed =
-    system === "metric"
-      ? `${Number(depth.toFixed(2))} cm`
-      : formatSystemLength(depth, system);
-  return (
-    <div className={styles.optionGroup}>
-      <span>Tread depth</span>
-      <span data-stair-tread-depth>{displayed}</span>
-    </div>
-  );
-}
-
-export function StairEditHint({ stair }: { stair: Staircase }) {
-  const message = useApp((s) =>
-    s.stairEditPreview?.source === stair
-      ? s.stairEditPreview.hint
-      : s.stairMessage,
-  );
-  return (
-    message && (
-      <small className={styles.stairHint} role="status">
-        {message}
-      </small>
-    )
-  );
-}
 
 export function StairOptions({
   stair,
@@ -128,6 +60,10 @@ export function StairOptions({
   const { run, ref, landing } = selected;
   const countRange = stairTreadCountRange(stair, run.treadCount);
   const sharedDepth = stairTreadDepth(stair);
+  const displayedDepth =
+    system === "metric"
+      ? `${Number(sharedDepth.toFixed(2))} cm`
+      : formatSystemLength(sharedDepth, system);
   const nudgeRun = canResizeStairRun(stair, ref)
     ? (length: number, direction: 1 | -1) =>
         Math.max(
@@ -156,13 +92,6 @@ export function StairOptions({
       precise
       nudge={nudge}
       onCommit={(value) => update(stair.id, toEdit(value))}
-      renderDraft={(value) => (
-        <StairPropertyPreview
-          stair={stair}
-          edit={value === null ? null : toEdit(value)}
-          system={system}
-        />
-      )}
     />
   );
   return (
@@ -207,16 +136,12 @@ export function StairOptions({
         count={run.treadCount}
         step={countRange.step}
         max={countRange.step * countRange.maxMultiplier}
-        renderDraft={(value) => (
-          <StairPropertyPreview
-            stair={stair}
-            system={system}
-            edit={value === null ? null : { kind: "count", ref, value }}
-          />
-        )}
         onCommit={(value) => update(stair.id, { kind: "count", ref, value })}
       />
-      <StairDepthReadout stair={stair} system={system} />
+      <div className={styles.optionGroup}>
+        <span>Tread depth</span>
+        <span data-stair-tread-depth>{displayedDepth}</span>
+      </div>
       {landing && ref.index !== undefined && (
         <>
           {field(
@@ -255,29 +180,24 @@ function TreadCountField({
   step,
   max,
   onCommit,
-  renderDraft,
 }: {
   count: number;
   step: number;
   max: number;
   onCommit: (count: number) => void;
-  renderDraft: (value: number | null) => React.ReactNode;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const dirty = useRef(false);
-  const parsed = draft === null ? null : parseDraft(draft, 1);
-  const next =
-    parsed !== null && parsed !== count && isValidTreadCount(parsed)
-      ? parsed
-      : null;
   const finish = () => {
     dirty.current = false;
     setDraft(null);
   };
   const commit = () => {
-    if (!dirty.current) return;
+    if (!dirty.current || draft === null) return;
+    const next = parseDraft(draft, 1);
     finish();
-    if (next !== null) onCommit(next);
+    if (next !== null && next !== count && isValidTreadCount(next))
+      onCommit(next);
   };
   const fieldRef = useCommitOnClickAway(commit);
 
@@ -314,7 +234,6 @@ function TreadCountField({
           if (event.key === "Escape") finish();
         }}
       />
-      {draft !== null && renderDraft(next)}
     </form>
   );
 }

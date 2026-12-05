@@ -755,7 +755,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
-  it("previews a count edit while keeping all connected runs fixed", () => {
+  it("applies a count edit while keeping all connected runs fixed", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -778,8 +778,9 @@ describe("FloorPlan touch gestures", () => {
       target: { value: "b-0" },
     });
     const input = screen.getByRole("spinbutton", { name: "Tread count" });
+    fireEvent.change(input, { target: { value: "1" } });
     fireEvent.change(input, { target: { value: "14" } });
-    expect(stairDepthReadout()).toBe("14 cm");
+    expect(stairDepthReadout()).toBe("28 cm");
     expect(
       screen.queryByRole("spinbutton", { name: "Tread depth" }),
     ).toBeNull();
@@ -797,6 +798,7 @@ describe("FloorPlan touch gestures", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
     const edited = stairs()![0];
+    expect(stairDepthReadout()).toBe("14 cm");
     const { a, b } = stairTerminal(stair, "b");
     expect(stairTerminal(edited, "b")).toEqual({ a, b, treadCount: 14 });
     expect(stairTreadDepth(edited)).toBe(14);
@@ -841,7 +843,6 @@ describe("FloorPlan touch gestures", () => {
 
     fireEvent.keyDown(run, { key: "ArrowUp" });
     expect(run.value).toBe("224");
-    expect(screen.getByRole("status").textContent).toBe("8 treads · 224 cm");
     expect(stairs()).toEqual([stair]);
     fireEvent.keyDown(run, { key: "Enter" });
 
@@ -858,7 +859,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("previews a whole-tread run edit before committing", () => {
+  it("fits a whole-tread run when applying the edit", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -887,12 +888,17 @@ describe("FloorPlan touch gestures", () => {
     });
     const run = screen.getByRole("spinbutton", { name: "Run length" });
     fireEvent.change(run, { target: { value: "320" } });
-    expect(screen.getByRole("status").textContent).toContain(
-      "11 treads · 308 cm",
-    );
-    expect(end()).toBe("52");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(end()).toBe("164");
     expect(stairs()).toEqual([stair]);
-    fireEvent.keyDown(run, { key: "Enter" });
+    fireEvent.keyDown(run, { key: "Escape" });
+    fireEvent.blur(run);
+    expect(stairs()).toEqual([stair]);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.change(run, { target: { value: "320" } });
+    fireEvent.blur(run);
+    expect(end()).toBe("52");
     expect(getStairRun(stairTerminal(stairs()![0], "b"))).toBe(308);
     expect(screen.getByRole("status").textContent).toBe(
       "Closest whole-tread length is 308 cm (11 treads).",
@@ -1228,7 +1234,7 @@ describe("FloorPlan touch gestures", () => {
     expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
   });
 
-  it("previews the depth and treads while editing a straight flight's count", () => {
+  it("updates the depth and treads after applying a straight flight's count", () => {
     setup({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [straightStair] },
@@ -1239,10 +1245,10 @@ describe("FloorPlan touch gestures", () => {
     const input = screen.getByRole("spinbutton", { name: "Tread count" });
     expect(stairDepthReadout()).toBe("25 cm");
     fireEvent.change(input, { target: { value: "10" } });
-    expect(stairDepthReadout()).toBe("20 cm");
+    expect(stairDepthReadout()).toBe("25 cm");
     expect(
       canvas.querySelectorAll('[data-stair-part="treads"] polyline'),
-    ).toHaveLength(9);
+    ).toHaveLength(7);
     expect(stairs()?.[0].treadCount).toBe(8);
     fireEvent.keyDown(input, { key: "Escape" });
     expect(stairDepthReadout()).toBe("25 cm");
@@ -1252,7 +1258,11 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.change(input, { target: { value: "10" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(stairDepthReadout()).toBe("20 cm");
+    expect(
+      canvas.querySelectorAll('[data-stair-part="treads"] polyline'),
+    ).toHaveLength(9);
     expect(stairs()?.[0]).toEqual({ ...straightStair, treadCount: 10 });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
   it("clamps a typed landing depth to the stair width and accepts a larger depth", () => {

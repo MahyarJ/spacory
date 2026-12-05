@@ -352,16 +352,11 @@ export function FloorPlan() {
       : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
   const stairDraw = useApp((s) => s.stairDraw);
-  const stairEditPreview = useApp((s) => s.stairEditPreview);
   const setStairDraw = useApp((s) => s.setStairDraw);
   const [stairDrag, setStairDrag] =
     useState<ReturnType<typeof previewStairEdit>>();
   const stairPreview =
-    stairDrag && "stair" in stairDrag
-      ? stairDrag.stair
-      : stairEditPreview && stairEditPreview.source === selectedStair
-        ? stairEditPreview.stair
-        : undefined;
+    stairDrag && "stair" in stairDrag ? stairDrag.stair : undefined;
   const clearStairPress = useCallback(() => {
     stairPressRef.current = null;
     setStairDrag(undefined);

@@ -149,11 +149,7 @@ export function LengthField({
           event.preventDefault();
           commit();
         }
-        if (
-          event.key === "Escape" &&
-          active &&
-          (renderControls || renderDraft)
-        ) {
+        if (event.key === "Escape" && active) {
           event.preventDefault();
           event.stopPropagation();
           finishEdit();

@@ -151,12 +151,6 @@ interface AppState {
   ) => void;
   stairMessage: string | null;
   clearStairMessage: () => void;
-  stairEditPreview: {
-    source: Staircase;
-    stair?: Staircase;
-    hint?: string;
-  } | null;
-  setStairEditPreview: (preview: AppState["stairEditPreview"]) => void;
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
   updateStair: (id: string, edit: StairEdit) => void;
@@ -848,7 +842,6 @@ export const useApp = create<AppState>((set, get) => ({
         confirmation: undefined,
       },
       stairMessage: null,
-      stairEditPreview: null,
     };
     if (
       tool === "label" ||
@@ -952,13 +945,6 @@ export const useApp = create<AppState>((set, get) => ({
   },
   stairMessage: null,
   clearStairMessage: () => set({ stairMessage: null }),
-  stairEditPreview: null,
-  setStairEditPreview: (stairEditPreview) =>
-    set(
-      stairEditPreview
-        ? { stairEditPreview, stairMessage: null }
-        : { stairEditPreview },
-    ),
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
@@ -1657,7 +1643,6 @@ export const useApp = create<AppState>((set, get) => ({
         confirmation: undefined,
       },
       stairMessage: null,
-      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1695,7 +1680,6 @@ export const useApp = create<AppState>((set, get) => ({
         confirmation: undefined,
       },
       stairMessage: null,
-      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -1726,7 +1710,6 @@ export const useApp = create<AppState>((set, get) => ({
       outlineDraft: [],
       stairDraw: null,
       stairMessage: null,
-      stairEditPreview: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,

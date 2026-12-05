@@ -1089,3 +1089,7 @@ at the existing depth, including when extending a stair saved with a different
 depth. Editing tread count holds the run lengths in place and updates the
 read-only depth. Multiplying the current depth by the greatest common divisor
 of the counts gives the largest shared depth that fits all flights.
+
+Stair property fields apply on Enter or blur, like opening width. The canvas
+and tread depth readout use the committed plan. Drawing and direct handle
+drags still show live geometry so users can place the flight or landing.
