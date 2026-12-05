@@ -1117,3 +1117,5 @@ place and editing depth keeps the snapped back edge fixed.
 The round handles sit at the centers of the short edges. Pulling one moves
 that end of the centerline while the other handle stays fixed. The back edge
 is derived from the new direction, depth, and footprint side.
+When the run starts flush with a wall, a handle follows the face within the
+snap range. A sideways pull past that range allows free rotation.

@@ -4,22 +4,24 @@ import {
   type CabinetEnd,
   type CabinetFace,
   DEFAULT_CABINET_DEPTH,
+  findFlushCabinetFace,
   getCabinetEndHandles,
   isValidCabinet,
   moveCabinetEnd,
   previewCabinetSnap,
+  resizeCabinetAlongFace,
   translateCabinet,
 } from "@geometry/cabinets";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Press = { pointerId: number; start: Point };
+type Press = { pointerId: number; start: Point; dragged?: boolean };
 type CabinetGesture =
   | { kind: "draw"; anchor: Point; press?: Press; continuing: boolean }
   | {
       kind: "move";
       cabinet: CabinetRun;
       press: Press;
-      handle?: { end: CabinetEnd; point: Point };
+      handle?: { end: CabinetEnd; point: Point; face: CabinetFace | null };
     };
 
 export function useCabinetGesture(
@@ -63,27 +65,34 @@ export function useCabinetGesture(
     [cancel, interrupt],
   );
 
-  const drawDown = (pointerId: number, world: Point) => {
-    const current = gesture.current;
-    const continuing = current?.kind === "draw";
+  const startDraw = (anchor: Point, press?: Press) => {
     gesture.current = {
       kind: "draw",
-      anchor: continuing ? current.anchor : world,
-      press: { pointerId, start: world },
-      continuing,
+      anchor,
+      press,
+      continuing: false,
     };
-    if (!continuing)
-      setPreview({
-        run: {
-          a: world,
-          b: world,
-          depth: DEFAULT_CABINET_DEPTH,
-          side: 1,
-          upperCabinets: false,
-        },
-        face: null,
-      });
-    else point(pointerId, world);
+    setPreview({
+      run: {
+        a: anchor,
+        b: anchor,
+        depth: DEFAULT_CABINET_DEPTH,
+        side: 1,
+        upperCabinets: false,
+      },
+      face: null,
+    });
+  };
+
+  const drawDown = (pointerId: number, world: Point) => {
+    const current = gesture.current;
+    const press = { pointerId, start: world };
+    if (current?.kind !== "draw") {
+      startDraw(world, press);
+      return;
+    }
+    gesture.current = { ...current, press, continuing: true };
+    point(pointerId, world);
   };
 
   const moveDown = (
@@ -92,25 +101,44 @@ export function useCabinetGesture(
     cabinet: CabinetRun,
     end?: CabinetEnd,
   ) => {
+    const face = end ? findFlushCabinetFace(cabinet, faces) : null;
+    heldFace.current = face;
     gesture.current = {
       kind: "move",
       cabinet,
       press: { pointerId, start: world },
       handle: end
-        ? { end, point: getCabinetEndHandles(cabinet)[end] }
+        ? { end, point: getCabinetEndHandles(cabinet)[end], face }
         : undefined,
     };
   };
 
   const proposal = (current: CabinetGesture, world: Point) => {
     if (current.kind === "move" && current.handle) {
-      const { end, point } = current.handle;
+      const { end, point, face } = current.handle;
+      const travel = {
+        x: world.x - current.press.start.x,
+        y: world.y - current.press.start.y,
+      };
+      const resized =
+        face &&
+        resizeCabinetAlongFace(
+          current.cabinet,
+          end,
+          travel,
+          face,
+          scale,
+          heldFace.current === face,
+        );
+      heldFace.current = resized ? face : null;
       return {
-        run: moveCabinetEnd(current.cabinet, end, {
-          x: point.x + world.x - current.press.start.x,
-          y: point.y + world.y - current.press.start.y,
-        }),
-        face: null,
+        run:
+          resized ??
+          moveCabinetEnd(current.cabinet, end, {
+            x: point.x + travel.x,
+            y: point.y + travel.y,
+          }),
+        face: heldFace.current,
       };
     }
     const run =
@@ -141,12 +169,20 @@ export function useCabinetGesture(
     Math.hypot(world.x - press.start.x, world.y - press.start.y) * scale >
     threshold;
 
-  const point = (pointerId: number, world: Point) => {
+  const point = (pointerId: number, world: Point, pressed = false) => {
     const current = gesture.current;
     if (!current || (current.press && current.press.pointerId !== pointerId))
       return false;
+    if (
+      current.kind === "draw" &&
+      current.press &&
+      pressed &&
+      traveled(current.press, world)
+    )
+      current.press.dragged = true;
     if (current.kind === "move" && !traveled(current.press, world)) {
-      clearPreview();
+      heldFace.current = current.handle?.face ?? null;
+      setPreview(undefined);
       return true;
     }
     setPreview(proposal(current, world));
@@ -163,9 +199,12 @@ export function useCabinetGesture(
         : undefined;
       cancel();
       if (result) state.transformCabinet(current.cabinet, result.run);
+      else if (current.handle && state.tool === "cabinets")
+        startDraw(current.press.start);
     } else {
       const result =
-        current.continuing || traveled(current.press, world)
+        current.continuing ||
+        (current.press.dragged && traveled(current.press, world))
           ? proposal(current, world)
           : undefined;
       if (result && isValidCabinet(result.run)) {
@@ -185,6 +224,21 @@ export function useCabinetGesture(
       setPreview(proposal(current, current.anchor));
   };
 
+  const click = (world: Point) => {
+    drawDown(-1, world);
+    release(-1, world);
+  };
+
+  const finishTapOnCaptureLoss = (pointerId: number) => {
+    const current = gesture.current;
+    return (
+      current?.kind === "draw" &&
+      current.press?.pointerId === pointerId &&
+      !current.press.dragged &&
+      release(pointerId, current.press.start)
+    );
+  };
+
   const run = preview && isValidCabinet(preview.run) ? preview.run : undefined;
   return {
     run,
@@ -201,6 +255,8 @@ export function useCabinetGesture(
     moveDown,
     point,
     release,
+    click,
+    finishTapOnCaptureLoss,
     leave,
     cancel,
     interrupt,

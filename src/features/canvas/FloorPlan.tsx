@@ -999,6 +999,21 @@ export function FloorPlan() {
   const onPointerDown: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current) return;
     cabinetPointerHandled.current = undefined;
+    // macOS trackpad taps can report a primary down without a pressed button.
+    // Treat that as a click without waiting for capture or a matching up.
+    if (
+      tool === "cabinets" &&
+      e.pointerType === "mouse" &&
+      e.button === 0 &&
+      e.buttons === 0 &&
+      !spacePressed &&
+      !pointers.current.size
+    ) {
+      const { clientX, clientY, timeStamp } = e;
+      cabinetPointerHandled.current = { clientX, clientY, timeStamp };
+      cabinets.click(toWorld(clientX, clientY));
+      return;
+    }
     // Capture on the <svg> itself (currentTarget), not e.target — a clicked
     // child (e.g. a wall <polygon>) can re-render mid-drag and drop the capture.
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1550,7 +1565,11 @@ export function FloorPlan() {
     const world = toWorld(e.clientX, e.clientY);
     if (
       (e.pointerType !== "touch" || previous) &&
-      cabinets.point(e.pointerId, world)
+      cabinets.point(
+        e.pointerId,
+        world,
+        !!previous && (e.pointerType === "touch" || !!(e.buttons & 1)),
+      )
     )
       return;
     if (tool === "cabinets") return;
@@ -1730,16 +1749,21 @@ export function FloorPlan() {
 
   const onPointerUp: React.PointerEventHandler<SVGSVGElement> = (e) => {
     if (!svgRef.current || !pointers.current.has(e.pointerId)) return;
-    if (tool === "cabinets") {
-      const { clientX, clientY, timeStamp } = e;
-      cabinetPointerHandled.current = { clientX, clientY, timeStamp };
-    }
     const wasMultiTouch = releasePointer(e.pointerId);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (wasMultiTouch || finishPan(e.pointerId)) return;
-    if (cabinets.release(e.pointerId, toWorld(e.clientX, e.clientY))) return;
+    if (
+      wasMultiTouch ||
+      finishPan(e.pointerId) ||
+      cabinets.release(e.pointerId, toWorld(e.clientX, e.clientY))
+    ) {
+      if (tool === "cabinets") {
+        const { clientX, clientY, timeStamp } = e;
+        cabinetPointerHandled.current = { clientX, clientY, timeStamp };
+      }
+      return;
+    }
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
       stairPressRef.current = null;
@@ -2195,9 +2219,7 @@ export function FloorPlan() {
             !spacePressed &&
             !pointers.current.size
           ) {
-            const point = toWorld(event.clientX, event.clientY);
-            cabinets.drawDown(-1, point);
-            cabinets.release(-1, point);
+            cabinets.click(toWorld(event.clientX, event.clientY));
           }
         }}
         onPointerDown={onPointerDown}
@@ -2216,7 +2238,20 @@ export function FloorPlan() {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
         onLostPointerCapture={(e) => {
-          if (pointers.current.has(e.pointerId)) onPointerCancel(e);
+          const last = pointers.current.get(e.pointerId);
+          if (!last) return;
+          if (
+            tool === "cabinets" &&
+            cabinets.finishTapOnCaptureLoss(e.pointerId)
+          ) {
+            releasePointer(e.pointerId);
+            const { left, top } = e.currentTarget.getBoundingClientRect();
+            cabinetPointerHandled.current = {
+              clientX: left + last.x,
+              clientY: top + last.y,
+              timeStamp: e.timeStamp,
+            };
+          } else onPointerCancel(e);
         }}
       >
         <g transform={viewTransform}>

@@ -22,6 +22,9 @@ const offset = (p: Point, direction: Point, distance: number): Point => ({
   y: p.y + direction.y * distance,
 });
 
+const projectAlong = (p: Point, origin: Point, direction: Point) =>
+  (p.x - origin.x) * direction.x + (p.y - origin.y) * direction.y;
+
 export function getCabinetGeometry(run: CabinetFootprint) {
   const { a, b, depth, side } = run;
   const along = getWallDirection(run);
@@ -126,6 +129,65 @@ export function getCabinetFaces(
   });
 }
 
+export function findFlushCabinetFace(
+  run: CabinetFootprint,
+  faces: CabinetFace[],
+) {
+  return (
+    faces.find((face) => {
+      const along = getWallDirection(face);
+      const normal = { x: -along.y, y: along.x };
+      const a = projectAlong(run.a, face.a, along);
+      const b = projectAlong(run.b, face.a, along);
+      return (
+        Math.sign(b - a) * face.side === run.side &&
+        Math.max(a, b) > 0 &&
+        Math.min(a, b) < getWallLength(face) &&
+        Math.abs(projectAlong(run.a, face.a, normal)) <= SNAP_EPSILON &&
+        Math.abs(projectAlong(run.b, face.a, normal)) <= SNAP_EPSILON
+      );
+    }) ?? null
+  );
+}
+
+function cabinetSnapRange(scale: number) {
+  return Math.min(12 / scale, 24);
+}
+
+/** Project a grabbed end along its current face while the drag stays near it. */
+export function resizeCabinetAlongFace(
+  run: CabinetFootprint,
+  end: CabinetEnd,
+  travel: Point,
+  face: CabinetFace,
+  scale: number,
+  held: boolean,
+) {
+  const along = getWallDirection(run);
+  const across = travel.x * -along.y + travel.y * along.x;
+  if (Math.abs(across) > cabinetSnapRange(scale) * (held ? 1.5 : 1))
+    return null;
+
+  const outward = end === "a" ? { x: -along.x, y: -along.y } : along;
+  const fixed = run[end === "a" ? "b" : "a"];
+  const length = getWallLength(run);
+  const limit = Math.max(
+    length,
+    projectAlong(face.a, fixed, outward),
+    projectAlong(face.b, fixed, outward),
+  );
+  const nextLength = Math.min(
+    limit,
+    length + travel.x * outward.x + travel.y * outward.y,
+  );
+  if (nextLength <= SNAP_EPSILON) return run;
+  const next = {
+    ...run,
+    [end]: offset(run[end], outward, nextLength - length),
+  };
+  return isValidCabinet(next) ? next : run;
+}
+
 function snapToFace(
   run: CabinetFootprint,
   face: CabinetFace,
@@ -134,10 +196,8 @@ function snapToFace(
 ) {
   const span = getWallLength(face);
   const along = getWallDirection(face);
-  const project = (p: Point) =>
-    (p.x - face.a.x) * along.x + (p.y - face.a.y) * along.y;
-  const a = project(run.a);
-  const b = project(run.b);
+  const a = projectAlong(run.a, face.a, along);
+  const b = projectAlong(run.b, face.a, along);
   const direction = b >= a ? 1 : -1;
   let start = Math.max(0, Math.min(a, span));
   let end = Math.max(0, Math.min(b, span));
@@ -177,7 +237,7 @@ export function previewCabinetSnap(
   scale: number,
   moving = false,
 ): { run: CabinetFootprint; face: CabinetFace | null } {
-  const engage = Math.min(12 / scale, 24);
+  const engage = cabinetSnapRange(scale);
   if (heldFace) {
     const current = snapToFace(run, heldFace, engage * 1.5, moving);
     if (current) return current;

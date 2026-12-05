@@ -80,7 +80,12 @@ function openSinkMenu() {
  * situation, since browsers only populate those for mouse pointers.
  */
 function pointerEvent(
-  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  type:
+    | "pointerdown"
+    | "pointermove"
+    | "pointerup"
+    | "pointercancel"
+    | "lostpointercapture",
   id: number,
   x: number,
   y: number,
@@ -454,6 +459,119 @@ describe("FloorPlan touch gestures", () => {
     click(460, 240);
     expect(useApp.getState().plan.cabinets).toHaveLength(2);
     expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
+  });
+
+  it("uses Firefox-style trackpad taps even when no pointer button is held", () => {
+    setup({ tool: "cabinets" });
+    const options = { pointerType: "mouse", buttons: 0 };
+    Object.defineProperty(canvas, "setPointerCapture", {
+      value: () => {
+        throw new Error("Cannot capture an inactive pointer");
+      },
+    });
+
+    down(1, 120, 160, options);
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("120");
+    up(1, 120, 160, "mouse");
+    fireEvent.click(canvas, { clientX: 120, clientY: 160 });
+    move(1, 300, 160, options);
+    expect(
+      canvas.querySelector('[data-cabinet="preview"] polygon'),
+    ).toBeTruthy();
+
+    down(1, 300, 160, options);
+    up(1, 300, 160, "mouse");
+    fireEvent.click(canvas, { clientX: 300, clientY: 160 });
+    expect(useApp.getState().plan.cabinets).toHaveLength(1);
+    expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("keeps the first click when the browser drops capture before pointer-up", () => {
+    setup({ tool: "cabinets" });
+    const mouse = { pointerType: "mouse" };
+    down(1, 120, 160, mouse);
+    fireEvent(canvas, pointerEvent("lostpointercapture", 1, 120, 160, mouse));
+    up(1, 120, 160, "mouse");
+    fireEvent.click(canvas, { clientX: 120, clientY: 160 });
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("120");
+
+    down(1, 300, 160, mouse);
+    up(1, 300, 160, "mouse");
+    expect(useApp.getState().plan.cabinets).toHaveLength(1);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("treats a release position jump without a pressed move as the first click", () => {
+    setup({ tool: "cabinets" });
+    down(1, 120, 160, { pointerType: "mouse" });
+    up(1, 128, 160, "mouse");
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("120");
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 300, 160, { pointerType: "mouse" });
+    up(1, 300, 160, "mouse");
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 120, y: 160 },
+      b: { x: 300, y: 160 },
+    });
+  });
+
+  it("starts a new run when clicking a handle without dragging in Cabinets", () => {
+    setup({ tool: "cabinets" });
+    down(1, 100, 150);
+    up(1, 100, 150);
+    down(1, 260, 150);
+    up(1, 260, 150);
+    down(1, 260, 180);
+    up(1, 260, 180);
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("260");
+    down(1, 430, 180);
+    up(1, 430, 180);
+    expect(useApp.getState().plan.cabinets).toHaveLength(2);
+  });
+
+  it("keeps a handle resize flush to the wall until the end is pulled clear", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 100, 106);
+    up(1, 100, 106);
+    down(1, 260, 106);
+    up(1, 260, 106);
+    down(1, 260, 135);
+    move(1, 470, 146);
+    const preview = () =>
+      canvas
+        .querySelector('[data-cabinet="preview"] polygon')
+        ?.getAttribute("points");
+    expect(preview()).toBe("100,105 400,105 400,165 100,165");
+    expect(canvas.querySelector("[data-cabinet-face]")).toBeTruthy();
+    up(1, 470, 146);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 100, y: 105 },
+      b: { x: 400, y: 105 },
+      depth: 60,
+    });
+
+    down(1, 400, 135);
+    move(1, 375, 175);
+    expect(canvas.querySelector("[data-cabinet-face]")).toBeNull();
+    expect(
+      canvas.querySelector('[data-cabinet-handle="end"]')?.getAttribute("cy"),
+    ).toBe("175");
+    up(1, 375, 175);
+    expect(useApp.getState().plan.cabinets?.[0].b.y).toBeGreaterThan(140);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
   });
 
   it("enlarges and rotates a cabinet with its edge handles, then keeps the selection in Select", () => {

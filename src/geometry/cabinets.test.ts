@@ -2,6 +2,7 @@ import type { CabinetRun, Point, Wall } from "@app/schema";
 import { describe, expect, it } from "vitest";
 import {
   type CabinetFace,
+  findFlushCabinetFace,
   getCabinetEndHandles,
   getCabinetFaces,
   getCabinetGeometry,
@@ -9,6 +10,7 @@ import {
   moveCabinetEnd,
   previewCabinetSnap,
   resizeCabinet,
+  resizeCabinetAlongFace,
 } from "./cabinets";
 import { computeWallGeometry } from "./junction";
 import { getWallLength } from "./wall";
@@ -71,6 +73,20 @@ describe("cabinet geometry", () => {
 });
 
 describe("cabinet wall-face snapping", () => {
+  it("resizes a diagonal run flush to its original face", () => {
+    const [face] = facesOf(wall("angled", at(0, 0), at(240, 180)));
+    const run = cabinet(at(34, 38), at(114, 98));
+    expect(findFlushCabinetFace(run, [face])).toBe(face);
+    expect(findFlushCabinetFace({ ...run, side: -1 }, [face])).toBeNull();
+    const resized = resizeCabinetAlongFace(run, "b", at(48, 46), face, 1, true);
+    expect(resized?.a).toBe(run.a);
+    expect(resized?.b.x).toBeCloseTo(166.8);
+    expect(resized?.b.y).toBeCloseTo(137.6);
+    expect(
+      resizeCabinetAlongFace(run, "b", at(0, 25), face, 1, true),
+    ).toBeNull();
+  });
+
   it.each([
     [at(300, 0), 1],
     [at(300, 0), -1],
