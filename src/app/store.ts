@@ -30,10 +30,12 @@ import {
 import type { MeasurePlanLabel } from "@geometry/planLabels";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import {
+  ORIGINAL_STAIR_RUN,
   previewStairDraw,
   previewStairEdit,
   type StairDraw,
   type StairEdit,
+  type StairRunRef,
   sameStairPoint,
   stairRunAt,
 } from "@geometry/stairEdits";
@@ -150,7 +152,8 @@ interface AppState {
     confirm?: boolean,
   ) => void;
   stairMessage: string | null;
-  clearStairMessage: () => void;
+  selectedStairRun: StairRunRef;
+  selectStairRun: (ref: StairRunRef) => void;
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
   updateStair: (id: string, edit: StairEdit) => void;
@@ -486,6 +489,7 @@ function emptySelection() {
   return {
     selectedOutlines: new Set<string>(),
     selectedStairs: new Set<string>(),
+    selectedStairRun: ORIGINAL_STAIR_RUN,
     selectedWalls: new Set<string>(),
     selectedItems: new Set<string>(),
     selectedRoomPoint: null,
@@ -842,6 +846,7 @@ export const useApp = create<AppState>((set, get) => ({
         confirmation: undefined,
       },
       stairMessage: null,
+      selectedStairRun: ORIGINAL_STAIR_RUN,
     };
     if (
       tool === "label" ||
@@ -944,7 +949,8 @@ export const useApp = create<AppState>((set, get) => ({
     });
   },
   stairMessage: null,
-  clearStairMessage: () => set({ stairMessage: null }),
+  selectStairRun: (selectedStairRun) =>
+    set({ selectedStairRun, stairMessage: null }),
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
@@ -1707,6 +1713,7 @@ export const useApp = create<AppState>((set, get) => ({
       plan: history.present,
       selectedOutlines: new Set(),
       selectedStairs: new Set(),
+      selectedStairRun: ORIGINAL_STAIR_RUN,
       outlineDraft: [],
       stairDraw: null,
       stairMessage: null,

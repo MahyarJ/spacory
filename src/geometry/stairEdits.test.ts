@@ -117,15 +117,106 @@ describe("connected stairs", () => {
     ]);
   });
 
-  it("rejects a run length edit between two fixed connections", () => {
+  it.each([
+    "a",
+    "b",
+  ] as const)("resizes the original run toward %s between connections", (upTo) => {
     const stair: Staircase = {
       ...original,
+      upTo,
       before: [{ treadCount: 3 }],
       after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
     };
+    const result = previewStairEdit(stair, {
+      kind: "run",
+      ref: { end: "b" },
+      value: 310,
+    });
+    if ("error" in result) throw new Error(result.error);
+
+    const lower = upTo === "a" ? "b" : "a";
+    expect(result.stair[lower]).toEqual(stair[lower]);
+    expect(result.stair[upTo]).toEqual({ x: upTo === "a" ? -28 : 308, y: 0 });
+    const [lowerFlight] = stairBranch(stair, lower);
+    expect(stairBranch(result.stair, lower)[0]).toMatchObject({
+      run: lowerFlight.run,
+      landing: lowerFlight.landing,
+    });
+    expect(stairTerminal(result.stair, upTo).b).toEqual(
+      offsetStairPoint(
+        stairTerminal(stair, upTo).b,
+        { x: 1, y: 0 },
+        upTo === "a" ? -28 : 28,
+      ),
+    );
+    expect(result.stair.before).toEqual(stair.before);
+    expect(result.stair.after).toEqual(stair.after);
+    expect(stairTreadDepth(result.stair)).toBe(28);
+  });
+
+  it.each([
+    { end: "a" as const, upTo: "a" as const },
+    { end: "a" as const, upTo: "b" as const },
+    { end: "b" as const, upTo: "a" as const },
+    { end: "b" as const, upTo: "b" as const },
+  ])("moves only the uphill portion of an intermediate extension on side $end toward $upTo", ({
+    end,
+    upTo,
+  }) => {
+    const stair: Staircase = {
+      ...original,
+      upTo,
+      [end === "a" ? "before" : "after"]: [
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 4, landing: { turn: 90, side: 1, depth: 80 } },
+      ],
+    };
+    const [middle, terminal] = stairBranch(stair, end);
+    const result = previewStairEdit(stair, {
+      kind: "run",
+      ref: { end, index: 0 },
+      value: 112,
+    });
+    if ("error" in result) throw new Error(result.error);
+
+    const [resized, nextTerminal] = stairBranch(result.stair, end);
+    expect(resized.run.treadCount).toBe(4);
+    if (end === upTo) {
+      expect(resized.run.a).toEqual(middle.run.a);
+      expect(resized.landing).toEqual(middle.landing);
+      expect(nextTerminal.run.b).toEqual(
+        offsetStairPoint(terminal.run.b, stairAxes(middle.run).along, -28),
+      );
+      expect(result.stair.a).toEqual(stair.a);
+      expect(result.stair.b).toEqual(stair.b);
+    } else {
+      expect(resized.run.b).toEqual(middle.run.b);
+      expect(nextTerminal).toEqual({ ...terminal, incoming: resized.run });
+      expect(result.stair.a).toEqual(
+        offsetStairPoint(stair.a, stairAxes(middle.run).along, 28),
+      );
+    }
+    expect(nextTerminal.extension).toEqual(terminal.extension);
+    expect(stairTreadDepth(result.stair)).toBe(28);
+  });
+
+  it("rejects an intermediate resize that would overlap a lower flight", () => {
+    const stair: Staircase = {
+      ...original,
+      after: [
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 2, landing: { turn: 90, side: 1, depth: 80 } },
+      ],
+    };
+    expect(isValidStair(stair)).toBe(true);
     expect(
-      previewStairEdit(stair, { kind: "run", ref: { end: "b" }, value: 281 }),
-    ).toEqual({ error: expect.stringContaining("Both ends") });
+      previewStairEdit(stair, {
+        kind: "run",
+        ref: { end: "b", index: 0 },
+        value: 28,
+      }),
+    ).toEqual({ error: expect.stringContaining("overlap") });
   });
 
   it("retreads the entire staircase at compatible counts or rejects the requested count", () => {

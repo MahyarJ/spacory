@@ -25,8 +25,6 @@ import {
 } from "./stairs";
 
 const TOLERANCE = 1e-6;
-const FIXED_RUN =
-  "Both ends of this run are connected and its length is fixed.";
 const INVALID_LAYOUT =
   "The stair would overlap itself or leave too little room for a flight or landing.";
 
@@ -54,6 +52,8 @@ export interface StairRunRef {
   index?: number;
 }
 
+export const ORIGINAL_STAIR_RUN: StairRunRef = { end: "b" };
+
 export type StairEdit =
   | { kind: "width"; value: number }
   | { kind: "count"; ref: StairRunRef; value: number }
@@ -67,7 +67,9 @@ export type StairEdit =
   | { kind: "handle"; ref: StairHandleRef; target: Point }
   | { kind: "reverse" };
 
-export type StairHandleRef = { end: StairEnd; join?: number };
+export type StairHandleRef =
+  | { end: StairEnd; join?: number }
+  | { resize: StairRunRef };
 
 function checked(stair: Staircase): StairResult {
   return isValidStair(stair) ? { stair } : { error: INVALID_LAYOUT };
@@ -286,17 +288,30 @@ export function previewStairDraw(
     : result;
 }
 
-export function stairHandles(stair: Staircase) {
-  return (["a", "b"] as const).flatMap((end) => [
-    {
-      ref: { end } as StairHandleRef,
-      run: stairTerminal(stair, end),
-      point: stairTerminal(stair, end).b,
-    },
-    ...stairBranch(stair, end).flatMap(({ run, landing }, join) =>
-      landing ? [{ ref: { end, join }, run, point: run.a }] : [],
-    ),
-  ]);
+export function stairHandles(stair: Staircase, selectedRun: StairRunRef) {
+  const handles = (["a", "b"] as const).flatMap((end) => {
+    const branch = stairBranch(stair, end);
+    const tip = branch.at(-1)?.run ?? stairTerminal(stair, end);
+    return [
+      { ref: { end } as StairHandleRef, run: tip, point: tip.b },
+      ...branch.flatMap(({ run, landing }, join) =>
+        landing ? [{ ref: { end, join }, run, point: run.a }] : [],
+      ),
+    ];
+  });
+  const ref = stairRunAt(stair, selectedRun) ? selectedRun : ORIGINAL_STAIR_RUN;
+  if (isIntermediateRun(stair, ref)) {
+    const run = stairUphillRun(stair, ref)!;
+    // Put the resize marker on the riser's edge so the landing handle can
+    // stay at the center when both share the same end of the run.
+    const point = offsetStairPoint(
+      run.b,
+      stairAxes(run).across,
+      stair.width / 2,
+    );
+    handles.push({ ref: { resize: ref }, run, point });
+  }
+  return handles;
 }
 
 function editLanding(
@@ -326,9 +341,16 @@ function editLanding(
 
 function editHandle(
   stair: Staircase,
-  { end, join }: StairHandleRef,
+  ref: StairHandleRef,
   target: Point,
 ): StairResult {
+  if ("resize" in ref) {
+    const run = stairUphillRun(stair, ref.resize);
+    if (!run) return { error: "Choose an existing flight." };
+    const requested = stairDistance(run.a, target, stairAxes(run).along);
+    return editRun(stair, ref.resize, Math.max(MIN_STAIR_DIMENSION, requested));
+  }
+  const { end, join } = ref;
   const branch = stairBranch(stair, end);
   if (join !== undefined) {
     const incoming = branch[join].incoming;
@@ -373,12 +395,17 @@ export function stairRunAt(stair: Staircase, { end, index }: StairRunRef) {
   return index === undefined ? stair : stairBranch(stair, end)[index]?.run;
 }
 
-export function canResizeStairRun(
-  stair: Staircase,
-  { end, index }: StairRunRef,
-) {
-  if (index === undefined) return !stair.before?.length || !stair.after?.length;
-  return index === (stair[stairExtensionKey(end)]?.length ?? 0) - 1;
+function stairUphillRun(stair: Staircase, ref: StairRunRef) {
+  const run = stairRunAt(stair, ref);
+  if (!run) return;
+  const outwardEnd = ref.index === undefined ? "b" : ref.end;
+  return outwardEnd === stair.upTo ? run : { ...run, a: run.b, b: run.a };
+}
+
+function isIntermediateRun(stair: Staircase, { end, index }: StairRunRef) {
+  return index === undefined
+    ? !!stair.before?.length && !!stair.after?.length
+    : index < (stair[stairExtensionKey(end)]?.length ?? 0) - 1;
 }
 
 function editRun(
@@ -395,26 +422,45 @@ function editRun(
     const branch = stair[stairExtensionKey(end)];
     const extension = branch?.[index];
     if (!extension) return { error: "Choose an existing flight." };
-    if (!canResizeStairRun(stair, { end, index }))
-      return Math.abs(requested - extension.treadCount * depth) <= TOLERANCE
-        ? { stair }
-        : { error: FIXED_RUN };
     if (extension.treadCount === count) return { stair };
+    if (isIntermediateRun(stair, { end, index })) {
+      const resized = replaceExtension(
+        stair,
+        { end, index },
+        {
+          ...extension,
+          treadCount: count,
+        },
+      );
+      if (end === stair.upTo) return checked(resized);
+      // The branch is stored outward from the original run. Compensate for
+      // the outward change to keep its downhill portion in place.
+      const run = stairBranch(stair, end)[index].run;
+      const { along } = stairAxes(run);
+      const shift = (extension.treadCount - count) * depth;
+      return checked({
+        ...resized,
+        a: offsetStairPoint(stair.a, along, shift),
+        b: offsetStairPoint(stair.b, along, shift),
+      });
+    }
     return fitTerminalRun(requested, depth, (treadCount) =>
       treadCount === extension.treadCount
         ? stair
         : replaceExtension(stair, { end, index }, { ...extension, treadCount }),
     );
   }
-  const hasAfter = !!stair.after?.length;
-  if (Math.abs(requested - getStairRun(stair)) <= TOLERANCE) return { stair };
-  if (!canResizeStairRun(stair, { end })) return { error: FIXED_RUN };
   if (count === stair.treadCount) return { stair };
-  const free = hasAfter ? "a" : "b";
-  const run = stairTerminal(stair, free);
+  const moving = isIntermediateRun(stair, ORIGINAL_STAIR_RUN)
+    ? stair.upTo
+    : stair.after?.length
+      ? "a"
+      : "b";
+  const fixed = stair[oppositeStairEnd(moving)];
+  const { along } = stairAxes({ a: fixed, b: stair[moving] });
   return checked({
     ...stair,
-    [free]: offsetStairPoint(run.a, stairAxes(run).along, count * depth),
+    [moving]: offsetStairPoint(fixed, along, count * depth),
     treadCount: count,
   });
 }

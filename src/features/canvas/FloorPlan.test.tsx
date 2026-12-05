@@ -907,6 +907,84 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it("applies a middle-flight length and drags its uphill end in either ascent direction", () => {
+    const stair: Staircase = {
+      ...straightStair,
+      b: { x: 360, y: 120 },
+      treadCount: 10,
+      after: [
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 4, landing: { turn: 90, side: 1, depth: 80 } },
+      ],
+    };
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 200, 120);
+    up(1, 200, 120);
+    expect(canvas.querySelector('[data-stair-handle="resize"]')).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-0" },
+    });
+
+    const grip = () => {
+      const marker = canvas.querySelector('[data-stair-handle="resize"]')!;
+      return {
+        x:
+          Number(marker.getAttribute("x")) +
+          Number(marker.getAttribute("width")) / 2,
+        y:
+          Number(marker.getAttribute("y")) +
+          Number(marker.getAttribute("height")) / 2,
+      };
+    };
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    expect(grip()).toEqual({ x: 360, y: 300 });
+    fireEvent.change(input, { target: { value: "166" } });
+    expect(grip()).toEqual({ x: 360, y: 300 });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("168");
+    expect(grip()).toEqual({ x: 360, y: 328 });
+    const afterField = stairs()![0];
+    expect(afterField.a).toEqual(stair.a);
+    expect(afterField.b).toEqual(stair.b);
+    expect(stairTerminal(afterField, "b").b).toEqual({ x: 248, y: 368 });
+
+    const pointerType = "mouse";
+    down(1, 360, 328, { pointerType });
+    move(1, 380, 356, { pointerType });
+    expect(grip()).toEqual({ x: 360, y: 356 });
+    expect(stairs()).toEqual([afterField]);
+    up(1, 380, 356, pointerType);
+    expect(input.value).toBe("196");
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+    expect(stairTerminal(stairs()![0], "b").b).toEqual({ x: 248, y: 396 });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()).toEqual([afterField]);
+    expect(grip()).toEqual({ x: 360, y: 328 });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, shiftKey: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
+    expect(grip()).toEqual({ x: 440, y: 160 });
+    const beforeTouch = stairs()![0];
+    down(1, 440, 160);
+    move(1, 440, 132);
+    expect(grip()).toEqual({ x: 440, y: 132 });
+    up(1, 440, 132);
+    expect(stairs()?.[0].a).toEqual({ x: 80, y: 92 });
+    expect(stairs()?.[0].b).toEqual({ x: 360, y: 92 });
+    expect(stairTerminal(stairs()![0], "b")).toEqual(
+      stairTerminal(beforeTouch, "b"),
+    );
+    expect(stairDepthReadout()).toBe("28 cm");
+    expect(input.value).toBe("224");
+    expect(loadPersistedHistory()?.past).toHaveLength(4);
+  });
+
   it("hides a stale stair preview after trackpad pan and uses the updated endpoint", () => {
     setup({ tool: "stairs" });
     const pointerType = "mouse";

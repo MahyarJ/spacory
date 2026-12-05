@@ -92,6 +92,7 @@ import {
   hitStair,
   stairHandleRadius,
   stairIntersectsRect,
+  stairTerminal,
 } from "@geometry/stairs";
 import {
   findNearestWall,
@@ -352,6 +353,7 @@ export function FloorPlan() {
       : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
   const stairDraw = useApp((s) => s.stairDraw);
+  const selectedStairRun = useApp((s) => s.selectedStairRun);
   const setStairDraw = useApp((s) => s.setStairDraw);
   const [stairDrag, setStairDrag] =
     useState<ReturnType<typeof previewStairEdit>>();
@@ -1039,15 +1041,21 @@ export function FloorPlan() {
         selectedStair &&
         currentStairs?.find(({ id }) => id === selectedStair.id);
       if (e.button === 0 && stair) {
-        const handle = stairHandles(stair).find(
-          ({ point, run }) =>
-            getStairRun({ a: world, b: point }) <=
-            stairHandleRadius(
-              run,
-              view.scale,
-              e.pointerType === "touch" ? 14 : undefined,
-            ),
-        );
+        const handles = stairHandles(stair, selectedStairRun);
+        let nearestDistance = Infinity;
+        let handle: (typeof handles)[number] | undefined;
+        for (const candidate of handles) {
+          const distance = getStairRun({ a: world, b: candidate.point });
+          const radius = stairHandleRadius(
+            candidate.run,
+            view.scale,
+            e.pointerType === "touch" ? 14 : undefined,
+          );
+          if (distance <= radius && distance < nearestDistance) {
+            nearestDistance = distance;
+            handle = candidate;
+          }
+        }
         if (handle) {
           stairPressRef.current = {
             kind: "endpoint",
@@ -1057,7 +1065,7 @@ export function FloorPlan() {
             handle: handle.ref,
             point: handle.point,
             grabWorld: world,
-            snap: !e.altKey,
+            snap: !e.altKey && !("resize" in handle.ref),
           };
           return;
         }
@@ -2096,17 +2104,18 @@ export function FloorPlan() {
           {selectedStair && (
             <StairEndpointHandles
               stair={stairPreview ?? selectedStair}
+              selectedRun={selectedStairRun}
               scale={view.scale}
             />
           )}
           {tool === "stairs" && !stairDraw && !isPanning && (
             <g data-layer="stair-continuation-points" pointerEvents="none">
               {plan.stairs?.flatMap((stair) =>
-                stairHandles(stair)
-                  .filter(({ ref }) => ref.join === undefined)
-                  .map(({ ref, point }) => (
+                (["a", "b"] as const).map((end) => {
+                  const { b: point } = stairTerminal(stair, end);
+                  return (
                     <circle
-                      key={`${stair.id}-${ref.end}`}
+                      key={`${stair.id}-${end}`}
                       cx={point.x}
                       cy={point.y}
                       r={4 / view.scale}
@@ -2114,7 +2123,8 @@ export function FloorPlan() {
                       stroke="var(--sp-accent)"
                       strokeWidth={1.5 / view.scale}
                     />
-                  )),
+                  );
+                }),
               )}
             </g>
           )}

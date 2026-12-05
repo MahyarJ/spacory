@@ -1,6 +1,6 @@
 import type { Point, Staircase } from "@app/schema";
 import { polygonToPoints } from "@geometry/junction";
-import { stairHandles } from "@geometry/stairEdits";
+import { type StairRunRef, stairHandles } from "@geometry/stairEdits";
 import {
   getStairGeometry,
   STAIR_TREAD_STROKE_WIDTH,
@@ -110,15 +110,33 @@ export function StairsLayer({
 
 export function StairEndpointHandles({
   stair,
+  selectedRun,
   scale,
 }: {
   stair: Staircase;
+  selectedRun: StairRunRef;
   scale: number;
 }) {
   return (
     <g data-layer="stair-endpoint-handles" pointerEvents="none">
-      {stairHandles(stair).map(({ ref, run, point }) => {
+      {stairHandles(stair, selectedRun).map(({ ref, run, point }) => {
         const radius = stairHandleRadius(run, scale);
+        if ("resize" in ref) {
+          const half = (radius * 2) / 3;
+          return (
+            <rect
+              key="resize"
+              data-stair-handle="resize"
+              x={point.x - half}
+              y={point.y - half}
+              width={half * 2}
+              height={half * 2}
+              fill="var(--sp-bg)"
+              stroke="var(--sp-accent)"
+              strokeWidth={radius / 3}
+            />
+          );
+        }
         return (
           <circle
             key={`${ref.end}-${ref.join ?? "end"}`}

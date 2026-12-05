@@ -1093,3 +1093,8 @@ of the counts gives the largest shared depth that fits all flights.
 Stair property fields apply on Enter or blur, like opening width. The canvas
 and tread depth readout use the committed plan. Drawing and direct handle
 drags still show live geometry so users can place the flight or landing.
+
+An intermediate flight resizes from its uphill end. The lower join stays in
+place, and the geometry above the selected flight moves as a group. Its square
+resize handle uses the same whole-tread fit as Run length and follows the
+ascent direction when the stair is reversed.

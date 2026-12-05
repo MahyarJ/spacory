@@ -47,9 +47,11 @@ connected room structures.
   In **Select**, move the whole stair or drag an endpoint or landing handle.
   Use **Properties** to edit the width, runs, landings, and tread count, or
   to reverse the ascent arrow. Field edits apply on Enter or when you leave
-  the field. For a flight with a free end, use the Up and Down arrow keys in
-  Run length to add or remove a whole tread. Properties shows the fitted
-  length after you apply an edit.
+  the field. Use the Up and Down arrow keys in Run length to add or remove a
+  whole tread. Properties shows the fitted length after you apply an edit.
+  Pick an intermediate flight in **Flight** to show its square resize handle.
+  Run length and the handle keep its lower end fixed and shift the upper end
+  and connected flights in the direction of the ascent arrow.
   Applying a tread count updates the read-only Tread depth value and keeps
   every run length fixed.
   A landing handle snaps to the full flight width even between grid lines.

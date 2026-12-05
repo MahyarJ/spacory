@@ -2,8 +2,8 @@ import { formatSystemLength } from "@app/format";
 import type { MeasurementSystem, Staircase } from "@app/schema";
 import { useApp } from "@app/store";
 import {
-  canResizeStairRun,
   fitStairTreads,
+  ORIGINAL_STAIR_RUN,
   type StairEdit,
   stairTreadCountRange,
 } from "@geometry/stairEdits";
@@ -29,8 +29,8 @@ export function StairOptions({
   system: MeasurementSystem;
 }) {
   const update = useApp((s) => s.updateStair);
-  const clearMessage = useApp((s) => s.clearStairMessage);
-  const [pickedRun, setPickedRun] = useState("original");
+  const pickedRun = useApp((s) => s.selectedStairRun);
+  const selectRun = useApp((s) => s.selectStairRun);
   const runs = [
     ...stairBranch(stair, "a")
       .map(({ run, extension }, index) => ({
@@ -42,7 +42,7 @@ export function StairOptions({
       .reverse(),
     {
       key: "original",
-      ref: { end: "b" as const, index: undefined },
+      ref: ORIGINAL_STAIR_RUN,
       run: stair,
       landing: undefined,
     },
@@ -55,8 +55,9 @@ export function StairOptions({
   ];
   if (stair.upTo === "a") runs.reverse();
   const selected =
-    runs.find(({ key }) => key === pickedRun) ??
-    runs.find(({ key }) => key === "original")!;
+    runs.find(
+      ({ ref }) => ref.end === pickedRun.end && ref.index === pickedRun.index,
+    ) ?? runs.find(({ key }) => key === "original")!;
   const { run, ref, landing } = selected;
   const countRange = stairTreadCountRange(stair, run.treadCount);
   const sharedDepth = stairTreadDepth(stair);
@@ -64,16 +65,14 @@ export function StairOptions({
     system === "metric"
       ? `${Number(sharedDepth.toFixed(2))} cm`
       : formatSystemLength(sharedDepth, system);
-  const nudgeRun = canResizeStairRun(stair, ref)
-    ? (length: number, direction: 1 | -1) =>
-        Math.max(
-          fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
-          Math.min(
-            MAX_STAIR_TREADS,
-            fitStairTreads(length, sharedDepth) + direction,
-          ),
-        ) * sharedDepth
-    : undefined;
+  const nudgeRun = (length: number, direction: 1 | -1) =>
+    Math.max(
+      fitStairTreads(MIN_STAIR_DIMENSION, sharedDepth),
+      Math.min(
+        MAX_STAIR_TREADS,
+        fitStairTreads(length, sharedDepth) + direction,
+      ),
+    ) * sharedDepth;
   const field = (
     id: string,
     label: string,
@@ -110,10 +109,9 @@ export function StairOptions({
             id="stair-flight"
             className={styles.flightInput}
             value={selected.key}
-            onChange={(event) => {
-              setPickedRun(event.target.value);
-              clearMessage();
-            }}
+            onChange={(event) =>
+              selectRun(runs.find(({ key }) => key === event.target.value)!.ref)
+            }
           >
             {runs.map(({ key }, index) => (
               <option key={key} value={key}>
