@@ -6,6 +6,8 @@ export const DEFAULT_CABINET_DEPTH = 60;
 export const CABINET_STROKE_WIDTH = 1.5;
 export const CABINET_UPPER_DASH = "6 4";
 
+const SNAP_EPSILON = 1e-8;
+
 export type CabinetFootprint = Omit<CabinetRun, "id">;
 export type CabinetFace = {
   wallId: string;
@@ -101,6 +103,7 @@ function snapToFace(
   face: CabinetFace,
   range: number,
   moving: boolean,
+  held = false,
 ) {
   const span = getWallLength(face);
   const along = getWallDirection(face);
@@ -114,11 +117,14 @@ function snapToFace(
 
   if (moving) {
     const length = getWallLength(run);
-    if (length > span + 1e-8) return null;
+    if (length > span + SNAP_EPSILON) return null;
     const midpoint = (a + b) / 2;
     const edge = Math.max(0, Math.min(midpoint - length / 2, span - length));
     start = direction === 1 ? edge : edge + length;
     end = direction === 1 ? edge + length : edge;
+  } else if (Math.abs(b - a) <= SNAP_EPSILON) {
+    // A perpendicular run projects to a point. It can still be drawn free.
+    return null;
   }
 
   const backA = offset(face.a, along, start);
@@ -132,7 +138,8 @@ function snapToFace(
     b: backB,
     side: (face.side * direction) as CabinetRun["side"],
   };
-  return (!moving && start === end) || isValidCabinet(snapped)
+  // An engaged endpoint can rest at a face end while it is still in range.
+  return (held && start === end) || isValidCabinet(snapped)
     ? { run: snapped, face, distance: distanceA + distanceB }
     : null;
 }
@@ -146,7 +153,7 @@ export function previewCabinetSnap(
 ): { run: CabinetFootprint; face: CabinetFace | null } {
   const engage = Math.min(12 / scale, 24);
   if (heldFace) {
-    const current = snapToFace(run, heldFace, engage * 1.5, moving);
+    const current = snapToFace(run, heldFace, engage * 1.5, moving, true);
     if (current) return current;
   }
   let best: ReturnType<typeof snapToFace> = null;

@@ -36,15 +36,18 @@ export function useCabinetGesture(
   useEffect(
     () =>
       useApp.subscribe((state, previous) => {
-        if (
-          gesture.current &&
-          (state.tool !== previous.tool ||
-            state.view !== previous.view ||
-            state.plan !== previous.plan)
-        )
+        const current = gesture.current;
+        if (!current) return;
+        if (state.tool !== previous.tool || state.plan !== previous.plan) {
           cancel();
+        } else if (state.view !== previous.view) {
+          // Between clicks the anchor is already in plan coordinates. The
+          // hover proposal goes stale when the view changes under the pointer.
+          if (current.press) cancel();
+          else clearPreview();
+        }
       }),
-    [cancel],
+    [cancel, clearPreview],
   );
 
   const drawDown = (pointerId: number, world: Point) => {
@@ -156,7 +159,10 @@ export function useCabinetGesture(
     activePointer: gesture.current?.press?.pointerId,
     run,
     face: preview?.face,
-    anchor: gesture.current?.kind === "draw" ? preview?.run.a : undefined,
+    anchor:
+      gesture.current?.kind === "draw"
+        ? (preview?.run.a ?? gesture.current.anchor)
+        : undefined,
     movingId:
       run && gesture.current?.kind === "move"
         ? gesture.current.cabinet.id

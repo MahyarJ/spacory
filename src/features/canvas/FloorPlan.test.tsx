@@ -361,6 +361,72 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().plan.cabinets).toBe(saved);
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("completes two-click cabinet placement after a view change with %s", (pointerType) => {
+    setup({
+      tool: "cabinets",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(0, 100, 400, 100, "wall")],
+      },
+    });
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    const preview = () =>
+      canvas.querySelector('[data-cabinet="preview"] polygon');
+
+    tap(100, 106);
+    if (pointerType === "mouse") {
+      move(1, 200, 106, { buttons: 0, pointerType });
+      expect(preview()).toBeTruthy();
+    }
+
+    act(() =>
+      useApp.getState().setView(() => ({ panX: -50, panY: 20, scale: 2 })),
+    );
+    expect(preview()).toBeNull();
+    expect(
+      canvas
+        .querySelector('[data-layer="cabinets"] circle')
+        ?.getAttribute("cx"),
+    ).toBe("100");
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    tap(450, 232);
+    expect(useApp.getState().plan.cabinets).toEqual([
+      expect.objectContaining({
+        a: { x: 100, y: 105 },
+        b: { x: 250, y: 105 },
+      }),
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("places a short perpendicular cabinet freely when both clicks are near a wall face", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 200, 107, { pointerType: "mouse" });
+    up(1, 200, 107, "mouse");
+    move(1, 200, 115, { pointerType: "mouse", buttons: 0 });
+    expect(
+      canvas
+        .querySelector('[data-cabinet="preview"] polygon')
+        ?.getAttribute("points"),
+    ).toBe("200,107 200,115 140,115 140,107");
+    down(1, 200, 115, { pointerType: "mouse" });
+    up(1, 200, 115, "mouse");
+
+    expect(useApp.getState().plan.cabinets).toEqual([
+      expect.objectContaining({ a: { x: 200, y: 107 }, b: { x: 200, y: 115 } }),
+    ]);
+  });
+
   it("discards cabinet drafts and moves on cancellation and keeps cabinet history atomic", () => {
     setup({ tool: "cabinets" });
     render(<Toolbar />);
