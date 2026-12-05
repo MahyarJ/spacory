@@ -1,0 +1,159 @@
+import type { CabinetRun, Point, Wall } from "@app/schema";
+import type { WallGeometry } from "./junction";
+import { getWallDirection, getWallLength } from "./wall";
+
+export const DEFAULT_CABINET_DEPTH = 60;
+export const CABINET_STROKE_WIDTH = 1.5;
+export const CABINET_UPPER_DASH = "6 4";
+
+export type CabinetFootprint = Omit<CabinetRun, "id">;
+export type CabinetFace = {
+  wallId: string;
+  side: CabinetRun["side"];
+  a: Point;
+  b: Point;
+};
+
+const offset = (p: Point, direction: Point, distance: number): Point => ({
+  x: p.x + direction.x * distance,
+  y: p.y + direction.y * distance,
+});
+
+export function getCabinetGeometry(run: CabinetFootprint) {
+  const { a, b, depth, side } = run;
+  const along = getWallDirection(run);
+  // SVG coordinates increase downwards, so this is the right side of a → b.
+  const outward = { x: -along.y * side, y: along.x * side };
+  return {
+    corners: [a, b, offset(b, outward, depth), offset(a, outward, depth)],
+    upper: run.upperCabinets
+      ? [offset(a, outward, depth / 2), offset(b, outward, depth / 2)]
+      : null,
+  };
+}
+
+export function isValidCabinet(run: CabinetFootprint): boolean {
+  const length = getWallLength(run);
+  if (
+    !Number.isFinite(length) ||
+    length <= 0 ||
+    !Number.isFinite(run.depth) ||
+    run.depth <= 0
+  )
+    return false;
+  const { corners } = getCabinetGeometry(run);
+  return (
+    corners.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y)) &&
+    getWallLength({ a: corners[0], b: corners[3] }) > 0 &&
+    getWallLength({ a: corners[1], b: corners[2] }) > 0
+  );
+}
+
+export function translateCabinet<T extends CabinetFootprint>(
+  run: T,
+  delta: Point,
+): T {
+  return { ...run, a: offset(run.a, delta, 1), b: offset(run.b, delta, 1) };
+}
+
+export function resizeCabinet(
+  run: CabinetRun,
+  {
+    length = getWallLength(run),
+    depth = run.depth,
+    upperCabinets = run.upperCabinets,
+  }: { length?: number; depth?: number; upperCabinets?: boolean },
+): CabinetRun {
+  if (!Number.isFinite(length) || length <= 0) return run;
+  const sameLength = length === getWallLength(run);
+  if (sameLength && depth === run.depth && upperCabinets === run.upperCabinets)
+    return run;
+  const next = {
+    ...run,
+    b: sameLength ? run.b : offset(run.a, getWallDirection(run), length),
+    depth,
+    upperCabinets,
+  };
+  return isValidCabinet(next) ? next : run;
+}
+
+export function getCabinetFaces(
+  walls: Wall[],
+  geometry: WallGeometry,
+): CabinetFace[] {
+  return walls.flatMap((wall): CabinetFace[] => {
+    const quad = geometry.walls.get(wall.id);
+    if (!quad) return [];
+    const direction = getWallDirection(wall);
+    const faces: CabinetFace[] = [
+      { wallId: wall.id, side: 1, a: quad[0], b: quad[1] },
+      { wallId: wall.id, side: -1, a: quad[3], b: quad[2] },
+    ];
+    // A miter can consume the whole side of a very short wall.
+    return faces.filter(
+      ({ a, b }) => (b.x - a.x) * direction.x + (b.y - a.y) * direction.y > 0,
+    );
+  });
+}
+
+function snapToFace(
+  run: CabinetFootprint,
+  face: CabinetFace,
+  range: number,
+  moving: boolean,
+) {
+  const span = getWallLength(face);
+  const along = getWallDirection(face);
+  const project = (p: Point) =>
+    (p.x - face.a.x) * along.x + (p.y - face.a.y) * along.y;
+  const a = project(run.a);
+  const b = project(run.b);
+  const direction = b >= a ? 1 : -1;
+  let start = Math.max(0, Math.min(a, span));
+  let end = Math.max(0, Math.min(b, span));
+
+  if (moving) {
+    const length = getWallLength(run);
+    if (length > span + 1e-8) return null;
+    const midpoint = (a + b) / 2;
+    const edge = Math.max(0, Math.min(midpoint - length / 2, span - length));
+    start = direction === 1 ? edge : edge + length;
+    end = direction === 1 ? edge + length : edge;
+  }
+
+  const backA = offset(face.a, along, start);
+  const backB = offset(face.a, along, end);
+  const distanceA = getWallLength({ a: run.a, b: backA });
+  const distanceB = getWallLength({ a: run.b, b: backB });
+  if (Math.max(distanceA, distanceB) > range) return null;
+  const snapped = {
+    ...run,
+    a: backA,
+    b: backB,
+    side: (face.side * direction) as CabinetRun["side"],
+  };
+  return (!moving && start === end) || isValidCabinet(snapped)
+    ? { run: snapped, face, distance: distanceA + distanceB }
+    : null;
+}
+
+export function previewCabinetSnap(
+  run: CabinetFootprint,
+  faces: CabinetFace[],
+  heldFace: CabinetFace | null,
+  scale: number,
+  moving = false,
+): { run: CabinetFootprint; face: CabinetFace | null } {
+  const engage = Math.min(12 / scale, 24);
+  if (heldFace) {
+    const current = snapToFace(run, heldFace, engage * 1.5, moving);
+    if (current) return current;
+  }
+  let best: ReturnType<typeof snapToFace> = null;
+  for (const face of faces) {
+    const candidate = snapToFace(run, face, engage, moving);
+    if (candidate && (!best || candidate.distance < best.distance))
+      best = candidate;
+  }
+  return best ?? { run, face: null };
+}

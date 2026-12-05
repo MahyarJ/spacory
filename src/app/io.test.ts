@@ -422,3 +422,36 @@ describe("measurement system metadata", () => {
     expect(parsed.meta).not.toHaveProperty("units");
   });
 });
+
+describe("cabinet runs", () => {
+  const run = {
+    id: "cabinet",
+    a: { x: 7, y: 8 },
+    b: { x: 55, y: 22 },
+    side: -1,
+    depth: 75.125,
+    upperCabinets: true,
+  } as const;
+
+  it("round-trips an independent run and keeps the optional field absent in older plans", () => {
+    const plan = createInitialPlan();
+    expect(
+      parsePlan(serializePlan({ ...plan, cabinets: [run] })).cabinets,
+    ).toEqual([run]);
+    expect(parsePlan(serializePlan(plan))).not.toHaveProperty("cabinets");
+  });
+
+  it.each(
+    [
+      [{ ...run, b: run.a }],
+      [{ ...run, side: 0 }],
+      [{ ...run, depth: 0 }],
+      [{ ...run, upperCabinets: "yes" }],
+      [run, run],
+    ].map((cabinets) => [cabinets]),
+  )("rejects malformed or duplicate runs %o", (cabinets) => {
+    expect(() =>
+      parsePlan(JSON.stringify({ ...createInitialPlan(), cabinets })),
+    ).toThrow(PlanParseError);
+  });
+});

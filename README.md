@@ -29,6 +29,10 @@ connected room structures.
   Moving a wall away reveals the outline in place. Selected outlines show
   their full shape while editing. Fit, autosave, and JSON include outlines.
   Rooms and their areas are calculated from walls.
+- **Cabinets** — click or tap twice, or drag, to draw a straight run. Place it
+  freely or snap its back edge to a wall face, then pull it free with **Select**.
+  Set exact **Length** and **Depth** in **Properties** and turn on
+  **Upper cabinets** to show the dashed upper-cabinet line.
 - **Stairs** — choose **Stairs**, then click or tap to anchor and place a flight.
   Keep placing points to extend the same stair, or press and drag to place one
   addition and finish. Press Esc or choose **Finish stair** to clear the

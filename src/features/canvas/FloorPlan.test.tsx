@@ -16,6 +16,7 @@ import { MeasurementSystemSwitch } from "@features/toolbar/MeasurementSystemSwit
 import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { Toolbar } from "@features/toolbar/Toolbar";
 import { getPlanBounds } from "@geometry/bounds";
+import { getCabinetGeometry } from "@geometry/cabinets";
 import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
@@ -212,6 +213,236 @@ describe("FloorPlan touch gestures", () => {
       Reflect.deleteProperty(Element.prototype, name);
     }
     localStorage.clear();
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("places a snapped kitchen, free island, and angled wardrobe with %s", (pointerType) => {
+    const plan = enclosedPlan();
+    plan.walls.push(wall(80, 320, 280, 470, "wardrobe-wall"));
+    plan.fixtures = [
+      {
+        id: "basin",
+        type: "sink",
+        wallAttach: { wallId: "w1", offset: 140, length: 60 },
+        depth: 60,
+        side: 1,
+      },
+    ];
+    setup({ plan });
+    render(<Toolbar />);
+    render(<BottomControls />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    const runs = () => useApp.getState().plan.cabinets;
+    const history = () => loadPersistedHistory()?.past.length;
+    const preview = () =>
+      canvas.querySelector('[data-cabinet="preview"] polygon');
+    const proposedFace = () => canvas.querySelector("[data-cabinet-face]");
+    const options = { pointerType };
+
+    fireEvent.click(screen.getByRole("button", { name: "Cabinets" }));
+    tap(100, 7);
+    down(1, 299, 7, options);
+    move(1, 403, 7, options);
+    expect(proposedFace()?.getAttribute("points")).toBe("5,5 395,5");
+    expect(preview()?.getAttribute("points")).toBe("100,5 395,5 395,65 100,65");
+    expect(history()).toBe(0);
+    up(1, 403, 7, pointerType);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 100, y: 5 },
+      b: { x: 395, y: 5 },
+      depth: 60,
+      upperCabinets: false,
+    });
+    expect(history()).toBe(1);
+
+    down(1, 440, 100, options);
+    move(1, 620, 100, options);
+    expect(preview()?.getAttribute("points")).toBe(
+      "440,100 620,100 620,160 440,160",
+    );
+    up(1, 620, 100, pointerType);
+    expect(runs()).toHaveLength(2);
+
+    down(1, 116, 355, options);
+    move(1, 236, 445, options);
+    expect(proposedFace()).toBeTruthy();
+    up(1, 236, 445, pointerType);
+    expect(runs()).toHaveLength(3);
+    const wardrobe = runs()?.[2];
+    expect(wardrobe?.a.x).toBeCloseTo(116.84);
+    expect(wardrobe?.b.y).toBeCloseTo(443.88);
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    tap(145, 400);
+    const depth = screen.getByRole("spinbutton", { name: "Depth" });
+    fireEvent.change(depth, { target: { value: "82.5" } });
+    fireEvent.keyDown(depth, { key: "Enter" });
+    expect(runs()?.[2]).toEqual({ ...wardrobe, depth: 82.5 });
+    fireEvent.change(depth, { target: { value: "0" } });
+    fireEvent.blur(depth);
+    expect(runs()?.[2]?.depth).toBe(82.5);
+
+    tap(260, 25);
+    fireEvent.click(screen.getByRole("switch", { name: "Upper cabinets" }));
+    expect(
+      canvas.querySelector("[data-cabinet-upper]")?.getAttribute("points"),
+    ).toBe("100,35 395,35");
+    expect(canvas.querySelector('[data-layer="fixtures"]')).toBe(
+      canvas.querySelector('[data-layer="cabinets"]')?.nextElementSibling,
+    );
+
+    const cabin = runs()?.[0];
+    const currentCount = history();
+    down(1, 265, 33, options);
+    move(1, 262, 38, options);
+    expect(proposedFace()).toBeTruthy();
+    move(1, 315, 103, options);
+    expect(proposedFace()).toBeNull();
+    expect(preview()).toBeTruthy();
+    expect(runs()?.[0]).toBe(cabin);
+    expect(history()).toBe(currentCount);
+    up(1, 315, 103, pointerType);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 150, y: 75 },
+      depth: 60,
+      upperCabinets: true,
+    });
+    expect(history()).toBe((currentCount ?? 0) + 1);
+    act(() => useApp.getState().undo());
+    expect(runs()?.[0]).toEqual(cabin);
+    act(() => useApp.getState().redo());
+    expect(runs()?.[0]?.a).toEqual({ x: 150, y: 75 });
+
+    expect(parsePlan(serializePlan(useApp.getState().plan)).cabinets).toEqual(
+      runs(),
+    );
+    expect(loadPersistedHistory()?.present.cabinets).toEqual(runs());
+    expect(buildExportSvg(useApp.getState().plan).markup).toContain(
+      'points="150,105 445,105" stroke-dasharray="6 4"',
+    );
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+    const { scale, panX, panY } = view();
+    for (const run of runs() ?? []) {
+      for (const { x, y } of getCabinetGeometry(run).corners) {
+        expect(x * scale + panX).toBeGreaterThan(0);
+        expect(x * scale + panX).toBeLessThan(800);
+        expect(y * scale + panY).toBeGreaterThan(0);
+        expect(y * scale + panY).toBeLessThan(600);
+      }
+    }
+  });
+
+  it("keeps a snapped cabinet in place when its neighboring wall moves or is removed", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 120, 106);
+    move(1, 290, 106);
+    up(1, 290, 106);
+    const saved = useApp.getState().plan.cabinets;
+    expect(saved?.[0].a.y).toBe(105);
+    act(() => {
+      const state = useApp.getState();
+      state.setTool("select");
+      state.selectWall("wall");
+      state.translateSelection(0, -40);
+    });
+    expect(walls()[0].a.y).toBe(60);
+    expect(useApp.getState().plan.cabinets).toBe(saved);
+    act(() => useApp.getState().deleteSelected());
+    expect(walls()).toEqual([]);
+    expect(useApp.getState().plan.cabinets).toBe(saved);
+  });
+
+  it("discards cabinet drafts and moves on cancellation and keeps cabinet history atomic", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const runs = () => useApp.getState().plan.cabinets;
+    const history = () => loadPersistedHistory()?.past.length;
+
+    down(1, 100, 100);
+    move(1, 200, 100);
+    cancel(1, 200, 100);
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeNull();
+    expect(history()).toBe(0);
+    down(1, 100, 100);
+    up(1, 100, 100);
+    fireEvent.keyDown(window, { key: "Escape" });
+    down(1, 300, 140);
+    move(1, 500, 140);
+    up(1, 500, 140);
+    expect(history()).toBe(1);
+    expect(runs()?.[0]?.a).toEqual({ x: 300, y: 140 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    down(1, 450, 160);
+    move(1, 550, 170);
+    cancel(1, 550, 170);
+    expect(runs()?.[0]?.a).toEqual({ x: 300, y: 140 });
+    expect(history()).toBe(1);
+    const length = screen.getByRole("spinbutton", { name: "Length" });
+    fireEvent.change(length, { target: { value: "175.25" } });
+    fireEvent.blur(length);
+    expect(runs()?.[0]?.b).toEqual({ x: 475.25, y: 140 });
+    fireEvent.change(length, { target: { value: "190" } });
+    fireEvent.keyDown(length, { key: "Escape" });
+    fireEvent.blur(length);
+    expect(history()).toBe(2);
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(runs()?.[0]?.a).toEqual({ x: 320, y: 140 });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(runs()).toEqual([]);
+    expect(history()).toBe(4);
+    act(() => useApp.getState().undo());
+    expect(runs()).toHaveLength(1);
+  });
+
+  it("moves a cabinet and a selected opening by the same constrained translation", () => {
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(0, 100, 300, 100, "wall")],
+        items: [
+          {
+            id: "window",
+            type: "window",
+            thickness: 12,
+            props: {},
+            wallAttach: { wallId: "wall", offset: 200, length: 60 },
+          },
+        ],
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 110, y: 160 },
+            b: { x: 230, y: 160 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    down(1, 230, 100);
+    up(1, 230, 100);
+    down(1, 160, 190, { shiftKey: true });
+    move(1, 240, 260);
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 150, y: 160 });
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(240);
+    up(1, 240, 260);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 110, y: 160 });
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(200);
   });
 
   it.each([

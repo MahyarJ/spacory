@@ -1104,3 +1104,12 @@ uphill edge and a square handle at each landing's arrow bend. For a return,
 the square goes at the bend beside the return flight. The Flight picker
 highlights its footprint on the canvas. The count field belongs to that
 flight, and the shared tread depth appears above the picker.
+
+
+## Snap cabinet back edges to rendered wall faces
+
+Cabinets store two back-edge endpoints, depth, and footprint side in world
+coordinates. A snap projects onto a rendered long wall edge, including its
+mitered ends. The gesture retains that face within a wider release range.
+The saved cabinet has no wall reference, so editing the wall leaves it in
+place and editing depth keeps the snapped back edge fixed.
