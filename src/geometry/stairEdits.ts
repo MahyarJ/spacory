@@ -391,17 +391,15 @@ function editHandle(
   const run = stairTerminal(stair, end);
   const targetRun = { a: run.a, b: target };
   const depth = stairTreadDepth(stair);
-  const count = fitStairTreads(getStairRun(targetRun), depth);
-  if (!count) return { error: "A flight needs room for at least one tread." };
-  const adjusted = offsetStairPoint(
-    run.a,
-    stairAxes(targetRun).along,
-    count * depth,
-  );
+  const { along, run: requested } = stairAxes(targetRun);
   // Rotating the seed run also rotates its attached route around the fixed join.
-  return sameStairPoint(stair[end], adjusted) && count === stair.treadCount
-    ? { stair }
-    : checked({ ...stair, [end]: adjusted, treadCount: count });
+  return fitTerminalRun(requested, depth, (treadCount) => {
+    const adjusted = offsetStairPoint(run.a, along, treadCount * depth);
+    return sameStairPoint(stair[end], adjusted) &&
+      treadCount === stair.treadCount
+      ? stair
+      : { ...stair, [end]: adjusted, treadCount };
+  });
 }
 
 export function stairRunAt(stair: Staircase, { end, index }: StairRunRef) {
@@ -464,18 +462,21 @@ function editRun(
     );
   }
   if (count === stair.treadCount) return { stair };
-  const moving = isIntermediateRun(stair, ORIGINAL_STAIR_RUN)
-    ? stair.upTo
-    : stair.after?.length
-      ? "a"
-      : "b";
+  const intermediate = isIntermediateRun(stair, ORIGINAL_STAIR_RUN);
+  const moving = intermediate ? stair.upTo : stair.after?.length ? "a" : "b";
   const fixed = stair[oppositeStairEnd(moving)];
   const { along } = stairAxes({ a: fixed, b: stair[moving] });
-  return checked({
-    ...stair,
-    [moving]: offsetStairPoint(fixed, along, count * depth),
-    treadCount: count,
-  });
+  const build = (treadCount: number) =>
+    treadCount === stair.treadCount
+      ? stair
+      : {
+          ...stair,
+          [moving]: offsetStairPoint(fixed, along, treadCount * depth),
+          treadCount,
+        };
+  return intermediate
+    ? checked(build(count))
+    : fitTerminalRun(requested, depth, build);
 }
 
 function greatestCommonDivisor(a: number, b: number) {

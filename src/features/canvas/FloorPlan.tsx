@@ -1969,6 +1969,9 @@ export function FloorPlan() {
       : undefined;
   const shownStairDraft =
     stairDraft && "stair" in stairDraft ? stairDraft : undefined;
+  const replacedStairId = shownStairDraft?.changedIncoming
+    ? shownStairDraft.source?.id
+    : undefined;
 
   const pendingTurn = stairDraw?.confirmation;
   const stairConfirmPoint =
@@ -2052,7 +2055,11 @@ export function FloorPlan() {
             preview={editedOutline}
           />
           <StairsLayer
-            stairs={plan.stairs}
+            stairs={
+              replacedStairId
+                ? plan.stairs?.filter(({ id }) => id !== replacedStairId)
+                : plan.stairs
+            }
             selected={selectedStairs}
             activeFlight={selectedStair ? selectedStairRun : undefined}
             preview={stairPreview}
@@ -2134,7 +2141,9 @@ export function FloorPlan() {
             <StairSymbol
               stair={shownStairDraft.stair}
               additionEnd={
-                shownStairDraft.source ? stairDraw?.connection?.end : undefined
+                shownStairDraft.source && !replacedStairId
+                  ? stairDraw?.connection?.end
+                  : undefined
               }
               scale={view.scale}
               draft

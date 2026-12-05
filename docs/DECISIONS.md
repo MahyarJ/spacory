@@ -1079,14 +1079,15 @@ shortening the incoming flight, which requires confirmation. A return starts
 with one flight width of depth and two flight widths across. Its depth and
 offset can be adjusted in the preview.
 
-While drawing a continuation, the editor keeps the committed footprint and
-treads visible and overlays the proposed flight and landing. The ascent
-indicator follows the proposed full route, including any proposed shortening
-that still needs confirmation.
+While drawing a continuation, the editor overlays the proposed flight and
+landing on the committed footprint. If the incoming flight needs shortening,
+the editor shows the full proposed staircase with the shortened footprint,
+treads, and ascent route. Confirmation applies that geometry in one step.
 
 New stairs start at 28 cm per tread. Drawing and resizing fit whole treads
 at the existing depth, including when extending a stair saved with a different
-depth. Editing tread count holds the run lengths in place and updates the
+depth. Free-end edits fit the closest whole-tread length that avoids overlap.
+Editing tread count holds the run lengths in place and updates the
 read-only depth. Multiplying the current depth by the greatest common divisor
 of the counts gives the largest shared depth that fits all flights.
 

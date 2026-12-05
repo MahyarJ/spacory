@@ -4,6 +4,7 @@ import {
   fitStairTreads,
   previewStairDraw,
   previewStairEdit,
+  type StairEdit,
 } from "./stairEdits";
 import {
   getStairFootprints,
@@ -255,6 +256,31 @@ describe("connected stairs", () => {
     expect(stairAxes(result.stair).along).toEqual(
       stairAxes({ a: point, b: target }).along,
     );
+  });
+
+  it.each<StairEdit>([
+    { kind: "run", ref: { end: "b" }, value: 364 },
+    { kind: "handle", ref: { end: "a" }, target: { x: -84, y: 0 } },
+  ])("fits a shorter original run at its free end through a $kind edit", (edit) => {
+    const stair: Staircase = {
+      ...original,
+      after: [
+        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 12, landing: { turn: 90, side: 1, depth: 80 } },
+        { treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } },
+      ],
+    };
+    expect(isValidStair(stair)).toBe(true);
+    const result = previewStairEdit(stair, edit);
+    if ("error" in result) throw new Error(result.error);
+
+    expect(result.stair).toEqual({
+      ...stair,
+      a: { x: -56, y: 0 },
+      treadCount: 12,
+    });
+    expect(stairTerminal(result.stair, "b")).toEqual(stairTerminal(stair, "b"));
+    expect(isValidStair(result.stair)).toBe(true);
   });
 
   it("fits a shorter terminal run when the nearest whole length would overlap an earlier flight", () => {

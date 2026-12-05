@@ -38,8 +38,9 @@ connected room structures.
   or to the side and back for a 180° return. The preview shows the inferred
   landing and lets you adjust its dimensions in **Properties**. A return
   starts with one flight width of depth and space for two side-by-side flights.
-  If a landing would shorten a flight, click or tap the marked point again
-  to confirm, or place a different point to revise the turn.
+  If a landing would shorten a flight, the preview shows the shorter run.
+  Click or tap the marked point again to confirm, or place a different point
+  to revise the turn.
   New stairs use a tread depth of 28 cm (about 11 in). Dragging or resizing
   fits the nearest whole number of treads, rounding ties down. Extending an
   existing stair uses its saved tread depth. A 320 cm request at 28 cm per tread
@@ -49,6 +50,7 @@ connected room structures.
   to reverse the ascent arrow. Field edits apply on Enter or when you leave
   the field. Use the Up and Down arrow keys in Run length to add or remove a
   whole tread. Properties shows the fitted length after you apply an edit.
+  A free-end resize fits the closest whole-tread length that avoids overlap.
   The selected staircase shows a round handle at each intermediate flight's
   uphill edge and a square handle at each landing's arrow bend. Use **Flight**
   to highlight a flight. Run length and the round handle keep its lower end
