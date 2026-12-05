@@ -210,3 +210,40 @@ export function StairContinuationHandles({
     </g>
   );
 }
+
+export function StairDrawMarkers({
+  start,
+  confirmation,
+  scale,
+}: {
+  start?: Point;
+  confirmation?: Point;
+  scale: number;
+}) {
+  return (
+    <>
+      {confirmation && (
+        <circle
+          data-stair-confirm-point
+          cx={confirmation.x}
+          cy={confirmation.y}
+          r={5 / scale}
+          stroke="var(--sp-accent)"
+          strokeWidth={2 / scale}
+          fill="var(--sp-bg)"
+          pointerEvents="none"
+        />
+      )}
+      {start && (
+        <circle
+          data-stair-start
+          cx={start.x}
+          cy={start.y}
+          r={4 / scale}
+          fill="var(--sp-accent)"
+          pointerEvents="none"
+        />
+      )}
+    </>
+  );
+}

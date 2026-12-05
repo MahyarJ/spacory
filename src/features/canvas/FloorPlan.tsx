@@ -127,6 +127,7 @@ import { RoomsLayer } from "./RoomsLayer";
 import { SelectionLayer } from "./SelectionLayer";
 import {
   StairContinuationHandles,
+  StairDrawMarkers,
   StairEndpointHandles,
   StairSymbol,
   StairsLayer,
@@ -1985,6 +1986,13 @@ export function FloorPlan() {
     sameStairPoint(stairDraw.target, pendingTurn.point)
       ? pendingTurn.point
       : undefined;
+  const stairStartPoint =
+    tool === "stairs" &&
+    stairDraw &&
+    !isPanning &&
+    (!shownStairDraft || shownStairDraft.changedIncoming)
+      ? stairDraw.point
+      : undefined;
 
   const openingPreview = (() => {
     if (!opening) return null;
@@ -2136,31 +2144,11 @@ export function FloorPlan() {
               draft
             />
           )}
-          {stairConfirmPoint && (
-            <circle
-              data-stair-confirm-point
-              cx={stairConfirmPoint.x}
-              cy={stairConfirmPoint.y}
-              r={5 / view.scale}
-              stroke="var(--sp-accent)"
-              strokeWidth={2 / view.scale}
-              fill="var(--sp-bg)"
-              pointerEvents="none"
-            />
-          )}
-          {tool === "stairs" &&
-            stairDraw &&
-            !isPanning &&
-            (!shownStairDraft || shownStairDraft.changedIncoming) && (
-              <circle
-                data-stair-start
-                cx={stairDraw.point.x}
-                cy={stairDraw.point.y}
-                r={4 / view.scale}
-                fill="var(--sp-accent)"
-                pointerEvents="none"
-              />
-            )}
+          <StairDrawMarkers
+            start={stairStartPoint}
+            confirmation={stairConfirmPoint}
+            scale={view.scale}
+          />
           {outlineDraftPreview}
           {wallPreview}
           {openingPreview}
