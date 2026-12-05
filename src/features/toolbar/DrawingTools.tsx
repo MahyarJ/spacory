@@ -11,6 +11,7 @@ import {
   Grid2x2,
   Hand,
   MousePointer2,
+  PanelsTopLeft,
   Route,
   StairsArrowUpRight,
   Type,
@@ -99,6 +100,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>
         <FixturePicker />
+        <ToolButton tool="cabinets" label="Cabinets" icon={PanelsTopLeft} />
         <ToolButton tool="label" label="Label" icon={Type} />
       </div>
     </FloatingBar>

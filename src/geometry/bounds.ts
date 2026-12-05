@@ -1,4 +1,5 @@
 import { isDoor, type Plan } from "@app/schema";
+import { CABINET_STROKE_WIDTH, getCabinetGeometry } from "./cabinets";
 import { getFixtureBounds } from "./fixtures";
 import { getDoorGeometry, getDoorSweepPoints } from "./itemGeometry";
 import { OUTLINE_STROKE_WIDTH } from "./outlines";
@@ -66,6 +67,12 @@ export function getPlanBounds(
   for (const stair of plan.stairs ?? []) {
     for (const { x, y } of getStairFootprints(stair).flat()) {
       include(x, y, STAIR_STROKE_WIDTH / 2);
+    }
+  }
+
+  for (const run of plan.cabinets ?? []) {
+    for (const { x, y } of getCabinetGeometry(run).corners) {
+      include(x, y, CABINET_STROKE_WIDTH / 2);
     }
   }
 

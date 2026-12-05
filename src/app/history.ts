@@ -1,5 +1,5 @@
 import { applyPatch, compare, type Operation } from "fast-json-patch";
-import { coerceStairs } from "./io";
+import { coerceCabinets, coerceStairs } from "./io";
 import type { Plan } from "./schema";
 
 /**
@@ -44,6 +44,13 @@ function patched(plan: Plan, ops: Operation[]): Plan {
     )
   )
     coerceStairs(next.stairs);
+  if (
+    ops.some(
+      ({ path }) =>
+        path === "" || path === "/cabinets" || path.startsWith("/cabinets/"),
+    )
+  )
+    coerceCabinets(next.cabinets);
   return next;
 }
 

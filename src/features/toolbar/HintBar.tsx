@@ -15,6 +15,7 @@ export function HintBar() {
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const stairDraw = useApp((s) => s.stairDraw);
   const selectedStairs = useApp((s) => s.selectedStairs);
+  const selectedCabinets = useApp((s) => s.selectedCabinets);
   const selW = useApp((s) => s.selectedWalls);
   const selI = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -29,6 +30,7 @@ export function HintBar() {
     selectedFixtures,
     selectedOutlines,
     selectedStairs,
+    selectedCabinets,
   );
   const labelsOnly = count === selectedLabels.size;
   const fixturesOnly =
@@ -40,6 +42,7 @@ export function HintBar() {
     selectedFixtures,
     selectedOutlines,
     selectedStairs,
+    selectedCabinets,
   );
   const isDoorSelected = hasSelectedDoor(plan, selI);
 
@@ -86,7 +89,9 @@ export function HintBar() {
               <kbd>[</kbd> <kbd>]</kbd> adjust wall thickness{" · "}
             </>
           )}
-          {(selectedOutlines.size > 0 || selectedStairs.size > 0) && (
+          {(selectedOutlines.size > 0 ||
+            selectedStairs.size > 0 ||
+            selectedCabinets.size > 0) && (
             <>
               Drag or use <kbd>Arrows</kbd> to move{" · "}
             </>
@@ -142,6 +147,13 @@ export function HintBar() {
     ) : (
       <span>
         Click, tap or drag to draw. Start at a marked stair end to continue it.
+      </span>
+    );
+  } else if (tool === "cabinets") {
+    text = (
+      <span>
+        Click or tap both ends of a back edge, or drag to draw. Press{" "}
+        <kbd>Esc</kbd> to cancel.
       </span>
     );
   } else if (tool === "wall") {

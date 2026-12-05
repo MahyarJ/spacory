@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Fragment, useLayoutEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
+import { CabinetOptions } from "./CabinetOptions";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
 import { RoomNameOptions } from "./RoomNameOptions";
@@ -35,6 +36,7 @@ export function PropertiesPanel() {
   const stairDraw = useApp((s) => s.stairDraw);
   const stairMessage = useApp((s) => s.stairMessage);
   const selectedStairs = useApp((s) => s.selectedStairs);
+  const selectedCabinets = useApp((s) => s.selectedCabinets);
   const selectedWalls = useApp((s) => s.selectedWalls);
   const selectedItems = useApp((s) => s.selectedItems);
   const selectedLabels = useApp((s) => s.selectedLabels);
@@ -58,6 +60,7 @@ export function PropertiesPanel() {
     selectedFixtures,
     selectedOutlines,
     selectedStairs,
+    selectedCabinets,
   );
   const rooms = useMemo(
     () => (selectedRoomPoint ? detectRooms(walls) : []),
@@ -86,6 +89,10 @@ export function PropertiesPanel() {
     canEditSelection && selectedStairs.size === 1
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
       : undefined;
+  const selectedCabinet =
+    canEditSelection && selectedCabinets.size === 1
+      ? plan.cabinets?.find(({ id }) => selectedCabinets.has(id))
+      : undefined;
   const actions =
     tool === "select"
       ? selectionActions(
@@ -96,6 +103,7 @@ export function PropertiesPanel() {
           selectedFixtures,
           selectedOutlines,
           selectedStairs,
+          selectedCabinets,
         )
       : [];
 
@@ -116,6 +124,13 @@ export function PropertiesPanel() {
       <div className={`${optionsStyles.panel} ${styles.bar}`}>
         {tool === "wall" && <ThicknessOptions />}
         {tool === "stairs" && <StairDrawOptions />}
+        {selectedCabinet && (
+          <CabinetOptions
+            key={selectedCabinet.id}
+            run={selectedCabinet}
+            system={system}
+          />
+        )}
         {selectedStair && (
           <StairOptions
             key={selectedStair.id}

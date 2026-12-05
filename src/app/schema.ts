@@ -11,6 +11,17 @@ export interface Outline {
   closed: boolean;
 }
 
+export interface CabinetRun {
+  id: string;
+  /** Endpoints of the back edge, in cm. */
+  a: Point;
+  b: Point;
+  depth: number;
+  /** Which side of the directed back edge the footprint occupies. */
+  side: 1 | -1;
+  upperCabinets: boolean;
+}
+
 export interface StairFlight {
   id: string;
   /** Endpoints of the centerline, in cm. */
@@ -127,6 +138,7 @@ export interface Plan {
   /** Saved plan field used by JSON exports and autosaved undo patches. */
   outdoorOutlines?: Outline[];
   stairs?: Staircase[];
+  cabinets?: CabinetRun[];
 }
 
 export const DEFAULT_PLAN_NAME = "Untitled";

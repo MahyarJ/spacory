@@ -1,9 +1,11 @@
+import { isValidCabinet } from "@geometry/cabinets";
 import { pickFixtureMount } from "@geometry/fixtures";
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
 import { isValidOutline } from "@geometry/outlines";
 import { isValidStair } from "@geometry/stairs";
 import { isPlanLabelText } from "./planLabel";
 import {
+  type CabinetRun,
   createInitialPlan,
   type Fixture,
   type Item,
@@ -152,6 +154,38 @@ export function coerceStairs(raw: unknown): Staircase[] | undefined {
   if (new Set(stairs.map(({ id }) => id)).size !== stairs.length)
     throw new PlanParseError("Stair ids must be unique.");
   return stairs;
+}
+
+export function coerceCabinets(raw: unknown): CabinetRun[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw))
+    throw new PlanParseError('"cabinets" must be an array.');
+  const cabinets = raw.map((entry, index): CabinetRun => {
+    const where = `cabinets[${index}]`;
+    if (
+      !isObject(entry) ||
+      typeof entry.id !== "string" ||
+      !entry.id.trim() ||
+      !isFiniteNumber(entry.depth) ||
+      (entry.side !== 1 && entry.side !== -1) ||
+      typeof entry.upperCabinets !== "boolean"
+    )
+      throw new PlanParseError(`${where} has invalid cabinet properties`);
+    const run: CabinetRun = {
+      id: entry.id,
+      a: asPoint(entry.a, `${where}.a`),
+      b: asPoint(entry.b, `${where}.b`),
+      depth: entry.depth,
+      side: entry.side,
+      upperCabinets: entry.upperCabinets,
+    };
+    if (!isValidCabinet(run))
+      throw new PlanParseError(`${where} has invalid cabinet geometry`);
+    return run;
+  });
+  if (new Set(cabinets.map(({ id }) => id)).size !== cabinets.length)
+    throw new PlanParseError("Cabinet ids must be unique.");
+  return cabinets;
 }
 
 function asLabel(v: unknown, i: number): PlanLabel {
@@ -346,6 +380,7 @@ export function coercePlan(raw: unknown): Plan {
   }
   const outlines = rawOutlines?.map(asOutline);
   const stairs = coerceStairs(raw.stairs);
+  const cabinets = coerceCabinets(raw.cabinets);
   if (
     outlines &&
     new Set(outlines.map(({ id }) => id)).size !== outlines.length
@@ -381,6 +416,7 @@ export function coercePlan(raw: unknown): Plan {
     items: validItems,
     ...(outlines === undefined ? {} : { outdoorOutlines: outlines }),
     ...(stairs === undefined ? {} : { stairs }),
+    ...(cabinets === undefined ? {} : { cabinets }),
     // Keep the field absent for older plans so their saved history still applies.
     ...(roomNames === undefined
       ? {}

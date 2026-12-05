@@ -1,6 +1,6 @@
 import type { Point, Wall } from "@app/schema";
 
-export function getWallLength(w: Wall): number {
+export function getWallLength(w: Pick<Wall, "a" | "b">): number {
   const dx = w.b.x - w.a.x,
     dy = w.b.y - w.a.y;
   return Math.hypot(dx, dy);
@@ -10,7 +10,7 @@ export function getWallAngle(w: Wall): number {
   return Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x);
 }
 
-export function getWallDirection(w: Wall): Point {
+export function getWallDirection(w: Pick<Wall, "a" | "b">): Point {
   const len = getWallLength(w) || 1;
   return { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
 }
