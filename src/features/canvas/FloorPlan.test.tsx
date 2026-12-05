@@ -80,12 +80,7 @@ function openSinkMenu() {
  * situation, since browsers only populate those for mouse pointers.
  */
 function pointerEvent(
-  type:
-    | "pointerdown"
-    | "pointermove"
-    | "pointerup"
-    | "pointercancel"
-    | "lostpointercapture",
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
   id: number,
   x: number,
   y: number,
@@ -366,49 +361,6 @@ describe("FloorPlan touch gestures", () => {
     expect(useApp.getState().plan.cabinets).toBe(saved);
   });
 
-  it.each([
-    "mouse",
-    "touch",
-  ])("completes two-click cabinet placement after a view change with %s", (pointerType) => {
-    setup({
-      tool: "cabinets",
-      plan: {
-        ...createInitialPlan(),
-        walls: [wall(0, 100, 400, 100, "wall")],
-      },
-    });
-    const tap = (x: number, y: number) => {
-      down(1, x, y, { pointerType });
-      up(1, x, y, pointerType);
-    };
-    const preview = () =>
-      canvas.querySelector('[data-cabinet="preview"] polygon');
-
-    tap(100, 106);
-    if (pointerType === "mouse") {
-      move(1, 200, 106, { buttons: 0, pointerType });
-      expect(preview()).toBeTruthy();
-    }
-
-    act(() =>
-      useApp.getState().setView(() => ({ panX: -50, panY: 20, scale: 2 })),
-    );
-    expect(preview()).toBeNull();
-    expect(
-      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
-    ).toBe("100");
-    expect(loadPersistedHistory()?.past).toHaveLength(0);
-
-    tap(450, 232);
-    expect(useApp.getState().plan.cabinets).toEqual([
-      expect.objectContaining({
-        a: { x: 100, y: 105 },
-        b: { x: 250, y: 105 },
-      }),
-    ]);
-    expect(loadPersistedHistory()?.past).toHaveLength(1);
-  });
-
   it("places a short perpendicular cabinet freely when both clicks are near a wall face", () => {
     setup({
       tool: "cabinets",
@@ -430,113 +382,36 @@ describe("FloorPlan touch gestures", () => {
     ]);
   });
 
-  it("uses canvas clicks once whether or not a pointer gesture precedes them", () => {
+  it.each([
+    "mouse",
+    "touch",
+  ])("starts a fresh cabinet after each two-point placement with %s", (pointerType) => {
     setup({ tool: "cabinets" });
-    const click = (clientX: number, clientY: number) =>
-      fireEvent.click(canvas, { clientX, clientY });
-    const center = (selector: string) => {
-      const circle = canvas.querySelector(selector);
-      return [circle?.getAttribute("cx"), circle?.getAttribute("cy")];
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
     };
+    const runs = () => useApp.getState().plan.cabinets;
 
-    click(100, 150);
-    expect(center("[data-cabinet-anchor]")).toEqual(["100", "150"]);
-    fireEvent.blur(window);
-    expect(center("[data-cabinet-anchor]")).toEqual(["100", "150"]);
-    move(1, 250, 150, { pointerType: "mouse", buttons: 0 });
-    expect(center('[data-cabinet-handle="start"]')).toEqual(["100", "180"]);
-    expect(center('[data-cabinet-handle="end"]')).toEqual(["250", "180"]);
-    click(250, 150);
-    expect(useApp.getState().plan.cabinets).toHaveLength(1);
-    expect(center('[data-cabinet-handle="end"]')).toEqual(["250", "180"]);
-
-    down(1, 300, 240, { pointerType: "mouse" });
-    up(1, 300, 240, "mouse");
-    click(300, 240);
-    expect(center("[data-cabinet-anchor]")).toEqual(["300", "240"]);
-    down(1, 460, 240, { pointerType: "mouse" });
-    up(1, 460, 240, "mouse");
-    click(460, 240);
-    expect(useApp.getState().plan.cabinets).toHaveLength(2);
+    tap(100, 150);
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("100");
+    tap(250, 150);
+    expect(runs()).toHaveLength(1);
     expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
-  });
 
-  it("uses Firefox-style trackpad taps even when no pointer button is held", () => {
-    setup({ tool: "cabinets" });
-    const options = { pointerType: "mouse", buttons: 0 };
-    Object.defineProperty(canvas, "setPointerCapture", {
-      value: () => {
-        throw new Error("Cannot capture an inactive pointer");
-      },
-    });
-
-    down(1, 120, 160, options);
+    tap(300, 240);
+    expect(runs()).toHaveLength(1);
     expect(
       canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
-    ).toBe("120");
-    up(1, 120, 160, "mouse");
-    fireEvent.click(canvas, { clientX: 120, clientY: 160 });
-    move(1, 300, 160, options);
-    expect(
-      canvas.querySelector('[data-cabinet="preview"] polygon'),
-    ).toBeTruthy();
-
-    down(1, 300, 160, options);
-    up(1, 300, 160, "mouse");
-    fireEvent.click(canvas, { clientX: 300, clientY: 160 });
-    expect(useApp.getState().plan.cabinets).toHaveLength(1);
-    expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
-    expect(loadPersistedHistory()?.past).toHaveLength(1);
-  });
-
-  it("keeps the first click when the browser drops capture before pointer-up", () => {
-    setup({ tool: "cabinets" });
-    const mouse = { pointerType: "mouse" };
-    down(1, 120, 160, mouse);
-    fireEvent(canvas, pointerEvent("lostpointercapture", 1, 120, 160, mouse));
-    up(1, 120, 160, "mouse");
-    fireEvent.click(canvas, { clientX: 120, clientY: 160 });
-    expect(
-      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
-    ).toBe("120");
-
-    down(1, 300, 160, mouse);
-    up(1, 300, 160, "mouse");
-    expect(useApp.getState().plan.cabinets).toHaveLength(1);
-    expect(loadPersistedHistory()?.past).toHaveLength(1);
-  });
-
-  it("treats a release position jump without a pressed move as the first click", () => {
-    setup({ tool: "cabinets" });
-    down(1, 120, 160, { pointerType: "mouse" });
-    up(1, 128, 160, "mouse");
-    expect(
-      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
-    ).toBe("120");
-    expect(loadPersistedHistory()?.past).toHaveLength(0);
-
-    down(1, 300, 160, { pointerType: "mouse" });
-    up(1, 300, 160, "mouse");
-    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
-      a: { x: 120, y: 160 },
-      b: { x: 300, y: 160 },
-    });
-  });
-
-  it("starts a new run when clicking a handle without dragging in Cabinets", () => {
-    setup({ tool: "cabinets" });
-    down(1, 100, 150);
-    up(1, 100, 150);
-    down(1, 260, 150);
-    up(1, 260, 150);
-    down(1, 260, 180);
-    up(1, 260, 180);
-    expect(
-      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
-    ).toBe("260");
-    down(1, 430, 180);
-    up(1, 430, 180);
-    expect(useApp.getState().plan.cabinets).toHaveLength(2);
+    ).toBe("300");
+    tap(460, 240);
+    expect(runs()).toMatchObject([
+      { a: { x: 100, y: 150 }, b: { x: 250, y: 150 } },
+      { a: { x: 300, y: 240 }, b: { x: 460, y: 240 } },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
   it("keeps a handle resize flush to the wall until the end is pulled clear", () => {
