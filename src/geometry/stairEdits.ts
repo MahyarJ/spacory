@@ -86,16 +86,19 @@ export function sameStairPoint(a: Point, b: Point) {
   return getStairRun({ a, b }) <= TOLERANCE;
 }
 
+function minimumStairTreads(depth: number) {
+  return Math.max(1, Math.ceil((MIN_STAIR_DIMENSION - TOLERANCE) / depth));
+}
+
 export function fitStairTreads(run: number, depth: number) {
   if (!Number.isFinite(run) || run < MIN_STAIR_DIMENSION - TOLERANCE) return 0;
   const ideal = run / depth;
   const lower = Math.floor(ideal);
   const nearest = ideal - lower <= 0.5 + TOLERANCE ? lower : lower + 1;
-  const minimum = Math.max(
-    1,
-    Math.ceil((MIN_STAIR_DIMENSION - TOLERANCE) / depth),
+  return Math.min(
+    MAX_STAIR_TREADS,
+    Math.max(minimumStairTreads(depth), nearest),
   );
-  return Math.min(MAX_STAIR_TREADS, Math.max(minimum, nearest));
 }
 
 /** A shorter terminal run occupies a subset of the same rectangle. */
@@ -109,7 +112,7 @@ function fitTerminalRun(
   const closest = checked(build(count));
   if ("stair" in closest) return closest;
 
-  let low = Math.max(1, Math.ceil((MIN_STAIR_DIMENSION - TOLERANCE) / depth));
+  let low = minimumStairTreads(depth);
   let high = count - 1;
   let best: StairResult = closest;
   while (low <= high) {
@@ -123,6 +126,30 @@ function fitTerminalRun(
     }
   }
   return best;
+}
+
+function fitIntermediateRun(
+  stair: Staircase,
+  requested: number,
+  depth: number,
+  build: (count: number) => Staircase,
+): StairResult {
+  const ideal = requested / depth;
+  const minimum = minimumStairTreads(depth);
+  let shorter = Math.min(MAX_STAIR_TREADS, Math.floor(ideal));
+  let longer = Math.max(minimum, shorter + 1);
+  // Moving the uphill route can create or clear an overlap in either direction.
+  // Visit counts by distance from the request, with the shorter one first at a tie.
+  while (shorter >= minimum || longer <= MAX_STAIR_TREADS) {
+    const useShorter =
+      longer > MAX_STAIR_TREADS ||
+      (shorter >= minimum && ideal <= (shorter + longer) / 2 + TOLERANCE);
+    const candidate = build(useShorter ? shorter-- : longer++);
+    if (candidate === stair) return { stair };
+    const result = checked(candidate);
+    if ("stair" in result) return result;
+  }
+  return { stair };
 }
 
 export function resolveStairConnection(plan: Plan, draw: StairDraw) {
@@ -434,32 +461,28 @@ function editRun(
     const extension = branch?.[index];
     if (!extension) return { error: "Choose an existing flight." };
     if (extension.treadCount === count) return { stair };
-    if (isIntermediateRun(stair, { end, index })) {
-      const resized = replaceExtension(
-        stair,
-        { end, index },
-        {
-          ...extension,
-          treadCount: count,
-        },
-      );
-      if (end === stair.upTo) return checked(resized);
-      // The branch is stored outward from the original run. Compensate for
-      // the outward change to keep its downhill portion in place.
-      const run = stairBranch(stair, end)[index].run;
-      const { along } = stairAxes(run);
-      const shift = (extension.treadCount - count) * depth;
-      return checked({
+    const build = (treadCount: number) =>
+      treadCount === extension.treadCount
+        ? stair
+        : replaceExtension(stair, { end, index }, { ...extension, treadCount });
+    if (!isIntermediateRun(stair, { end, index }))
+      return fitTerminalRun(requested, depth, build);
+    if (end === stair.upTo)
+      return fitIntermediateRun(stair, requested, depth, build);
+
+    // The branch is stored outward from the original run. Compensate for
+    // the outward change to keep its downhill portion in place.
+    const { along } = stairAxes(stairBranch(stair, end)[index].run);
+    return fitIntermediateRun(stair, requested, depth, (treadCount) => {
+      const resized = build(treadCount);
+      if (resized === stair) return stair;
+      const shift = (extension.treadCount - treadCount) * depth;
+      return {
         ...resized,
         a: offsetStairPoint(stair.a, along, shift),
         b: offsetStairPoint(stair.b, along, shift),
-      });
-    }
-    return fitTerminalRun(requested, depth, (treadCount) =>
-      treadCount === extension.treadCount
-        ? stair
-        : replaceExtension(stair, { end, index }, { ...extension, treadCount }),
-    );
+      };
+    });
   }
   if (count === stair.treadCount) return { stair };
   const intermediate = isIntermediateRun(stair, ORIGINAL_STAIR_RUN);
@@ -475,7 +498,7 @@ function editRun(
           treadCount,
         };
   return intermediate
-    ? checked(build(count))
+    ? fitIntermediateRun(stair, requested, depth, build)
     : fitTerminalRun(requested, depth, build);
 }
 

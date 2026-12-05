@@ -201,7 +201,7 @@ describe("connected stairs", () => {
     expect(stairTreadDepth(result.stair)).toBe(28);
   });
 
-  it("rejects an intermediate resize that would overlap a lower flight", () => {
+  it("fits a longer intermediate run when shortening would overlap a lower flight", () => {
     const stair: Staircase = {
       ...original,
       after: [
@@ -211,13 +211,52 @@ describe("connected stairs", () => {
       ],
     };
     expect(isValidStair(stair)).toBe(true);
-    expect(
-      previewStairEdit(stair, {
-        kind: "run",
-        ref: { end: "b", index: 0 },
-        value: 28,
-      }),
-    ).toEqual({ error: expect.stringContaining("overlap") });
+    const result = previewStairEdit(stair, {
+      kind: "run",
+      ref: { end: "b", index: 0 },
+      value: 28,
+    });
+    if ("error" in result) throw new Error(result.error);
+
+    const [lowerJoin] = stairBranch(result.stair, "b");
+    expect(lowerJoin.run.treadCount).toBe(2);
+    expect(lowerJoin.run.a).toEqual(stairBranch(stair, "b")[0].run.a);
+    expect(isValidStair(result.stair)).toBe(true);
+  });
+
+  it.each([
+    { requested: 392, expected: 364 },
+    { requested: 395, expected: 420 },
+  ])("fits $requested cm to the closer valid length of $expected cm", ({
+    requested,
+    expected,
+  }) => {
+    const landing = { turn: 90, side: 1, depth: 10 } as const;
+    const stair: Staircase = {
+      ...original,
+      width: 10,
+      before: [
+        { treadCount: 4 },
+        { treadCount: 5, landing: { ...landing, side: -1 } },
+      ],
+      after: [
+        { treadCount: 5, landing },
+        { treadCount: 12, landing },
+        { treadCount: 4, landing },
+      ],
+    };
+    expect(isValidStair(stair)).toBe(true);
+    const result = previewStairEdit(stair, {
+      kind: "run",
+      ref: { end: "b", index: 1 },
+      value: requested,
+    });
+    if ("error" in result) throw new Error(result.error);
+
+    const run = stairBranch(result.stair, "b")[1].run;
+    expect(getStairRun(run)).toBe(expected);
+    expect(run.a).toEqual(stairBranch(stair, "b")[1].run.a);
+    expect(isValidStair(result.stair)).toBe(true);
   });
 
   it("retreads the entire staircase at compatible counts or rejects the requested count", () => {

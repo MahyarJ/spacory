@@ -24,6 +24,7 @@ import {
   getStairFootprint,
   getStairFootprints,
   getStairRun,
+  stairBranch,
   stairTerminal,
   stairTreadDepth,
 } from "@geometry/stairs";
@@ -132,6 +133,18 @@ const straightStair: StairFlight = {
   width: 80,
   treadCount: 8,
   upTo: "b",
+};
+
+const loopingStair: Staircase = {
+  ...straightStair,
+  a: { x: 400, y: 120 },
+  b: { x: 680, y: 120 },
+  treadCount: 10,
+  after: [
+    { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
+    { treadCount: 12, landing: { turn: 90, side: 1, depth: 80 } },
+    { treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } },
+  ],
 };
 
 describe("FloorPlan touch gestures", () => {
@@ -897,17 +910,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("applies the nearest feasible original run length at its free end", () => {
-    const stair: Staircase = {
-      ...straightStair,
-      a: { x: 400, y: 120 },
-      b: { x: 680, y: 120 },
-      treadCount: 10,
-      after: [
-        { treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } },
-        { treadCount: 12, landing: { turn: 90, side: 1, depth: 80 } },
-        { treadCount: 6, landing: { turn: 90, side: 1, depth: 80 } },
-      ],
-    };
+    const stair = loopingStair;
     setup({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
@@ -931,6 +934,55 @@ describe("FloorPlan touch gestures", () => {
       treadCount: 12,
     });
     expect(stairTerminal(stairs()![0], "b")).toEqual(stairTerminal(stair, "b"));
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("fits the nearest feasible intermediate length through the field and handle", () => {
+    const stair = loopingStair;
+    setup({
+      tool: "select",
+      plan: { ...createInitialPlan(), stairs: [stair] },
+    });
+    render(<Toolbar />);
+    down(1, 500, 120);
+    up(1, 500, 120);
+    fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
+      target: { value: "b-1" },
+    });
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", {
+      name: "Run length",
+    });
+    fireEvent.change(input, { target: { value: "252" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(input.value).toBe("280");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Closest whole-tread length is 280 cm (10 treads).",
+    );
+    const edited = stairs()![0];
+    const branch = stairBranch(edited, "b");
+    expect(branch[0]).toEqual(stairBranch(stair, "b")[0]);
+    expect(branch[1].run).toMatchObject({
+      a: { x: 680, y: 340 },
+      b: { x: 400, y: 340 },
+      treadCount: 10,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    expect(stairs()).toEqual([stair]);
+
+    const pointerType = "mouse";
+    down(1, 344, 340, { pointerType });
+    move(1, 428, 340, { pointerType });
+    expect(
+      canvas.querySelector(
+        'circle[data-stair-handle="resize"][cx="400"][cy="340"]',
+      ),
+    ).toBeTruthy();
+    expect(stairs()).toEqual([stair]);
+    up(1, 428, 340, pointerType);
+    expect(stairs()).toEqual([edited]);
+    expect(input.value).toBe("280");
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 

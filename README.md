@@ -50,7 +50,8 @@ connected room structures.
   to reverse the ascent arrow. Field edits apply on Enter or when you leave
   the field. Use the Up and Down arrow keys in Run length to add or remove a
   whole tread. Properties shows the fitted length after you apply an edit.
-  A free-end resize fits the closest whole-tread length that avoids overlap.
+  Resizing fits the closest whole-tread length that avoids overlap, with
+  the shorter length preferred at a tie.
   The selected staircase shows a round handle at each intermediate flight's
   uphill edge and a square handle at each landing's arrow bend. Use **Flight**
   to highlight a flight. Run length and the round handle keep its lower end

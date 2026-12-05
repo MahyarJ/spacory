@@ -1096,7 +1096,9 @@ and tread depth readout use the committed plan. Drawing and direct handle
 drags still show live geometry so users can place the flight or landing.
 
 An intermediate flight resizes from its uphill end. The lower join stays in
-place, and the geometry above the flight moves as a group. The selected
+place, and the geometry above the flight moves as a group. If an overlap
+blocks the requested length, the editor checks both shorter and longer
+whole-tread lengths in order of distance. The selected
 staircase shows a round handle at the center of each intermediate flight's
 uphill edge and a square handle at each landing's arrow bend. For a return,
 the square goes at the bend beside the return flight. The Flight picker
