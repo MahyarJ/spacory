@@ -4,6 +4,7 @@ import {
   CABINET_UPPER_DASH,
   type CabinetFace,
   type CabinetFootprint,
+  cabinetHandleRadius,
   getCabinetEndHandles,
   getCabinetGeometry,
 } from "@geometry/cabinets";
@@ -53,13 +54,16 @@ export function CabinetHandles({
   scale: number;
 }) {
   const ends = run && getCabinetEndHandles(run);
+  const radius = run ? cabinetHandleRadius(run, scale, 6) : 6 / scale;
+  const strokeWidth = Math.min(2 / scale, radius / 3);
+  const circleRadius = radius - strokeWidth / 2;
   return (
     <g
       data-layer="cabinet-handles"
       pointerEvents="none"
       fill="var(--sp-bg)"
       stroke="var(--sp-accent)"
-      strokeWidth={2 / scale}
+      strokeWidth={strokeWidth}
     >
       {ends ? (
         <>
@@ -67,13 +71,13 @@ export function CabinetHandles({
             data-cabinet-handle="start"
             cx={ends.a.x}
             cy={ends.a.y}
-            r={5 / scale}
+            r={circleRadius}
           />
           <circle
             data-cabinet-handle="end"
             cx={ends.b.x}
             cy={ends.b.y}
-            r={5 / scale}
+            r={circleRadius}
           />
         </>
       ) : (
@@ -82,7 +86,7 @@ export function CabinetHandles({
             data-cabinet-anchor=""
             cx={anchor.x}
             cy={anchor.y}
-            r={5 / scale}
+            r={circleRadius}
           />
         )
       )}

@@ -48,6 +48,15 @@ export function getCabinetEndHandles(
   };
 }
 
+/** Reserve the middle third of the run for dragging the whole cabinet. */
+export function cabinetHandleRadius(
+  run: CabinetFootprint,
+  scale: number,
+  radiusPx: number,
+) {
+  return Math.min(radiusPx / scale, getWallLength(run) / 3);
+}
+
 /** Adjust the centerline around the opposite handle, preserving depth and side. */
 export function moveCabinetEnd(
   run: CabinetFootprint,

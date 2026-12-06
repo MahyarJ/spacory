@@ -21,6 +21,7 @@ import {
 } from "@app/viewport";
 import { ROOM_NAME_FIELD_ID } from "@features/toolbar/properties/RoomNameOptions";
 import {
+  cabinetHandleRadius,
   getCabinetEndHandles,
   getCabinetFaces,
   getCabinetGeometry,
@@ -1024,8 +1025,12 @@ export function FloorPlan() {
         const start = getWallLength({ a: world, b: a });
         const end = getWallLength({ a: world, b });
         if (
-          Math.min(start, end) * view.scale <=
-          (e.pointerType === "touch" ? 14 : 8)
+          Math.min(start, end) <=
+          cabinetHandleRadius(
+            current,
+            view.scale,
+            e.pointerType === "touch" ? 14 : 8,
+          )
         ) {
           cabinets.moveDown(
             e.pointerId,

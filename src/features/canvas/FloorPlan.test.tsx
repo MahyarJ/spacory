@@ -29,6 +29,7 @@ import {
   stairTerminal,
   stairTreadDepth,
 } from "@geometry/stairs";
+import { getPointOnWall } from "@geometry/wall";
 import {
   act,
   cleanup,
@@ -414,6 +415,34 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
+  it("keeps the first cabinet point through a zoom between clicks", () => {
+    setup({ tool: "cabinets" });
+    render(<BottomControls />);
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    const pointer = { pointerType: "mouse" };
+    down(1, 200, 200, pointer);
+    up(1, 200, 200, "mouse");
+    move(1, 350, 200, { ...pointer, buttons: 0 });
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeNull();
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("200");
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    const { panX, panY, scale } = view();
+    const x = 400 * scale + panX;
+    const y = 200 * scale + panY;
+    down(1, x, y, pointer);
+    up(1, x, y, "mouse");
+    expect(useApp.getState().plan.cabinets).toHaveLength(1);
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 200, y: 200 });
+    expect(useApp.getState().plan.cabinets?.[0].b.x).toBeCloseTo(400);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it("opens editable Properties for each placed cabinet while Cabinets stays active", () => {
     setup({ tool: "cabinets" });
     render(<Toolbar />);
@@ -590,6 +619,51 @@ describe("FloorPlan touch gestures", () => {
     expect(runs()).toHaveLength(1);
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("moves a small zoomed-out cabinet from its body with %s", (pointerType) => {
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 100, y: 100 },
+            b: { x: 160, y: 100 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const pointer = { pointerType };
+    down(1, 26, 26, pointer);
+    up(1, 26, 26, pointerType);
+    expect(canvas.querySelector('[data-cabinet-handle="end"]')).toBeTruthy();
+    down(1, 26, 26, pointer);
+    move(1, 42, 26, pointer);
+    up(1, 42, 26, pointerType);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 180, y: 100 },
+      b: { x: 240, y: 100 },
+      depth: 60,
+    });
+
+    down(1, 48, 26, pointer);
+    move(1, 56, 26, pointer);
+    up(1, 56, 26, pointerType);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 180, y: 100 },
+      b: { x: 280, y: 100 },
+    });
+  });
+
   it("moves a cabinet and a selected opening by the same constrained translation", () => {
     setup({
       tool: "select",
@@ -628,6 +702,71 @@ describe("FloorPlan touch gestures", () => {
     act(() => useApp.getState().undo());
     expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 110, y: 160 });
     expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(200);
+  });
+
+  it.each([
+    "a",
+    "b",
+  ] as const)("moves a selected window with a cabinet and a wall joined to host endpoint %s", (junction) => {
+    const host =
+      junction === "a"
+        ? wall(100, 200, 500, 200, "host")
+        : wall(500, 200, 100, 200, "host");
+    const offset = junction === "a" ? 20 : 320;
+    const nextOffset = junction === "a" ? offset : offset - 40;
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        walls: [host, wall(100, 200, 100, 420, "branch")],
+        items: [
+          {
+            id: "window",
+            type: "window",
+            thickness: 12,
+            props: {},
+            wallAttach: { wallId: "host", offset, length: 60 },
+          },
+        ],
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 150, y: 475 },
+            b: { x: 310, y: 475 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    down(1, 150, 200);
+    up(1, 150, 200);
+    down(1, 100, 300, { shiftKey: true });
+    up(1, 100, 300);
+    down(1, 230, 500, { shiftKey: true });
+    move(1, 270, 540);
+    expect(useApp.getState().plan.walls[0]).toEqual(host);
+    expect(useApp.getState().plan.cabinets?.[0].a.x).toBe(150);
+
+    const expectMoved = () => {
+      const { cabinets, items, walls } = useApp.getState().plan;
+      expect(walls[0][junction]).toEqual({ x: 140, y: 200 });
+      expect(walls[1].b).toEqual({ x: 140, y: 420 });
+      expect(items[0].wallAttach.offset).toBe(nextOffset);
+      expect(getPointOnWall(walls[0], items[0].wallAttach.offset + 30)).toEqual(
+        { x: 190, y: 200 },
+      );
+      expect(cabinets?.[0].a).toEqual({ x: 190, y: 475 });
+    };
+    move(1, 270, 500);
+    expectMoved();
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    up(1, 270, 500);
+    expectMoved();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(offset);
   });
 
   it.each([

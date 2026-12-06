@@ -25,7 +25,10 @@ import {
   SINK_DEPTH,
   slideFixtureGroup,
 } from "@geometry/fixtures";
-import { reconcileItemsToWalls } from "@geometry/itemGeometry";
+import {
+  reconcileItemsToWalls,
+  translateWallAttachment,
+} from "@geometry/itemGeometry";
 import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
 import { MIN_OPENING_WIDTH, resizeOpeningWidth } from "@geometry/opening";
 import {
@@ -744,7 +747,8 @@ function translateCabinetGroupMounts(
   selectedFixtures: Set<string>,
   travel: Point,
 ) {
-  const mounts = mountedObjects(plan).filter((object) =>
+  const objects = mountedObjects(plan);
+  const mounts = objects.filter((object) =>
     object.type === "sink"
       ? selectedFixtures.has(object.id)
       : selectedItems.has(object.id),
@@ -759,50 +763,73 @@ function translateCabinetGroupMounts(
         travel.y,
       )
     : plan.walls;
-  const stationaryWalls = new Map<string, Wall>();
-  for (const wall of proposedWalls) {
-    const original = wallsById.get(wall.id);
-    if (!original) continue;
-    if (wall.a === original.a && wall.b === original.b)
-      stationaryWalls.set(wall.id, wall);
-    else if (
-      (wall.a === original.a || wall.b === original.b) &&
-      mounts.some(({ wallAttach }) => wallAttach.wallId === wall.id)
-    )
-      return { plan, delta: { x: 0, y: 0 }, conflict: "alignment" as const };
-  }
+  const stationaryWalls = new Map(
+    proposedWalls
+      .filter((wall) => wallsById.get(wall.id) === wall)
+      .map((wall) => [wall.id, wall]),
+  );
   const stationaryMounts = mounts.filter(({ wallAttach }) =>
     stationaryWalls.has(wallAttach.wallId),
   );
-  if (!stationaryMounts.length) return { plan, delta: travel };
-  const { moved, delta, conflict } = slideFixtureGroup(
-    stationaryMounts,
-    travel,
-    stationaryWalls,
-    { clampToWallSpans: true },
-  );
+  const slide = stationaryMounts.length
+    ? slideFixtureGroup(stationaryMounts, travel, stationaryWalls, {
+        clampToWallSpans: true,
+      })
+    : undefined;
+  const delta = slide?.delta ?? travel;
+  const conflict = slide?.conflict;
   if (conflict || (delta.x === 0 && delta.y === 0))
     return { plan, delta, conflict };
-  const byOriginal = new Map(
-    stationaryMounts.map((object, index) => [object, moved[index]]),
+
+  const walls =
+    delta === travel || !selectedWalls.size
+      ? proposedWalls
+      : translateSelectedWallsFollowing(
+          plan.walls,
+          selectedWalls,
+          delta.x,
+          delta.y,
+        );
+  const nextWallsById = new Map(walls.map((wall) => [wall.id, wall]));
+  const byOriginal = new Map<WallMountedObject, WallMountedObject>(
+    slide &&
+      stationaryMounts.map((object, index) => [object, slide.moved[index]]),
   );
+  for (const object of mounts) {
+    const original = wallsById.get(object.wallAttach.wallId);
+    const wall = nextWallsById.get(object.wallAttach.wallId);
+    if (!original || !wall) continue;
+    const movedA = original.a !== wall.a;
+    const movedB = original.b !== wall.b;
+    if (movedA === movedB) continue;
+
+    // At a junction one end of the host can move with the selection. Check
+    // the final wall, after any stationary mounts have constrained the delta.
+    const wallAttach = translateWallAttachment(
+      object.wallAttach,
+      original,
+      wall,
+      delta,
+    );
+    if (!wallAttach)
+      return { plan, delta: { x: 0, y: 0 }, conflict: "alignment" as const };
+    byOriginal.set(
+      object,
+      wallAttach === object.wallAttach ? object : { ...object, wallAttach },
+    );
+  }
+  if (!byOriginal.size) return { plan: { ...plan, walls }, delta };
+
   const next = {
     ...plan,
+    walls,
     ...separateMountedObjects(
-      mountedObjects(plan).map((object) => byOriginal.get(object) ?? object),
+      objects.map((object) => byOriginal.get(object) ?? object),
       plan,
     ),
   };
-  const walls = selectedWalls.size
-    ? translateSelectedWallsFollowing(
-        plan.walls,
-        selectedWalls,
-        delta.x,
-        delta.y,
-      )
-    : plan.walls;
   const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
-  for (const object of moved) {
+  for (const object of byOriginal.values()) {
     if (object.type !== "sink") continue;
     const conflict = fixtureConflict(next, object, paintedWalls);
     if (conflict) return { plan, delta: { x: 0, y: 0 }, conflict };
@@ -945,14 +972,15 @@ function translatePlanSelection(
     conflict,
     next: {
       ...withDrawnGeometry,
-      walls: selectedWalls.size
-        ? translateSelectedWallsFollowing(
-            plan.walls,
-            selectedWalls,
-            delta.x,
-            delta.y,
-          )
-        : plan.walls,
+      walls:
+        selectedWalls.size && plan.walls === state.plan.walls
+          ? translateSelectedWallsFollowing(
+              plan.walls,
+              selectedWalls,
+              delta.x,
+              delta.y,
+            )
+          : plan.walls,
       ...(selectedLabels.size && plan.labels
         ? {
             labels: plan.labels.map((label) =>

@@ -1119,3 +1119,6 @@ that end of the centerline while the other handle stays fixed. The back edge
 is derived from the new direction, depth, and footprint side.
 When the run starts flush with a wall, a handle follows the face within the
 snap range. A sideways pull past that range allows free rotation.
+At low zoom, the handle targets leave the center of the cabinet available
+for body dragging. A viewport change between placement clicks keeps the
+first point in plan coordinates and clears the stale hover preview.
