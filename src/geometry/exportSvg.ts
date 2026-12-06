@@ -1,6 +1,11 @@
 import { isDoor, type Plan, type Point } from "@app/schema";
 import { getPlanBounds } from "./bounds";
 import {
+  CABINET_STROKE_WIDTH,
+  CABINET_UPPER_DASH,
+  getCabinetGeometry,
+} from "./cabinets";
+import {
   FIXTURE_STROKE_WIDTH,
   getFixtureGeometry,
   getSinkSymbol,
@@ -176,6 +181,17 @@ export function buildExportSvg(
     })
     .join("");
 
+  const cabinetShapes = plan.cabinets
+    ?.map((run) => {
+      const { corners, upper } = getCabinetGeometry(run);
+      return (
+        `<polygon points="${polygonToPoints(corners)}" />` +
+        (upper
+          ? `<polyline data-cabinet-upper="" points="${polygonToPoints(upper)}" stroke-dasharray="${CABINET_UPPER_DASH}" />`
+          : "")
+      );
+    })
+    .join("");
   const fixtureShapes = plan.fixtures
     ?.map((fixture) => {
       const wall = wallsById.get(fixture.wallAttach.wallId);
@@ -261,6 +277,9 @@ export function buildExportSvg(
       : "") +
     `<g data-layer="walls">${wallShapes}${junctionShapes}</g>` +
     `<g data-layer="items">${itemShapes}</g>` +
+    (cabinetShapes
+      ? `<g data-layer="cabinets" fill="none" stroke="${EXPORT_WALL_COLOR}" stroke-width="${CABINET_STROKE_WIDTH}" stroke-linejoin="round">${cabinetShapes}</g>`
+      : "") +
     (fixtureShapes ? `<g data-layer="fixtures">${fixtureShapes}</g>` : "") +
     `<g data-layer="dimensions">${dimensions}</g>` +
     `<g data-layer="room-areas">${roomLabels}</g>` +

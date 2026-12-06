@@ -46,6 +46,7 @@ export function selectionCount(
   selFixtures?: ReadonlySet<string>,
   selOutlines?: ReadonlySet<string>,
   selStairs?: ReadonlySet<string>,
+  selCabinets?: ReadonlySet<string>,
 ) {
   return (
     selWalls.size +
@@ -53,7 +54,8 @@ export function selectionCount(
     (selLabels?.size ?? 0) +
     (selFixtures?.size ?? 0) +
     (selOutlines?.size ?? 0) +
-    (selStairs?.size ?? 0)
+    (selStairs?.size ?? 0) +
+    (selCabinets?.size ?? 0)
   );
 }
 
@@ -64,6 +66,7 @@ export function isWallOnlySelection(
   selFixtures?: ReadonlySet<string>,
   selOutlines?: ReadonlySet<string>,
   selStairs?: ReadonlySet<string>,
+  selCabinets?: ReadonlySet<string>,
 ) {
   return (
     selWalls.size > 0 &&
@@ -74,6 +77,7 @@ export function isWallOnlySelection(
       selFixtures,
       selOutlines,
       selStairs,
+      selCabinets,
     ) === selWalls.size
   );
 }
@@ -109,6 +113,7 @@ export function selectionActions(
   selFixtures?: ReadonlySet<string>,
   selOutlines?: ReadonlySet<string>,
   selStairs?: ReadonlySet<string>,
+  selCabinets?: ReadonlySet<string>,
 ): SelectionAction[] {
   const count = selectionCount(
     selWalls,
@@ -117,6 +122,7 @@ export function selectionActions(
     selFixtures,
     selOutlines,
     selStairs,
+    selCabinets,
   );
   if (count === 0) return [];
   if (count === 1 && selFixtures?.size === 1) return ["duplicate", "remove"];

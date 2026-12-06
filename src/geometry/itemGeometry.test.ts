@@ -7,6 +7,7 @@ import {
   getDoorSweepPoints,
   getWindowGeometry,
   reconcileItemsToWalls,
+  translateWallAttachment,
 } from "./itemGeometry";
 
 const wall = (ax: number, ay: number, bx: number, by: number): Wall => ({
@@ -33,6 +34,31 @@ const windowItem = (): WindowItem => ({
   wallAttach: { wallId: "w", offset: 40, length: 20 },
   thickness: 18,
   props: {},
+});
+
+describe("translateWallAttachment", () => {
+  it("preserves the span when the moving start keeps the host aligned and long enough", () => {
+    const { wallAttach } = windowItem();
+    const original = wall(0, 0, 100, 0);
+    expect(
+      translateWallAttachment(wallAttach, original, wall(20, 0, 100, 0), {
+        x: 20,
+        y: 0,
+      }),
+    ).toBe(wallAttach);
+    expect(
+      translateWallAttachment(wallAttach, original, wall(45, 0, 100, 0), {
+        x: 45,
+        y: 0,
+      }),
+    ).toBeNull();
+    expect(
+      translateWallAttachment(wallAttach, original, wall(20, 10, 100, 0), {
+        x: 20,
+        y: 10,
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("getWindowGeometry", () => {

@@ -271,6 +271,36 @@ describe("ProjectActions — Export menu", () => {
     expect(markup).toContain('<polygon points="400,300 600,300 600,460"');
   });
 
+  it("exports the cabinet footprint and dashed upper mark in SVG and the PNG source", async () => {
+    useApp.getState().loadPlan({
+      ...createInitialPlan(),
+      cabinets: [
+        {
+          id: "counter",
+          a: { x: 10, y: 120 },
+          b: { x: 210, y: 120 },
+          depth: 60,
+          side: -1,
+          upperCabinets: true,
+        },
+      ],
+    });
+    const drawImage = mockPngRasterizer();
+    render(<ProjectActions />);
+    const controls = within(openImageDialog());
+    fireEvent.click(controls.getByRole("button", { name: "Download SVG" }));
+    fireEvent.click(controls.getByRole("button", { name: "Download PNG" }));
+    await waitFor(() => expect(downloads).toHaveLength(2));
+    expect(downloads[1].blob.type).toBe("image/png");
+    expect(drawImage).toHaveBeenCalledOnce();
+    const [downloadedSvg, rasterSource] = vi.mocked(URL.createObjectURL).mock
+      .calls;
+    const markup = await readBlobText(downloadedSvg[0] as Blob);
+    expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
+    expect(markup).toContain('<polygon points="10,120 210,120 210,60 10,60"');
+    expect(markup).toContain('points="10,90 210,90" stroke-dasharray="6 4"');
+  });
+
   it("preserves the stair footprint, treads and reversed arrow in SVG and PNG", async () => {
     useApp.getState().loadPlan({
       ...createInitialPlan(),

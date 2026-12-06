@@ -21,6 +21,13 @@ import {
 } from "@app/viewport";
 import { ROOM_NAME_FIELD_ID } from "@features/toolbar/properties/RoomNameOptions";
 import {
+  cabinetHandleRadius,
+  getCabinetEndHandles,
+  getCabinetFaces,
+  getCabinetGeometry,
+  hitCabinetFront,
+} from "@geometry/cabinets";
+import {
   getConnectionPoints,
   pickAnyWallEndpoint,
   pickWallEndpoint,
@@ -108,6 +115,7 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { uid } from "../../util/uid";
+import { CabinetHandles, CabinetsLayer } from "./CabinetsLayer";
 import {
   CONNECTION_POINT_RADIUS,
   ConnectionPointsLayer,
@@ -132,6 +140,7 @@ import {
   StairSymbol,
   StairsLayer,
 } from "./StairsLayer";
+import { useCabinetGesture } from "./useCabinetGesture";
 import { useCanvasWheel } from "./useCanvasWheel";
 import {
   WALL_ENDPOINT_RADIUS,
@@ -251,6 +260,12 @@ export function FloorPlan() {
     () => computeWallGeometry(plan.walls),
     [plan.walls],
   );
+  const cabinetFaces = useMemo(
+    () => getCabinetFaces(plan.walls, wallGeometry),
+    [plan.walls, wallGeometry],
+  );
+  const cabinets = useCabinetGesture(cabinetFaces, view.scale, TAP_THRESHOLD);
+  const cancelCabinetGesture = cabinets.cancel;
   const paintedWalls = useMemo(
     () => paintedWallPolygons(wallGeometry),
     [wallGeometry],
@@ -338,6 +353,8 @@ export function FloorPlan() {
   );
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const selectedStairs = useApp((s) => s.selectedStairs);
+  const selectedCabinets = useApp((s) => s.selectedCabinets);
+  const selectCabinet = useApp((s) => s.selectCabinet);
   const onlyOneSelected =
     tool === "select" &&
     selectionCount(
@@ -347,6 +364,7 @@ export function FloorPlan() {
       selectedFixtures,
       selectedOutlines,
       selectedStairs,
+      selectedCabinets,
     ) === 1;
   const selectedOutline =
     onlyOneSelected && selectedOutlines.size === 1
@@ -355,6 +373,10 @@ export function FloorPlan() {
   const selectedStair =
     onlyOneSelected && selectedStairs.size === 1
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
+      : undefined;
+  const selectedCabinet =
+    (onlyOneSelected || tool === "cabinets") && selectedCabinets.size === 1
+      ? plan.cabinets?.find(({ id }) => selectedCabinets.has(id))
       : undefined;
   const stairPressRef = useRef<StairPress | null>(null);
   const stairDraw = useApp((s) => s.stairDraw);
@@ -448,7 +470,8 @@ export function FloorPlan() {
           state.tool !== previous.tool ||
           state.outlineDraft !== previous.outlineDraft ||
           state.selectedOutlines !== previous.selectedOutlines ||
-          state.selectedStairs !== previous.selectedStairs
+          state.selectedStairs !== previous.selectedStairs ||
+          state.selectedCabinets !== previous.selectedCabinets
         ) {
           if (outlinePressRef.current) clearOutlinePress();
           cancelDrawnSelectionDrag();
@@ -564,6 +587,7 @@ export function FloorPlan() {
           if (
             useApp.getState().selectedOutlines.size ||
             useApp.getState().selectedStairs.size ||
+            useApp.getState().selectedCabinets.size ||
             useApp.getState().selectedRoomPoint ||
             useApp.getState().selectedLabels.size ||
             useApp.getState().selectedFixtures.size ||
@@ -578,6 +602,7 @@ export function FloorPlan() {
           useApp.getState().finishOutline(false);
           clearOutlinePress();
           clearStairGesture();
+          cancelCabinetGesture();
           setOutlineCursor(null);
           labelPress.current = null;
           fixturePress.current = null;
@@ -654,6 +679,7 @@ export function FloorPlan() {
       cancelDrawnSelectionDrag();
       clearOutlinePress();
       clearStairPress();
+      cancelCabinetGesture();
       if (state.stairDraw?.target)
         state.setStairDraw({
           ...state.stairDraw,
@@ -669,6 +695,7 @@ export function FloorPlan() {
       window.removeEventListener("blur", onBlur);
     };
   }, [
+    cancelCabinetGesture,
     cancelDrawnSelectionDrag,
     clearOutlinePress,
     clearStairGesture,
@@ -710,16 +737,16 @@ export function FloorPlan() {
   };
 
   // Abandon whatever tool gesture is in flight without committing anything:
-  // drop the drafts and roll back a live drag's preview. Shared by
-  // `pointercancel` (the browser took the gesture away) and by the second finger
-  // landing, which turns the gesture into a pan/pinch. The live-drag check reads
-  // the store rather than React state so it holds even when two contacts arrive
-  // before a re-render.
-  const abortGesture = () => {
+  // Roll back a live drag's preview and clear in-flight presses. A pinch keeps
+  // completed placement points. Read the store so the live drag can be rolled
+  // back even when two contacts arrive before a re-render.
+  const abortGesture = (reason: "pinch" | "pointercancel") => {
     if (useApp.getState().liveDragItems) useApp.getState().cancelLiveDrag();
     roomTap.current = false;
     clearOutlinePress();
     clearStairGesture();
+    if (reason === "pinch") cabinets.interruptForPinch();
+    else cancelCabinetGesture();
     setOutlineCursor(null);
     labelPress.current = null;
     fixturePress.current = null;
@@ -743,7 +770,9 @@ export function FloorPlan() {
       snap,
       threshold,
       usesTotalDisplacement:
-        state.selectedOutlines.size > 0 || state.selectedStairs.size > 0,
+        state.selectedOutlines.size > 0 ||
+        state.selectedStairs.size > 0 ||
+        state.selectedCabinets.size > 0,
     };
     state.beginLiveDrag();
   };
@@ -776,11 +805,14 @@ export function FloorPlan() {
     const state = useApp.getState();
     if (!drag || !state.liveDragItems) return false;
     if (
-      state.tool === "select" &&
-      (drag.applied.x !== 0 || drag.applied.y !== 0)
+      state.tool !== "select" ||
+      (drag.applied.x === 0 && drag.applied.y === 0)
     )
-      state.commitPlan();
-    else state.cancelLiveDrag();
+      state.cancelLiveDrag();
+    else if (state.selectedCabinets.size) {
+      state.cancelLiveDrag();
+      state.translateSelection(drag.applied.x, drag.applied.y);
+    } else state.commitPlan();
     return true;
   };
 
@@ -963,7 +995,7 @@ export function FloorPlan() {
     if (pointers.current.size >= 2) {
       if (!multiTouch.current) {
         multiTouch.current = true;
-        abortGesture();
+        abortGesture("pinch");
       }
       anchorPinch();
       return;
@@ -983,6 +1015,38 @@ export function FloorPlan() {
 
     const world = toWorld(e.clientX, e.clientY);
     const additive = e.shiftKey;
+
+    if (e.button === 0 && selectedCabinet && !cabinets.anchor) {
+      const current = useApp
+        .getState()
+        .plan.cabinets?.find(({ id }) => id === selectedCabinet.id);
+      if (current) {
+        const { a, b } = getCabinetEndHandles(current);
+        const start = getWallLength({ a: world, b: a });
+        const end = getWallLength({ a: world, b });
+        if (
+          Math.min(start, end) <=
+          cabinetHandleRadius(
+            current,
+            view.scale,
+            e.pointerType === "touch" ? 14 : 8,
+          )
+        ) {
+          cabinets.moveDown(
+            e.pointerId,
+            world,
+            current,
+            start <= end ? "a" : "b",
+          );
+          return;
+        }
+      }
+    }
+
+    if (tool === "cabinets") {
+      if (e.button === 0) cabinets.drawDown(e.pointerId, world);
+      return;
+    }
 
     if (tool === "stairs") {
       if (e.button === 0) {
@@ -1151,11 +1215,14 @@ export function FloorPlan() {
           selectedItems.size === 0 &&
           selectedFixtures.size === 0 &&
           selectedOutlines.size === 0 &&
-          selectedStairs.size === 0;
+          selectedStairs.size === 0 &&
+          selectedCabinets.size === 0;
         if (!alreadySelected) selectLabels([label.id], additive);
         const state = useApp.getState();
         const mixed =
-          state.selectedOutlines.size || state.selectedStairs.size
+          state.selectedOutlines.size ||
+          state.selectedStairs.size ||
+          state.selectedCabinets.size
             ? null
             : getFixtureLabelSelection(state);
         const anchor =
@@ -1195,6 +1262,14 @@ export function FloorPlan() {
 
       // Clicking away from a dimension field can commit its draft before the
       // canvas handles the same press. Grab the newly committed footprint.
+      const hitCabinet =
+        !hitHighlight &&
+        e.button === 0 &&
+        useApp
+          .getState()
+          .plan.cabinets?.findLast((run) =>
+            pointInPolygon(world, getCabinetGeometry(run).corners, true),
+          );
       const fixture =
         !hitHighlight &&
         e.button === 0 &&
@@ -1210,11 +1285,18 @@ export function FloorPlan() {
             )
           );
         });
-      if (fixture) {
+      if (
+        fixture &&
+        !(hitCabinet && hitCabinetFront(world, hitCabinet, view.scale))
+      ) {
         if (!selectedFixtures.has(fixture.id))
           selectFixture(fixture.id, additive);
         const state = useApp.getState();
-        if (state.selectedOutlines.size || state.selectedStairs.size) {
+        if (
+          state.selectedOutlines.size ||
+          state.selectedStairs.size ||
+          state.selectedCabinets.size
+        ) {
           startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
           return;
         }
@@ -1244,7 +1326,31 @@ export function FloorPlan() {
           return w ? hitItem(world, i, w, 6) : false;
         });
       if (hitI) {
-        selectItem(hitI.id, additive);
+        if (!selectedItems.has(hitI.id) || !selectedCabinets.size)
+          selectItem(hitI.id, additive);
+        if (useApp.getState().selectedCabinets.size)
+          startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
+        return;
+      }
+
+      if (hitCabinet) {
+        const state = useApp.getState();
+        if (!state.selectedCabinets.has(hitCabinet.id))
+          selectCabinet(hitCabinet.id, additive);
+        const selection = useApp.getState();
+        if (
+          selectionCount(
+            selection.selectedWalls,
+            selection.selectedItems,
+            selection.selectedLabels,
+            selection.selectedFixtures,
+            selection.selectedOutlines,
+            selection.selectedStairs,
+            selection.selectedCabinets,
+          ) === 1
+        )
+          cabinets.moveDown(e.pointerId, world, hitCabinet);
+        else startSelectionDrag(world, !e.altKey, TAP_THRESHOLD);
         return;
       }
 
@@ -1434,6 +1540,20 @@ export function FloorPlan() {
     }
 
     const world = toWorld(e.clientX, e.clientY);
+    if (
+      cabinets.activePointer === e.pointerId &&
+      e.pointerType === "mouse" &&
+      !(e.buttons & 1)
+    ) {
+      onPointerCancel(e);
+      return;
+    }
+    if (
+      (e.pointerType !== "touch" || previous) &&
+      cabinets.point(e.pointerId, world)
+    )
+      return;
+    if (tool === "cabinets") return;
     if (tool === "outline") {
       if (
         (e.pointerType !== "touch" && e.buttons === 0) ||
@@ -1615,6 +1735,7 @@ export function FloorPlan() {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     if (wasMultiTouch || finishPan(e.pointerId)) return;
+    if (cabinets.release(e.pointerId, toWorld(e.clientX, e.clientY))) return;
     const stairPress = stairPressRef.current;
     if (stairPress?.pointerId === e.pointerId) {
       stairPressRef.current = null;
@@ -1806,6 +1927,20 @@ export function FloorPlan() {
         if (stairIntersectsRect(stair, r))
           useApp.getState().selectStair(stair.id, true);
       }
+      for (const run of plan.cabinets ?? []) {
+        const { corners } = getCabinetGeometry(run);
+        if (
+          pointInPolygon({ x: r.x, y: r.y }, corners, true) ||
+          corners.some((point, index) =>
+            segmentIntersectsRect(
+              point,
+              corners[(index + 1) % corners.length],
+              r,
+            ),
+          )
+        )
+          selectCabinet(run.id, true);
+      }
       for (const fixture of plan.fixtures ?? []) {
         const wall = wallsById.get(fixture.wallAttach.wallId);
         if (wall && pointInRect(getFixtureGeometry(fixture, wall).center, r))
@@ -1867,7 +2002,7 @@ export function FloorPlan() {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     if (wasMultiTouch || finishPan(e.pointerId)) return;
-    abortGesture();
+    abortGesture("pointercancel");
   };
 
   const viewTransform = `translate(${view.panX} ${view.panY}) scale(${view.scale})`;
@@ -2025,6 +2160,7 @@ export function FloorPlan() {
           tool === "select" &&
             (editedOutline ||
             stairPreview ||
+            cabinets.movingId ||
             (hasLiveDrag &&
               (selectionDrag.current || fixturePress.current?.drag))
               ? styles.moving
@@ -2038,6 +2174,7 @@ export function FloorPlan() {
         onPointerDown={onPointerDown}
         onPointerLeave={() => {
           if (!fixturePress.current) setFixturePointer(null);
+          cabinets.leave();
           if (tool === "outline") setOutlineCursor(null);
           if (
             tool === "stairs" &&
@@ -2079,6 +2216,13 @@ export function FloorPlan() {
           />
           <WallsLayer geometry={wallGeometry} />
           <ItemsLayer />
+          <CabinetsLayer
+            cabinets={plan.cabinets}
+            selected={selectedCabinets}
+            preview={cabinets.run}
+            face={cabinets.face}
+            movingId={cabinets.movingId}
+          />
           <FixturesLayer
             fixtures={plan.fixtures}
             wallsById={wallsById}
@@ -2146,6 +2290,13 @@ export function FloorPlan() {
           <StairDrawMarkers
             start={stairStartPoint}
             confirmation={stairConfirmPoint}
+            scale={view.scale}
+          />
+          <CabinetHandles
+            run={
+              cabinets.run ?? (cabinets.anchor ? undefined : selectedCabinet)
+            }
+            anchor={cabinets.anchor}
             scale={view.scale}
           />
           {outlineDraftPreview}

@@ -1104,3 +1104,32 @@ uphill edge and a square handle at each landing's arrow bend. For a return,
 the square goes at the bend beside the return flight. The Flight picker
 highlights its footprint on the canvas. The count field belongs to that
 flight, and the shared tread depth appears above the picker.
+
+
+## Snap cabinet back edges to rendered wall faces
+
+Cabinets store two back-edge endpoints, depth, and footprint side in world
+coordinates. A snap projects onto a rendered long wall edge, including its
+mitered ends. The gesture retains that face within a wider release range.
+The saved cabinet has no wall reference, so editing the wall leaves it in
+place and editing depth keeps the snapped back edge fixed.
+
+The round handles sit at the centers of the short edges. Pulling one moves
+that end of the centerline while the other handle stays fixed. The back edge
+is derived from the new direction, depth, and footprint side.
+When the run starts flush with a wall, a handle follows the face within the
+snap range. A sideways pull past that range allows free rotation.
+At low zoom, the handle targets leave the center of the cabinet available
+for body dragging. A viewport change between placement clicks keeps the
+first point in plan coordinates and clears the stale hover preview.
+A pinch cancels the press that started it and keeps a completed first tap.
+
+When a sink covers a cabinet in Select, a narrow strip along the cabinet's
+front lets users select and drag the cabinet. The sink remains selectable
+from its center.
+
+When a selection includes cabinets and wall-mounted objects, the editor
+checks the selected mounts against the wall topology that would be saved.
+Splitting or merging walls can change a mount's host ID or offset. The move
+is accepted only when every selected mount keeps its proposed span in plan
+coordinates.

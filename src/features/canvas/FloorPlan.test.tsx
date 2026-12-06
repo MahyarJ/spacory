@@ -16,6 +16,7 @@ import { MeasurementSystemSwitch } from "@features/toolbar/MeasurementSystemSwit
 import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { Toolbar } from "@features/toolbar/Toolbar";
 import { getPlanBounds } from "@geometry/bounds";
+import { getCabinetGeometry } from "@geometry/cabinets";
 import { buildExportSvg } from "@geometry/exportSvg";
 import { getFixtureBounds } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
@@ -28,6 +29,7 @@ import {
   stairTerminal,
   stairTreadDepth,
 } from "@geometry/stairs";
+import { getPointOnWall } from "@geometry/wall";
 import {
   act,
   cleanup,
@@ -212,6 +214,726 @@ describe("FloorPlan touch gestures", () => {
       Reflect.deleteProperty(Element.prototype, name);
     }
     localStorage.clear();
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("places a snapped kitchen, free island, and angled wardrobe with %s", (pointerType) => {
+    const plan = enclosedPlan();
+    plan.walls.push(wall(80, 320, 280, 470, "wardrobe-wall"));
+    plan.fixtures = [
+      {
+        id: "basin",
+        type: "sink",
+        wallAttach: { wallId: "w1", offset: 140, length: 60 },
+        depth: 60,
+        side: 1,
+      },
+    ];
+    setup({ plan });
+    render(<Toolbar />);
+    render(<BottomControls />);
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    const runs = () => useApp.getState().plan.cabinets;
+    const history = () => loadPersistedHistory()?.past.length;
+    const preview = () =>
+      canvas.querySelector('[data-cabinet="preview"] polygon');
+    const proposedFace = () => canvas.querySelector("[data-cabinet-face]");
+    const options = { pointerType };
+
+    fireEvent.click(screen.getByRole("button", { name: "Cabinets" }));
+    tap(100, 7);
+    down(1, 299, 7, options);
+    move(1, 403, 7, options);
+    expect(proposedFace()?.getAttribute("points")).toBe("5,5 395,5");
+    expect(preview()?.getAttribute("points")).toBe("100,5 395,5 395,65 100,65");
+    expect(history()).toBe(0);
+    up(1, 403, 7, pointerType);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 100, y: 5 },
+      b: { x: 395, y: 5 },
+      depth: 60,
+      upperCabinets: false,
+    });
+    expect(history()).toBe(1);
+
+    down(1, 440, 100, options);
+    move(1, 620, 100, options);
+    expect(preview()?.getAttribute("points")).toBe(
+      "440,100 620,100 620,160 440,160",
+    );
+    up(1, 620, 100, pointerType);
+    expect(runs()).toHaveLength(2);
+
+    down(1, 116, 355, options);
+    move(1, 236, 445, options);
+    expect(proposedFace()).toBeTruthy();
+    up(1, 236, 445, pointerType);
+    expect(runs()).toHaveLength(3);
+    const wardrobe = runs()?.[2];
+    expect(wardrobe?.a.x).toBeCloseTo(116.84);
+    expect(wardrobe?.b.y).toBeCloseTo(443.88);
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    tap(145, 400);
+    const depth = screen.getByRole("spinbutton", { name: "Depth" });
+    fireEvent.change(depth, { target: { value: "82.5" } });
+    fireEvent.keyDown(depth, { key: "Enter" });
+    expect(runs()?.[2]).toEqual({ ...wardrobe, depth: 82.5 });
+    fireEvent.change(depth, { target: { value: "0" } });
+    fireEvent.blur(depth);
+    expect(runs()?.[2]?.depth).toBe(82.5);
+
+    tap(260, 25);
+    fireEvent.click(screen.getByRole("switch", { name: "Upper cabinets" }));
+    expect(
+      canvas.querySelector("[data-cabinet-upper]")?.getAttribute("points"),
+    ).toBe("100,35 395,35");
+    expect(canvas.querySelector('[data-layer="fixtures"]')).toBe(
+      canvas.querySelector('[data-layer="cabinets"]')?.nextElementSibling,
+    );
+
+    const cabin = runs()?.[0];
+    const currentCount = history();
+    down(1, 265, 33, options);
+    move(1, 262, 38, options);
+    expect(proposedFace()).toBeTruthy();
+    move(1, 315, 103, options);
+    expect(proposedFace()).toBeNull();
+    expect(preview()).toBeTruthy();
+    expect(runs()?.[0]).toBe(cabin);
+    expect(history()).toBe(currentCount);
+    up(1, 315, 103, pointerType);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 150, y: 75 },
+      depth: 60,
+      upperCabinets: true,
+    });
+    expect(history()).toBe((currentCount ?? 0) + 1);
+    act(() => useApp.getState().undo());
+    expect(runs()?.[0]).toEqual(cabin);
+    act(() => useApp.getState().redo());
+    expect(runs()?.[0]?.a).toEqual({ x: 150, y: 75 });
+
+    expect(parsePlan(serializePlan(useApp.getState().plan)).cabinets).toEqual(
+      runs(),
+    );
+    expect(loadPersistedHistory()?.present.cabinets).toEqual(runs());
+    expect(buildExportSvg(useApp.getState().plan).markup).toContain(
+      'points="150,105 445,105" stroke-dasharray="6 4"',
+    );
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+    const { scale, panX, panY } = view();
+    for (const run of runs() ?? []) {
+      for (const { x, y } of getCabinetGeometry(run).corners) {
+        expect(x * scale + panX).toBeGreaterThan(0);
+        expect(x * scale + panX).toBeLessThan(800);
+        expect(y * scale + panY).toBeGreaterThan(0);
+        expect(y * scale + panY).toBeLessThan(600);
+      }
+    }
+  });
+
+  it("keeps a snapped cabinet in place when its neighboring wall moves or is removed", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 120, 106);
+    move(1, 290, 106);
+    up(1, 290, 106);
+    const saved = useApp.getState().plan.cabinets;
+    expect(saved?.[0].a.y).toBe(105);
+    act(() => {
+      const state = useApp.getState();
+      state.setTool("select");
+      state.selectWall("wall");
+      state.translateSelection(0, -40);
+    });
+    expect(walls()[0].a.y).toBe(60);
+    expect(useApp.getState().plan.cabinets).toBe(saved);
+    act(() => useApp.getState().deleteSelected());
+    expect(walls()).toEqual([]);
+    expect(useApp.getState().plan.cabinets).toBe(saved);
+  });
+
+  it("places a short perpendicular cabinet freely when both clicks are near a wall face", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 200, 107, { pointerType: "mouse" });
+    up(1, 200, 107, "mouse");
+    move(1, 200, 115, { pointerType: "mouse", buttons: 0 });
+    expect(
+      canvas
+        .querySelector('[data-cabinet="preview"] polygon')
+        ?.getAttribute("points"),
+    ).toBe("200,107 200,115 140,115 140,107");
+    down(1, 200, 115, { pointerType: "mouse" });
+    up(1, 200, 115, "mouse");
+
+    expect(useApp.getState().plan.cabinets).toEqual([
+      expect.objectContaining({ a: { x: 200, y: 107 }, b: { x: 200, y: 115 } }),
+    ]);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("starts a fresh cabinet after each two-point placement with %s", (pointerType) => {
+    setup({ tool: "cabinets" });
+    const tap = (x: number, y: number) => {
+      down(1, x, y, { pointerType });
+      up(1, x, y, pointerType);
+    };
+    const runs = () => useApp.getState().plan.cabinets;
+
+    tap(100, 150);
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("100");
+    tap(250, 150);
+    expect(runs()).toHaveLength(1);
+    expect(canvas.querySelector("[data-cabinet-anchor]")).toBeNull();
+
+    tap(300, 240);
+    expect(runs()).toHaveLength(1);
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("300");
+    tap(460, 240);
+    expect(runs()).toMatchObject([
+      { a: { x: 100, y: 150 }, b: { x: 250, y: 150 } },
+      { a: { x: 300, y: 240 }, b: { x: 460, y: 240 } },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("keeps the first cabinet point through a zoom between clicks", () => {
+    setup({ tool: "cabinets" });
+    render(<BottomControls />);
+    act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
+    const pointer = { pointerType: "mouse" };
+    down(1, 200, 200, pointer);
+    up(1, 200, 200, "mouse");
+    move(1, 350, 200, { ...pointer, buttons: 0 });
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeNull();
+    expect(
+      canvas.querySelector("[data-cabinet-anchor]")?.getAttribute("cx"),
+    ).toBe("200");
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    const { panX, panY, scale } = view();
+    const x = 400 * scale + panX;
+    const y = 200 * scale + panY;
+    down(1, x, y, pointer);
+    up(1, x, y, "mouse");
+    expect(useApp.getState().plan.cabinets).toHaveLength(1);
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 200, y: 200 });
+    expect(useApp.getState().plan.cabinets?.[0].b.x).toBeCloseTo(400);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it.each([
+    true,
+    false,
+  ])("keeps only a completed cabinet point through a pinch (first tap complete: %s)", (firstTapComplete) => {
+    setup({ tool: "cabinets" });
+    if (firstTapComplete) {
+      down(1, 200, 200);
+      up(1, 200, 200);
+    }
+
+    down(1, 250, 300);
+    down(2, 450, 300);
+    move(1, 190, 300);
+    up(2, 450, 300);
+    up(1, 190, 300);
+    const { panX, panY, scale } = view();
+    expect(scale).toBeGreaterThan(1);
+    const anchor = () => canvas.querySelector("[data-cabinet-anchor]");
+    expect(anchor()?.getAttribute("cx")).toBe(
+      firstTapComplete ? "200" : undefined,
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    const x = 400 * scale + panX;
+    const y = 200 * scale + panY;
+    down(1, x, y);
+    up(1, x, y);
+    if (firstTapComplete) {
+      expect(useApp.getState().plan.cabinets).toHaveLength(1);
+      expect(useApp.getState().plan.cabinets?.[0].a).toEqual({
+        x: 200,
+        y: 200,
+      });
+      expect(useApp.getState().plan.cabinets?.[0].b.x).toBeCloseTo(400);
+      expect(anchor()).toBeNull();
+    } else {
+      expect(useApp.getState().plan.cabinets).toBeUndefined();
+      expect(Number(anchor()?.getAttribute("cx"))).toBeCloseTo(400);
+    }
+  });
+
+  it("opens editable Properties for each placed cabinet while Cabinets stays active", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const properties = () =>
+      screen.queryByRole("region", { name: "Properties" });
+    const length = () => screen.getByRole("spinbutton", { name: "Length" });
+    const depth = () => screen.getByRole("spinbutton", { name: "Depth" });
+    const upperCabinets = () =>
+      screen.getByRole("switch", { name: "Upper cabinets" });
+    const runs = () => useApp.getState().plan.cabinets;
+
+    expect(properties()).toBeNull();
+    down(1, 100, 150);
+    up(1, 100, 150);
+    expect(properties()).toBeNull();
+    down(1, 250, 150);
+    up(1, 250, 150);
+    expect(properties()).toBeTruthy();
+    expect(length()).toHaveProperty("value", "150");
+    expect(depth()).toHaveProperty("value", "60");
+
+    fireEvent.change(length(), { target: { value: "175.5" } });
+    fireEvent.keyDown(length(), { key: "Enter" });
+    fireEvent.change(depth(), { target: { value: "80" } });
+    fireEvent.blur(depth());
+    fireEvent.click(upperCabinets());
+    const first = runs()?.[0];
+    expect(first).toMatchObject({
+      a: { x: 100, y: 150 },
+      b: { x: 275.5, y: 150 },
+      depth: 80,
+      upperCabinets: true,
+    });
+
+    down(1, 350, 280);
+    move(1, 470, 280);
+    up(1, 470, 280);
+    expect(runs()).toHaveLength(2);
+    expect(runs()?.[0]).toBe(first);
+    expect(length()).toHaveProperty("value", "120");
+    expect(depth()).toHaveProperty("value", "60");
+    expect(upperCabinets().getAttribute("aria-checked")).toBe("false");
+    expect(
+      screen
+        .getByRole("button", { name: "Cabinets" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(loadPersistedHistory()?.past).toHaveLength(5);
+  });
+
+  it("keeps a handle resize flush to the wall until the end is pulled clear", () => {
+    setup({
+      tool: "cabinets",
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 400, 100, "wall")] },
+    });
+    down(1, 100, 106);
+    up(1, 100, 106);
+    down(1, 260, 106);
+    up(1, 260, 106);
+    down(1, 260, 135);
+    move(1, 470, 146);
+    const preview = () =>
+      canvas
+        .querySelector('[data-cabinet="preview"] polygon')
+        ?.getAttribute("points");
+    expect(preview()).toBe("100,105 400,105 400,165 100,165");
+    expect(canvas.querySelector("[data-cabinet-face]")).toBeTruthy();
+    up(1, 470, 146);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 100, y: 105 },
+      b: { x: 400, y: 105 },
+      depth: 60,
+    });
+
+    down(1, 400, 135);
+    move(1, 375, 175);
+    expect(canvas.querySelector("[data-cabinet-face]")).toBeNull();
+    expect(
+      canvas.querySelector('[data-cabinet-handle="end"]')?.getAttribute("cy"),
+    ).toBe("175");
+    up(1, 375, 175);
+    expect(useApp.getState().plan.cabinets?.[0].b.y).toBeGreaterThan(140);
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+  });
+
+  it("enlarges and rotates a cabinet with its edge handles, then keeps the selection in Select", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const runs = () => useApp.getState().plan.cabinets;
+
+    down(1, 100, 150);
+    up(1, 100, 150);
+    down(1, 250, 150);
+    up(1, 250, 150);
+    expect(runs()).toHaveLength(1);
+    const original = runs()?.[0];
+    down(1, 250, 180);
+    move(1, 330, 180);
+    expect(runs()?.[0]).toBe(original);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    up(1, 330, 180);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 100, y: 150 },
+      b: { x: 330, y: 150 },
+      depth: 60,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByRole("spinbutton", { name: "Length" })).toHaveProperty(
+      "value",
+      "230",
+    );
+    down(1, 100, 180);
+    move(1, 330, 90);
+    cancel(1, 330, 90);
+    expect(runs()?.[0].a).toEqual({ x: 100, y: 150 });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+
+    down(1, 100, 180);
+    move(1, 330, 90);
+    up(1, 330, 90);
+    expect(runs()?.[0]).toMatchObject({
+      a: { x: 360, y: 90 },
+      b: { x: 360, y: 180 },
+      depth: 60,
+      side: 1,
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(3);
+    act(() => useApp.getState().undo());
+    expect(runs()?.[0].a).toEqual({ x: 100, y: 150 });
+  });
+
+  it("discards cabinet drafts and moves on cancellation and keeps cabinet history atomic", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const runs = () => useApp.getState().plan.cabinets;
+    const history = () => loadPersistedHistory()?.past.length;
+
+    down(1, 100, 100);
+    move(1, 200, 100);
+    cancel(1, 200, 100);
+    expect(canvas.querySelector('[data-cabinet="preview"]')).toBeNull();
+    expect(history()).toBe(0);
+    down(1, 100, 100);
+    up(1, 100, 100);
+    fireEvent.keyDown(window, { key: "Escape" });
+    down(1, 300, 140);
+    move(1, 500, 140);
+    up(1, 500, 140);
+    expect(history()).toBe(1);
+    expect(runs()?.[0]?.a).toEqual({ x: 300, y: 140 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    down(1, 450, 160);
+    move(1, 550, 170);
+    cancel(1, 550, 170);
+    expect(runs()?.[0]?.a).toEqual({ x: 300, y: 140 });
+    expect(history()).toBe(1);
+    const length = screen.getByRole("spinbutton", { name: "Length" });
+    fireEvent.change(length, { target: { value: "175.25" } });
+    fireEvent.blur(length);
+    expect(runs()?.[0]?.b).toEqual({ x: 475.25, y: 140 });
+    fireEvent.change(length, { target: { value: "190" } });
+    fireEvent.keyDown(length, { key: "Escape" });
+    fireEvent.blur(length);
+    expect(history()).toBe(2);
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(runs()?.[0]?.a).toEqual({ x: 320, y: 140 });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(runs()).toEqual([]);
+    expect(history()).toBe(4);
+    act(() => useApp.getState().undo());
+    expect(runs()).toHaveLength(1);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("moves a small zoomed-out cabinet from its body with %s", (pointerType) => {
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 100, y: 100 },
+            b: { x: 160, y: 100 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    act(() =>
+      useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
+    );
+    const pointer = { pointerType };
+    down(1, 26, 26, pointer);
+    up(1, 26, 26, pointerType);
+    expect(canvas.querySelector('[data-cabinet-handle="end"]')).toBeTruthy();
+    down(1, 26, 26, pointer);
+    move(1, 42, 26, pointer);
+    up(1, 42, 26, pointerType);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 180, y: 100 },
+      b: { x: 240, y: 100 },
+      depth: 60,
+    });
+
+    down(1, 48, 26, pointer);
+    move(1, 56, 26, pointer);
+    up(1, 56, 26, pointerType);
+    expect(useApp.getState().plan.cabinets?.[0]).toMatchObject({
+      a: { x: 180, y: 100 },
+      b: { x: 280, y: 100 },
+    });
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("moves a cabinet from its front and selects the overlapping sink from its center with %s", (pointerType) => {
+    const sink = {
+      id: "sink",
+      type: "sink",
+      side: 1,
+      depth: 60,
+      wallAttach: { wallId: "wall", offset: 140, length: 60 },
+    } as const;
+    setup({
+      tool: "cabinets",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(0, 100, 400, 100, "wall")],
+        fixtures: [sink],
+      },
+    });
+    render(<Toolbar />);
+    const state = useApp.getState;
+    const pointer = { pointerType };
+    const tap = (x: number, y: number) => {
+      down(1, x, y, pointer);
+      up(1, x, y, pointerType);
+    };
+
+    tap(140, 105);
+    tap(200, 105);
+    const cabinet = state().plan.cabinets?.[0];
+    expect(cabinet).toMatchObject({
+      a: { x: 140, y: 105 },
+      b: { x: 200, y: 105 },
+      depth: 60,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(state().selectedCabinets).toEqual(new Set([cabinet?.id]));
+
+    down(1, 170, 158, pointer);
+    move(1, 190, 158, pointer);
+    up(1, 190, 158, pointerType);
+    expect(state().plan.cabinets?.[0]).toEqual({
+      ...cabinet,
+      a: { x: 160, y: 105 },
+      b: { x: 220, y: 105 },
+    });
+    expect(state().plan.fixtures).toEqual([sink]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+
+    tap(190, 135);
+    expect(state().selectedFixtures).toEqual(new Set([sink.id]));
+    expect(state().selectedCabinets.size).toBe(0);
+    tap(190, 158);
+    expect(state().selectedCabinets).toEqual(new Set([cabinet?.id]));
+    expect(state().selectedFixtures.size).toBe(0);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it("moves a cabinet and a selected opening by the same constrained translation", () => {
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(0, 100, 300, 100, "wall")],
+        items: [
+          {
+            id: "window",
+            type: "window",
+            thickness: 12,
+            props: {},
+            wallAttach: { wallId: "wall", offset: 200, length: 60 },
+          },
+        ],
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 110, y: 160 },
+            b: { x: 230, y: 160 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    down(1, 230, 100);
+    up(1, 230, 100);
+    down(1, 160, 190, { shiftKey: true });
+    move(1, 240, 260);
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 150, y: 160 });
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(240);
+    up(1, 240, 260);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().plan.cabinets?.[0].a).toEqual({ x: 110, y: 160 });
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(200);
+  });
+
+  it.each([
+    "a",
+    "b",
+  ] as const)("moves a selected window with a cabinet and a wall joined to host endpoint %s", (junction) => {
+    const host =
+      junction === "a"
+        ? wall(100, 200, 500, 200, "host")
+        : wall(500, 200, 100, 200, "host");
+    const offset = junction === "a" ? 20 : 320;
+    const nextOffset = junction === "a" ? offset : offset - 40;
+    setup({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        walls: [host, wall(100, 200, 100, 420, "branch")],
+        items: [
+          {
+            id: "window",
+            type: "window",
+            thickness: 12,
+            props: {},
+            wallAttach: { wallId: "host", offset, length: 60 },
+          },
+        ],
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 150, y: 475 },
+            b: { x: 310, y: 475 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    down(1, 150, 200);
+    up(1, 150, 200);
+    down(1, 100, 300, { shiftKey: true });
+    up(1, 100, 300);
+    down(1, 230, 500, { shiftKey: true });
+    move(1, 270, 540);
+    expect(useApp.getState().plan.walls[0]).toEqual(host);
+    expect(useApp.getState().plan.cabinets?.[0].a.x).toBe(150);
+
+    const expectMoved = () => {
+      const { cabinets, items, walls } = useApp.getState().plan;
+      expect(walls[0][junction]).toEqual({ x: 140, y: 200 });
+      expect(walls[1].b).toEqual({ x: 140, y: 420 });
+      expect(items[0].wallAttach.offset).toBe(nextOffset);
+      expect(getPointOnWall(walls[0], items[0].wallAttach.offset + 30)).toEqual(
+        { x: 190, y: 200 },
+      );
+      expect(cabinets?.[0].a).toEqual({ x: 190, y: 475 });
+    };
+    move(1, 270, 500);
+    expectMoved();
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    up(1, 270, 500);
+    expectMoved();
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    act(() => useApp.getState().undo());
+    expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(offset);
+  });
+
+  it.each([
+    { junctionX: 240, accepted: false }, // The split would delete the window.
+    { junctionX: 215, accepted: false }, // The split would shift the window.
+    { junctionX: 185, accepted: true }, // Only the window's host ID changes.
+  ])("moves a cabinet and window only if a split at x=$junctionX preserves the window span", ({
+    junctionX,
+    accepted,
+  }) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        wall(100, 200, 500, 200, "host"),
+        wall(100, 200, 100, 420, "branch"),
+        wall(junctionX, 20, junctionX, 200, "touching"),
+      ],
+      items: [
+        {
+          id: "window",
+          type: "window",
+          thickness: 12,
+          props: {},
+          wallAttach: { wallId: "host", offset: 10, length: 80 },
+        },
+      ],
+      cabinets: [
+        {
+          id: "run",
+          a: { x: 150, y: 475 },
+          b: { x: 310, y: 475 },
+          depth: 60,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setup({ tool: "select", plan });
+    down(1, 150, 200);
+    up(1, 150, 200);
+    down(1, 100, 300, { shiftKey: true });
+    up(1, 100, 300);
+    down(1, 230, 500, { shiftKey: true });
+
+    const expectPlacement = () => {
+      const { plan: current, selectedItems } = useApp.getState();
+      expect(selectedItems).toEqual(new Set(["window"]));
+      expect(current.items).toHaveLength(1);
+      expect(current.cabinets?.[0].a.x).toBe(accepted ? 230 : 150);
+      if (!accepted) {
+        expect(current).toEqual(plan);
+        return;
+      }
+      const { wallId, offset, length } = current.items[0].wallAttach;
+      const host = current.walls.find(({ id }) => id === wallId)!;
+      expect(getPointOnWall(host, offset)).toEqual({ x: 190, y: 200 });
+      expect(length).toBe(80);
+    };
+    move(1, 310, 500);
+    expectPlacement();
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    up(1, 310, 500);
+    expectPlacement();
+    expect(loadPersistedHistory()?.past).toHaveLength(accepted ? 1 : 0);
+    if (accepted)
+      expect(useApp.getState().plan.items[0].wallAttach.wallId).not.toBe(
+        "host",
+      );
   });
 
   it.each([

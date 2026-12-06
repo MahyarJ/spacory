@@ -7,6 +7,7 @@ import { Menu } from "@ui/Menu";
 import { SinkIcon } from "@ui/SinkSymbol";
 import {
   BrickWall,
+  createLucideIcon,
   DoorOpen,
   Grid2x2,
   Hand,
@@ -25,6 +26,19 @@ type DrawingTool = {
 };
 
 type FixtureTool = DrawingTool & { tool: FixtureType };
+
+const CabinetIcon = createLucideIcon("Cabinet", [
+  ["rect", { x: 3, y: 4.5, width: 18, height: 13.5, rx: 0.5, key: "case" }],
+  ["path", { d: "M12 4.5V18M4 18v2h16v-2", key: "divider-and-base" }],
+  [
+    "circle",
+    { cx: 9.5, cy: 11.25, r: 0.85, strokeWidth: 1.15, key: "left-knob" },
+  ],
+  [
+    "circle",
+    { cx: 14.5, cy: 11.25, r: 0.85, strokeWidth: 1.15, key: "right-knob" },
+  ],
+]);
 
 const fixtures: [FixtureTool, ...FixtureTool[]] = [
   { tool: "sink", label: "Sink", icon: SinkIcon },
@@ -99,6 +113,7 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
       <div className={styles.insertionTools}>
         <FixturePicker />
+        <ToolButton tool="cabinets" label="Cabinets" icon={CabinetIcon} />
         <ToolButton tool="label" label="Label" icon={Type} />
       </div>
     </FloatingBar>

@@ -4,14 +4,17 @@ import {
   isDoor,
   type Point,
   type Wall,
+  type WallAttachment,
   type WallMountedObject,
   type WindowItem,
 } from "@app/schema";
+import { pointsEqual } from "./connectivity";
 import {
   getPointOnWall,
   getWallAngle,
   getWallDirection,
   getWallLength,
+  projectPointToWall,
 } from "./wall";
 
 /** A rotated rectangle: the opening cut into the wall for an item. */
@@ -229,6 +232,36 @@ export function doorSwingFootprints(
 export function getDoorArcPath(geometry: DoorGeometry): string {
   const { tipClosed, tipOpen, radius, sweepFlag } = geometry;
   return `M ${tipClosed.x} ${tipClosed.y} A ${radius} ${radius} 0 0 ${sweepFlag} ${tipOpen.x} ${tipOpen.y}`;
+}
+
+/** Find the span that preserves a mount's world-space translation on an edited host. */
+export function translateWallAttachment(
+  attachment: WallAttachment,
+  original: Wall,
+  wall: Wall,
+  delta: Point,
+): WallAttachment | null {
+  const epsilon = 1e-6;
+  const maxOffset = getWallLength(wall) - attachment.length;
+  if (
+    maxOffset < 0 ||
+    !pointsEqual(getWallDirection(original), getWallDirection(wall), epsilon)
+  )
+    return null;
+
+  const start = getPointOnWall(original, attachment.offset);
+  const projected = projectPointToWall(
+    { x: start.x + delta.x, y: start.y + delta.y },
+    wall,
+  );
+  if (projected.distance > epsilon || projected.offset > maxOffset + epsilon)
+    return null;
+
+  const offset = Math.min(projected.offset, maxOffset);
+  return attachment.offset <= maxOffset &&
+    Math.abs(offset - attachment.offset) <= epsilon
+    ? attachment
+    : { ...attachment, offset };
 }
 
 /**

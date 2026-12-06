@@ -1,5 +1,11 @@
 import { getPlanBounds } from "@geometry/bounds";
 import {
+  type CabinetFootprint,
+  isValidCabinet,
+  resizeCabinet,
+  translateCabinet,
+} from "@geometry/cabinets";
+import {
   findConnectedEndpoints,
   getConnectionPoints,
   pointsEqual,
@@ -19,7 +25,10 @@ import {
   SINK_DEPTH,
   slideFixtureGroup,
 } from "@geometry/fixtures";
-import { reconcileItemsToWalls } from "@geometry/itemGeometry";
+import {
+  reconcileItemsToWalls,
+  translateWallAttachment,
+} from "@geometry/itemGeometry";
 import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
 import { MIN_OPENING_WIDTH, resizeOpeningWidth } from "@geometry/opening";
 import {
@@ -41,6 +50,7 @@ import {
 } from "@geometry/stairEdits";
 import { getStairRun, isValidStair, stairTerminal } from "@geometry/stairs";
 import {
+  getPointOnWall,
   getWallDirection,
   getWallLength,
   MIN_WALL_LENGTH,
@@ -67,6 +77,7 @@ import { loadPersistedHistory, savePersistedHistory } from "./persistence";
 import { isPlanLabelText } from "./planLabel";
 import { isRoomNameTooLong } from "./roomName";
 import {
+  type CabinetRun,
   createInitialPlan,
   type Fixture,
   type FixtureType,
@@ -111,6 +122,7 @@ export type Tool =
   | "wall"
   | "outline"
   | "stairs"
+  | "cabinets"
   | "window"
   | "door"
   | "label"
@@ -157,6 +169,14 @@ interface AppState {
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
   updateStair: (id: string, edit: StairEdit) => void;
+  selectedCabinets: Set<string>;
+  selectCabinet: (id: string, additive?: boolean) => void;
+  addCabinet: (run: CabinetFootprint) => void;
+  transformCabinet: (original: CabinetRun, run: CabinetFootprint) => void;
+  updateCabinet: (
+    id: string,
+    edit: Parameters<typeof resizeCabinet>[1],
+  ) => void;
   addItem: (i: Item) => void;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
   updateFixture: (id: string, edit: FixtureEdit) => FixtureConflict | undefined;
@@ -322,23 +342,27 @@ function normalizeWallEdit<T extends WallMountedObject>(
   });
 }
 
-export function previewWallResize(
-  plan: Plan,
-  wall: Wall,
-  length: number,
-  anchor: WallResizeAnchor,
-): Wall[] | "blocked-junction" | null {
+function previewWallIdAllocator(walls: Wall[]) {
   // Splits need distinct IDs even during a preview. They are local to this
   // calculation and never enter the committed plan.
-  const existingIds = new Set(plan.walls.map((w) => w.id));
+  const existingIds = new Set(walls.map((w) => w.id));
   let index = 0;
-  const nextWallId = () => {
+  return () => {
     let id: string;
     do {
       id = `preview-wall-${++index}`;
     } while (existingIds.has(id));
     return id;
   };
+}
+
+export function previewWallResize(
+  plan: Plan,
+  wall: Wall,
+  length: number,
+  anchor: WallResizeAnchor,
+): Wall[] | "blocked-junction" | null {
+  const nextWallId = previewWallIdAllocator(plan.walls);
   const resize = resizeWallInPlan(
     plan.walls,
     plan.items,
@@ -383,6 +407,7 @@ function commit(
     | "selectedFixtures"
     | "selectedOutlines"
     | "selectedStairs"
+    | "selectedCabinets"
   >,
   heldPoint: Point | null = selection.selectedConnectionPoint,
   fixedPoints?: Point[],
@@ -396,6 +421,7 @@ function commit(
   | "selectedFixtures"
   | "selectedOutlines"
   | "selectedStairs"
+  | "selectedCabinets"
 > {
   // Edits that leave walls and openings alone skip wall normalization. This
   // also lets metadata commits preserve the selection during a live drag.
@@ -417,6 +443,10 @@ function commit(
         next.outdoorOutlines ?? [],
       ),
       selectedStairs: prunedIds(selection.selectedStairs, next.stairs ?? []),
+      selectedCabinets: prunedIds(
+        selection.selectedCabinets,
+        next.cabinets ?? [],
+      ),
       selectedFixtures: prunedIds(
         selection.selectedFixtures,
         next.fixtures ?? [],
@@ -461,6 +491,10 @@ function commit(
       present.outdoorOutlines ?? [],
     ),
     selectedStairs: prunedIds(selection.selectedStairs, present.stairs ?? []),
+    selectedCabinets: prunedIds(
+      selection.selectedCabinets,
+      present.cabinets ?? [],
+    ),
     selectedFixtures: prunedIds(
       selection.selectedFixtures,
       present.fixtures ?? [],
@@ -489,6 +523,7 @@ function emptySelection() {
   return {
     selectedOutlines: new Set<string>(),
     selectedStairs: new Set<string>(),
+    selectedCabinets: new Set<string>(),
     selectedStairRun: ORIGINAL_STAIR_RUN,
     selectedWalls: new Set<string>(),
     selectedItems: new Set<string>(),
@@ -507,6 +542,18 @@ function commitLabels(labels: PlanLabel[], state: AppState) {
     {
       ...plan,
       labels,
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    },
+    state,
+  );
+}
+
+function commitCabinets(cabinets: CabinetRun[], state: AppState) {
+  const plan = history.present;
+  return commit(
+    {
+      ...plan,
+      cabinets,
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     },
     state,
@@ -694,28 +741,189 @@ function translateStairs(
   );
 }
 
+function wallEditPreservesMounts(
+  before: Wall[],
+  walls: Wall[],
+  items: WallMountedObject[],
+  mounts: WallMountedObject[],
+) {
+  const split = normalizeWallEdit(
+    before,
+    { walls, items },
+    previewWallIdAllocator(walls),
+  );
+  const mountKey = ({ type, id }: WallMountedObject) => `${type}:${id}`;
+  const reconciled = new Map(
+    reconcileItemsToWalls(split.walls, split.items).map((item) => [
+      mountKey(item),
+      item,
+    ]),
+  );
+  const previewWalls = new Map(walls.map((wall) => [wall.id, wall]));
+  const normalizedWalls = new Map(split.walls.map((wall) => [wall.id, wall]));
+  return mounts.every((mount) => {
+    const attachment = mount.wallAttach;
+    const saved = reconciled.get(mountKey(mount))?.wallAttach;
+    const previewHost = previewWalls.get(attachment.wallId);
+    const savedHost = saved && normalizedWalls.get(saved.wallId);
+    if (!saved || !previewHost || !savedHost) return false;
+    // A split or merge can rebase or reverse a span while preserving its position.
+    const a = getPointOnWall(previewHost, attachment.offset);
+    const b = getPointOnWall(
+      previewHost,
+      attachment.offset + attachment.length,
+    );
+    const start = getPointOnWall(savedHost, saved.offset);
+    const end = getPointOnWall(savedHost, saved.offset + saved.length);
+    return (
+      (pointsEqual(a, start) && pointsEqual(b, end)) ||
+      (pointsEqual(a, end) && pointsEqual(b, start))
+    );
+  });
+}
+
+/**
+ * A group with cabinets can translate freely until a selected opening or sink
+ * on a stationary wall constrains its direction and travel.
+ */
+function translateCabinetGroupMounts(
+  plan: Plan,
+  selectedWalls: Set<string>,
+  selectedItems: Set<string>,
+  selectedFixtures: Set<string>,
+  travel: Point,
+) {
+  const objects = mountedObjects(plan);
+  const mounts = objects.filter((object) =>
+    object.type === "sink"
+      ? selectedFixtures.has(object.id)
+      : selectedItems.has(object.id),
+  );
+  if (!mounts.length) return { plan, delta: travel };
+  const wallsById = new Map(plan.walls.map((wall) => [wall.id, wall]));
+  const proposedWalls = selectedWalls.size
+    ? translateSelectedWallsFollowing(
+        plan.walls,
+        selectedWalls,
+        travel.x,
+        travel.y,
+      )
+    : plan.walls;
+  const stationaryWalls = new Map(
+    proposedWalls
+      .filter((wall) => wallsById.get(wall.id) === wall)
+      .map((wall) => [wall.id, wall]),
+  );
+  const stationaryMounts = mounts.filter(({ wallAttach }) =>
+    stationaryWalls.has(wallAttach.wallId),
+  );
+  const slide = stationaryMounts.length
+    ? slideFixtureGroup(stationaryMounts, travel, stationaryWalls, {
+        clampToWallSpans: true,
+      })
+    : undefined;
+  const delta = slide?.delta ?? travel;
+  const conflict = slide?.conflict;
+  if (conflict || (delta.x === 0 && delta.y === 0))
+    return { plan, delta, conflict };
+
+  const walls =
+    delta === travel || !selectedWalls.size
+      ? proposedWalls
+      : translateSelectedWallsFollowing(
+          plan.walls,
+          selectedWalls,
+          delta.x,
+          delta.y,
+        );
+  const nextWallsById = new Map(walls.map((wall) => [wall.id, wall]));
+  const byOriginal = new Map<WallMountedObject, WallMountedObject>(
+    slide &&
+      stationaryMounts.map((object, index) => [object, slide.moved[index]]),
+  );
+  for (const object of mounts) {
+    const original = wallsById.get(object.wallAttach.wallId);
+    const wall = nextWallsById.get(object.wallAttach.wallId);
+    if (!original || !wall) continue;
+    const movedA = original.a !== wall.a;
+    const movedB = original.b !== wall.b;
+    if (movedA === movedB) continue;
+
+    // At a junction one end of the host can move with the selection. Check
+    // the final wall, after any stationary mounts have constrained the delta.
+    const wallAttach = translateWallAttachment(
+      object.wallAttach,
+      original,
+      wall,
+      delta,
+    );
+    if (!wallAttach)
+      return { plan, delta: { x: 0, y: 0 }, conflict: "alignment" as const };
+    byOriginal.set(
+      object,
+      wallAttach === object.wallAttach ? object : { ...object, wallAttach },
+    );
+  }
+  const movedObjects = byOriginal.size
+    ? objects.map((object) => byOriginal.get(object) ?? object)
+    : objects;
+  const next = {
+    ...plan,
+    walls,
+    ...(byOriginal.size ? separateMountedObjects(movedObjects, plan) : {}),
+  };
+  // Use the same topology pass as commit before accepting either a preview or
+  // a release. A new junction can clamp or remove a mount on an edited host.
+  if (
+    (walls !== plan.walls || next.items !== plan.items) &&
+    !wallEditPreservesMounts(
+      plan.walls,
+      walls,
+      movedObjects,
+      mounts.map((object) => byOriginal.get(object) ?? object),
+    )
+  ) {
+    return { plan, delta: { x: 0, y: 0 }, conflict: "alignment" as const };
+  }
+  if (!byOriginal.size) return { plan: next, delta };
+
+  const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
+  for (const object of byOriginal.values()) {
+    if (object.type !== "sink") continue;
+    const conflict = fixtureConflict(next, object, paintedWalls);
+    if (conflict) return { plan, delta: { x: 0, y: 0 }, conflict };
+  }
+  return { plan: next, delta };
+}
+
 function translatePlanSelection(
   state: Pick<
     AppState,
     | "plan"
     | "selectedWalls"
+    | "selectedItems"
     | "selectedLabels"
     | "selectedFixtures"
     | "selectedOutlines"
     | "selectedStairs"
+    | "selectedCabinets"
   >,
   dx: number,
   dy: number,
 ): { next: Plan; conflict?: FixtureMoveConflict } {
   const {
-    plan,
     selectedWalls,
+    selectedItems,
     selectedLabels,
     selectedFixtures,
     selectedOutlines,
     selectedStairs,
+    selectedCabinets,
   } = state;
-  const hasFreeGeometry = selectedOutlines.size > 0 || selectedStairs.size > 0;
+  const hasFreeGeometry =
+    selectedOutlines.size > 0 ||
+    selectedStairs.size > 0 ||
+    selectedCabinets.size > 0;
   if (
     (dx === 0 && dy === 0) ||
     (!selectedWalls.size &&
@@ -723,8 +931,21 @@ function translatePlanSelection(
       !selectedFixtures.size &&
       !hasFreeGeometry)
   ) {
-    return { next: plan };
+    return { next: state.plan };
   }
+  const group = selectedCabinets.size
+    ? translateCabinetGroupMounts(
+        state.plan,
+        selectedWalls,
+        selectedItems,
+        selectedFixtures,
+        { x: dx, y: dy },
+      )
+    : undefined;
+  if (group && group.delta.x === 0 && group.delta.y === 0)
+    return { next: state.plan, conflict: group.conflict };
+  const plan = group?.plan ?? state.plan;
+  const delta = group?.delta ?? { x: dx, y: dy };
   const moveDrawnGeometry = (next: Plan, delta: Point) => {
     if (delta.x === 0 && delta.y === 0) return next;
     const withOutlines = translateOutlineSelection(
@@ -732,13 +953,24 @@ function translatePlanSelection(
       selectedOutlines,
       delta,
     );
-    if (!selectedStairs.size || !next.stairs) return withOutlines;
+    const cabinets =
+      selectedCabinets.size && next.cabinets
+        ? next.cabinets.map((run) =>
+            selectedCabinets.has(run.id) ? translateCabinet(run, delta) : run,
+          )
+        : undefined;
+    if (cabinets && !cabinets.every(isValidCabinet)) return null;
+    const withCabinets = cabinets
+      ? { ...withOutlines, cabinets }
+      : withOutlines;
+    if (!selectedStairs.size || !next.stairs) return withCabinets;
     const stairs = translateStairs(next.stairs, selectedStairs, delta);
-    return stairs.every(isValidStair) ? { ...withOutlines, stairs } : null;
+    return stairs.every(isValidStair) ? { ...withCabinets, stairs } : null;
   };
   // Opening offsets stay fixed when nudging, so selected openings do not
   // affect which sinks and labels move as a group.
   const fixtureGroup =
+    !group &&
     !selectedWalls.size &&
     selectedFixtures.size > 0 &&
     (selectedFixtures.size > 1 || selectedLabels.size > 0 || hasFreeGeometry)
@@ -768,7 +1000,7 @@ function translatePlanSelection(
   }
   let conflict: FixtureConflict | undefined;
   const fixtures =
-    selectedWalls.size === 0 && selectedFixtures.size
+    !group && selectedWalls.size === 0 && selectedFixtures.size
       ? plan.fixtures?.map((fixture) => {
           if (!selectedFixtures.has(fixture.id)) return fixture;
           const { wallId, offset, length } = fixture.wallAttach;
@@ -791,20 +1023,23 @@ function translatePlanSelection(
   const fixturesMoved = fixtures?.some(
     (fixture, index) => fixture !== plan.fixtures?.[index],
   );
-  const withDrawnGeometry = moveDrawnGeometry(plan, {
-    x: dx,
-    y: dy,
-  });
-  if (!withDrawnGeometry) return { next: plan };
+  const withDrawnGeometry = moveDrawnGeometry(plan, delta);
+  if (!withDrawnGeometry) return { next: state.plan };
   if (!selectedWalls.size && !selectedLabels.size && !fixturesMoved)
     return { next: withDrawnGeometry, conflict };
   return {
     conflict,
     next: {
       ...withDrawnGeometry,
-      walls: selectedWalls.size
-        ? translateSelectedWallsFollowing(plan.walls, selectedWalls, dx, dy)
-        : plan.walls,
+      walls:
+        selectedWalls.size && plan.walls === state.plan.walls
+          ? translateSelectedWallsFollowing(
+              plan.walls,
+              selectedWalls,
+              delta.x,
+              delta.y,
+            )
+          : plan.walls,
       ...(selectedLabels.size && plan.labels
         ? {
             labels: plan.labels.map((label) =>
@@ -812,8 +1047,8 @@ function translatePlanSelection(
                 ? {
                     ...label,
                     position: {
-                      x: label.position.x + dx,
-                      y: label.position.y + dy,
+                      x: label.position.x + delta.x,
+                      y: label.position.y + delta.y,
                     },
                   }
                 : label,
@@ -832,7 +1067,7 @@ export const useApp = create<AppState>((set, get) => ({
   canvasSize: { width: 800, height: 600 },
   isPanning: false,
   setTool: (tool) => {
-    const { tool: previous, stairDraw } = get();
+    const { tool: previous, stairDraw, selectedCabinets } = get();
     if (
       tool === previous &&
       (tool === "outline" || tool === "select" || tool === "stairs")
@@ -852,7 +1087,8 @@ export const useApp = create<AppState>((set, get) => ({
       tool === "label" ||
       tool === "sink" ||
       tool === "outline" ||
-      tool === "stairs"
+      tool === "stairs" ||
+      tool === "cabinets"
     ) {
       set({ ...emptySelection(), ...stairReset, outlineDraft: [], tool });
     } else
@@ -862,6 +1098,10 @@ export const useApp = create<AppState>((set, get) => ({
         ...stairReset,
         selectedOutlines: new Set(),
         selectedStairs: new Set(),
+        selectedCabinets:
+          tool === "select" && previous === "cabinets"
+            ? selectedCabinets
+            : new Set(),
         selectedRoomPoint: null,
         selectedLabels: new Set(),
         selectedFixtures: new Set(),
@@ -960,8 +1200,83 @@ export const useApp = create<AppState>((set, get) => ({
       selectedLabels: additive ? state.selectedLabels : new Set(),
       selectedFixtures: additive ? state.selectedFixtures : new Set(),
       selectedOutlines: additive ? state.selectedOutlines : new Set(),
+      selectedCabinets: additive ? state.selectedCabinets : new Set(),
       selectedStairs: new Set(additive ? [...state.selectedStairs, id] : [id]),
     })),
+  selectCabinet: (id, additive) =>
+    set((state) => ({
+      ...emptySelection(),
+      selectedWalls: additive ? state.selectedWalls : new Set(),
+      selectedItems: additive ? state.selectedItems : new Set(),
+      selectedLabels: additive ? state.selectedLabels : new Set(),
+      selectedFixtures: additive ? state.selectedFixtures : new Set(),
+      selectedOutlines: additive ? state.selectedOutlines : new Set(),
+      selectedStairs: additive ? state.selectedStairs : new Set(),
+      selectedCabinets: new Set(
+        additive ? [...state.selectedCabinets, id] : [id],
+      ),
+    })),
+  addCabinet: (footprint) => {
+    const state = get();
+    if (
+      state.tool !== "cabinets" ||
+      state.liveDragItems ||
+      !isValidCabinet(footprint)
+    )
+      return;
+    const run = { ...footprint, id: uid("cabinet") };
+    set({
+      ...commitCabinets([...(state.plan.cabinets ?? []), run], state),
+      selectedCabinets: new Set([run.id]),
+    });
+  },
+  transformCabinet: (original, run) => {
+    const state = get();
+    const cabinets = state.plan.cabinets;
+    if (
+      (state.tool !== "select" && state.tool !== "cabinets") ||
+      state.liveDragItems ||
+      !state.selectedCabinets.has(original.id) ||
+      !cabinets?.includes(original) ||
+      !isValidCabinet(run)
+    )
+      return;
+    if (
+      run.side === original.side &&
+      sameOutlinePoint(run.a, original.a) &&
+      sameOutlinePoint(run.b, original.b)
+    )
+      return;
+    set(
+      commitCabinets(
+        cabinets.map((entry) =>
+          entry === original ? { ...run, id: original.id } : entry,
+        ),
+        state,
+      ),
+    );
+  },
+  updateCabinet: (id, edit) => {
+    const state = get();
+    const cabinets = state.plan.cabinets;
+    const run = cabinets?.find((entry) => entry.id === id);
+    if (
+      !cabinets ||
+      !run ||
+      state.liveDragItems ||
+      (state.tool !== "select" && state.tool !== "cabinets") ||
+      !state.selectedCabinets.has(id)
+    )
+      return;
+    const next = resizeCabinet(run, edit);
+    if (next !== run)
+      set(
+        commitCabinets(
+          cabinets.map((entry) => (entry === run ? next : entry)),
+          state,
+        ),
+      );
+  },
   updateStair: (id, edit) => {
     const state = get();
     const plan = history.present;
@@ -1055,6 +1370,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedLabels: additive ? state.selectedLabels : new Set(),
       selectedFixtures: additive ? state.selectedFixtures : new Set(),
       selectedStairs: additive ? state.selectedStairs : new Set(),
+      selectedCabinets: additive ? state.selectedCabinets : new Set(),
       selectedOutlines: new Set(
         additive ? [...state.selectedOutlines, id] : [id],
       ),
@@ -1266,6 +1582,7 @@ export const useApp = create<AppState>((set, get) => ({
       ...emptySelection(),
       selectedOutlines: additive ? state.selectedOutlines : new Set(),
       selectedStairs: additive ? state.selectedStairs : new Set(),
+      selectedCabinets: additive ? state.selectedCabinets : new Set(),
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedFixtures: additive ? state.selectedFixtures : new Set(),
@@ -1358,6 +1675,7 @@ export const useApp = create<AppState>((set, get) => ({
         selectedWalls: ws,
         selectedOutlines: additive ? s.selectedOutlines : new Set(),
         selectedStairs: additive ? s.selectedStairs : new Set(),
+        selectedCabinets: additive ? s.selectedCabinets : new Set(),
         selectedItems: additive ? s.selectedItems : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -1375,6 +1693,7 @@ export const useApp = create<AppState>((set, get) => ({
         selectedItems: is,
         selectedOutlines: additive ? s.selectedOutlines : new Set(),
         selectedStairs: additive ? s.selectedStairs : new Set(),
+        selectedCabinets: additive ? s.selectedCabinets : new Set(),
         selectedWalls: additive ? s.selectedWalls : new Set(),
         selectedRoomPoint: null,
         selectedLabels: additive ? s.selectedLabels : new Set(),
@@ -1389,6 +1708,7 @@ export const useApp = create<AppState>((set, get) => ({
       ...emptySelection(),
       selectedOutlines: additive ? state.selectedOutlines : new Set(),
       selectedStairs: additive ? state.selectedStairs : new Set(),
+      selectedCabinets: additive ? state.selectedCabinets : new Set(),
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedLabels: additive ? state.selectedLabels : new Set(),
@@ -1416,6 +1736,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedFixtures,
       selectedOutlines,
       selectedStairs,
+      selectedCabinets,
       plan,
     } = state;
     if (
@@ -1426,11 +1747,13 @@ export const useApp = create<AppState>((set, get) => ({
         selectedFixtures,
         selectedOutlines,
         selectedStairs,
+        selectedCabinets,
       ) === 0 ||
       ((selectedLabels.size ||
         selectedFixtures.size ||
         selectedOutlines.size ||
-        selectedStairs.size) &&
+        selectedStairs.size ||
+        selectedCabinets.size) &&
         state.liveDragItems)
     )
       return;
@@ -1463,6 +1786,13 @@ export const useApp = create<AppState>((set, get) => ({
             ),
           }
         : {}),
+      ...(selectedCabinets.size && plan.cabinets
+        ? {
+            cabinets: plan.cabinets.filter(
+              ({ id }) => !selectedCabinets.has(id),
+            ),
+          }
+        : {}),
       ...(selectedStairs.size && plan.stairs
         ? { stairs: plan.stairs.filter(({ id }) => !selectedStairs.has(id)) }
         : {}),
@@ -1482,6 +1812,7 @@ export const useApp = create<AppState>((set, get) => ({
       selectedFixtures,
       selectedOutlines,
       selectedStairs,
+      selectedCabinets,
       plan,
     } = state;
     if (
@@ -1492,6 +1823,7 @@ export const useApp = create<AppState>((set, get) => ({
         selectedFixtures,
         selectedOutlines,
         selectedStairs,
+        selectedCabinets,
       )
     )
       return;
@@ -1639,6 +1971,10 @@ export const useApp = create<AppState>((set, get) => ({
         get().selectedOutlines,
         history.present.outdoorOutlines ?? [],
       ),
+      selectedCabinets: prunedIds(
+        get().selectedCabinets,
+        history.present.cabinets ?? [],
+      ),
       selectedStairs: prunedIds(
         get().selectedStairs,
         history.present.stairs ?? [],
@@ -1675,6 +2011,10 @@ export const useApp = create<AppState>((set, get) => ({
       selectedOutlines: prunedIds(
         get().selectedOutlines,
         history.present.outdoorOutlines ?? [],
+      ),
+      selectedCabinets: prunedIds(
+        get().selectedCabinets,
+        history.present.cabinets ?? [],
       ),
       selectedStairs: prunedIds(
         get().selectedStairs,
@@ -1713,6 +2053,7 @@ export const useApp = create<AppState>((set, get) => ({
       plan: history.present,
       selectedOutlines: new Set(),
       selectedStairs: new Set(),
+      selectedCabinets: new Set(),
       selectedStairRun: ORIGINAL_STAIR_RUN,
       outlineDraft: [],
       stairDraw: null,
@@ -1759,15 +2100,39 @@ export const useApp = create<AppState>((set, get) => ({
   },
   translateSelectionLive: (dx, dy) => {
     const state = get();
-    const { plan, liveDragItems, selectedOutlines, selectedStairs } = state;
+    const {
+      plan,
+      liveDragItems,
+      selectedOutlines,
+      selectedStairs,
+      selectedCabinets,
+    } = state;
     // Groups with free geometry use the total displacement from the start of the drag,
     // so a clamped move or a return to the start doesn't compound the preview.
     const from =
-      liveDragItems && (selectedOutlines.size || selectedStairs.size)
+      liveDragItems &&
+      (selectedOutlines.size || selectedStairs.size || selectedCabinets.size)
         ? history.present
         : plan;
     const { next } = translatePlanSelection({ ...state, plan: from }, dx, dy);
     if (next === plan) return;
+    if (selectedCabinets.size) {
+      // The mixed move already accounts for selected mounts. Reconcile other
+      // mounts against the live walls without replacing those selection edits.
+      set({
+        plan:
+          next.walls === from.walls
+            ? next
+            : {
+                ...next,
+                ...separateMountedObjects(
+                  reconcileItemsToWalls(next.walls, mountedObjects(next)),
+                  next,
+                ),
+              },
+      });
+      return;
+    }
     // Reconcile the pre-drag snapshot (if a gesture is in progress) against the
     // current live walls, so a mid-drag regrow restores removed items and exact
     // pre-drag offsets instead of compounding the previous tick's clamp/remove.

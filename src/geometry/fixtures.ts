@@ -1,4 +1,11 @@
-import type { Fixture, Item, Point, Wall, WallAttachment } from "@app/schema";
+import type {
+  Fixture,
+  Item,
+  Point,
+  Wall,
+  WallAttachment,
+  WallMountedObject,
+} from "@app/schema";
 import type { Bounds } from "./bounds";
 import {
   getPointOnWall,
@@ -152,12 +159,12 @@ export function nearestFixtureCenter(
 }
 
 /** Find a single translation along the group's current wall faces. */
-export function slideFixtureGroup(
-  fixtures: Fixture[],
+export function slideFixtureGroup<T extends WallMountedObject>(
+  fixtures: T[],
   travel: Point,
   wallsById: ReadonlyMap<string, Wall>,
   { clampToWallSpans = false }: { clampToWallSpans?: boolean } = {},
-): { moved: Fixture[]; delta: Point; conflict?: FixtureMoveConflict } {
+): { moved: T[]; delta: Point; conflict?: FixtureMoveConflict } {
   const direction = fixtures.map((fixture) => {
     const wall = wallsById.get(fixture.wallAttach.wallId);
     return wall && getWallDirection(wall);
