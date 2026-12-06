@@ -1124,6 +1124,10 @@ for body dragging. A viewport change between placement clicks keeps the
 first point in plan coordinates and clears the stale hover preview.
 A pinch cancels the press that started it and keeps a completed first tap.
 
+When a sink covers a cabinet in Select, a narrow strip along the cabinet's
+front lets users select and drag the cabinet. The sink remains selectable
+from its center.
+
 When a selection includes cabinets and wall-mounted objects, the editor
 checks the selected mounts against the wall topology that would be saved.
 Splitting or merging walls can change a mount's host ID or offset. The move

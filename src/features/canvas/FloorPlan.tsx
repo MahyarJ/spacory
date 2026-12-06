@@ -25,6 +25,7 @@ import {
   getCabinetEndHandles,
   getCabinetFaces,
   getCabinetGeometry,
+  hitCabinetFront,
 } from "@geometry/cabinets";
 import {
   getConnectionPoints,
@@ -1261,6 +1262,14 @@ export function FloorPlan() {
 
       // Clicking away from a dimension field can commit its draft before the
       // canvas handles the same press. Grab the newly committed footprint.
+      const hitCabinet =
+        !hitHighlight &&
+        e.button === 0 &&
+        useApp
+          .getState()
+          .plan.cabinets?.findLast((run) =>
+            pointInPolygon(world, getCabinetGeometry(run).corners, true),
+          );
       const fixture =
         !hitHighlight &&
         e.button === 0 &&
@@ -1276,7 +1285,10 @@ export function FloorPlan() {
             )
           );
         });
-      if (fixture) {
+      if (
+        fixture &&
+        !(hitCabinet && hitCabinetFront(world, hitCabinet, view.scale))
+      ) {
         if (!selectedFixtures.has(fixture.id))
           selectFixture(fixture.id, additive);
         const state = useApp.getState();
@@ -1321,14 +1333,6 @@ export function FloorPlan() {
         return;
       }
 
-      const hitCabinet =
-        !hitHighlight &&
-        e.button === 0 &&
-        useApp
-          .getState()
-          .plan.cabinets?.findLast((run) =>
-            pointInPolygon(world, getCabinetGeometry(run).corners, true),
-          );
       if (hitCabinet) {
         const state = useApp.getState();
         if (!state.selectedCabinets.has(hitCabinet.id))

@@ -1,4 +1,5 @@
 import type { CabinetRun, Point, Wall } from "@app/schema";
+import { distToSegment } from "./hit";
 import type { WallGeometry } from "./junction";
 import { getWallDirection, getWallLength } from "./wall";
 
@@ -36,6 +37,17 @@ export function getCabinetGeometry(run: CabinetFootprint) {
       ? [offset(a, outward, depth / 2), offset(b, outward, depth / 2)]
       : null,
   };
+}
+
+/** Within a cabinet hit, reserve a strip at the front for grabbing the run. */
+export function hitCabinetFront(
+  point: Point,
+  run: CabinetFootprint,
+  scale: number,
+) {
+  const [, , frontB, frontA] = getCabinetGeometry(run).corners;
+  const reach = Math.min(12 / scale, run.depth / 3);
+  return distToSegment(point, frontA, frontB) <= reach;
 }
 
 export function getCabinetEndHandles(

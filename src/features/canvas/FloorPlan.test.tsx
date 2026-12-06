@@ -705,6 +705,64 @@ describe("FloorPlan touch gestures", () => {
     });
   });
 
+  it.each([
+    "mouse",
+    "touch",
+  ])("moves a cabinet from its front and selects the overlapping sink from its center with %s", (pointerType) => {
+    const sink = {
+      id: "sink",
+      type: "sink",
+      side: 1,
+      depth: 60,
+      wallAttach: { wallId: "wall", offset: 140, length: 60 },
+    } as const;
+    setup({
+      tool: "cabinets",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(0, 100, 400, 100, "wall")],
+        fixtures: [sink],
+      },
+    });
+    render(<Toolbar />);
+    const state = useApp.getState;
+    const pointer = { pointerType };
+    const tap = (x: number, y: number) => {
+      down(1, x, y, pointer);
+      up(1, x, y, pointerType);
+    };
+
+    tap(140, 105);
+    tap(200, 105);
+    const cabinet = state().plan.cabinets?.[0];
+    expect(cabinet).toMatchObject({
+      a: { x: 140, y: 105 },
+      b: { x: 200, y: 105 },
+      depth: 60,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(state().selectedCabinets).toEqual(new Set([cabinet?.id]));
+
+    down(1, 170, 158, pointer);
+    move(1, 190, 158, pointer);
+    up(1, 190, 158, pointerType);
+    expect(state().plan.cabinets?.[0]).toEqual({
+      ...cabinet,
+      a: { x: 160, y: 105 },
+      b: { x: 220, y: 105 },
+    });
+    expect(state().plan.fixtures).toEqual([sink]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+
+    tap(190, 135);
+    expect(state().selectedFixtures).toEqual(new Set([sink.id]));
+    expect(state().selectedCabinets.size).toBe(0);
+    tap(190, 158);
+    expect(state().selectedCabinets).toEqual(new Set([cabinet?.id]));
+    expect(state().selectedFixtures.size).toBe(0);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
   it("moves a cabinet and a selected opening by the same constrained translation", () => {
     setup({
       tool: "select",
