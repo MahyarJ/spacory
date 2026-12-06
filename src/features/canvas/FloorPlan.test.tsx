@@ -443,6 +443,47 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it.each([
+    true,
+    false,
+  ])("keeps only a completed cabinet point through a pinch (first tap complete: %s)", (firstTapComplete) => {
+    setup({ tool: "cabinets" });
+    if (firstTapComplete) {
+      down(1, 200, 200);
+      up(1, 200, 200);
+    }
+
+    down(1, 250, 300);
+    down(2, 450, 300);
+    move(1, 190, 300);
+    up(2, 450, 300);
+    up(1, 190, 300);
+    const { panX, panY, scale } = view();
+    expect(scale).toBeGreaterThan(1);
+    const anchor = () => canvas.querySelector("[data-cabinet-anchor]");
+    expect(anchor()?.getAttribute("cx")).toBe(
+      firstTapComplete ? "200" : undefined,
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    const x = 400 * scale + panX;
+    const y = 200 * scale + panY;
+    down(1, x, y);
+    up(1, x, y);
+    if (firstTapComplete) {
+      expect(useApp.getState().plan.cabinets).toHaveLength(1);
+      expect(useApp.getState().plan.cabinets?.[0].a).toEqual({
+        x: 200,
+        y: 200,
+      });
+      expect(useApp.getState().plan.cabinets?.[0].b.x).toBeCloseTo(400);
+      expect(anchor()).toBeNull();
+    } else {
+      expect(useApp.getState().plan.cabinets).toBeUndefined();
+      expect(Number(anchor()?.getAttribute("cx"))).toBeCloseTo(400);
+    }
+  });
+
   it("opens editable Properties for each placed cabinet while Cabinets stays active", () => {
     setup({ tool: "cabinets" });
     render(<Toolbar />);
@@ -767,6 +808,74 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
     act(() => useApp.getState().undo());
     expect(useApp.getState().plan.items[0].wallAttach.offset).toBe(offset);
+  });
+
+  it.each([
+    { junctionX: 240, accepted: false }, // The split would delete the window.
+    { junctionX: 215, accepted: false }, // The split would shift the window.
+    { junctionX: 185, accepted: true }, // Only the window's host ID changes.
+  ])("moves a cabinet and window only if a split at x=$junctionX preserves the window span", ({
+    junctionX,
+    accepted,
+  }) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        wall(100, 200, 500, 200, "host"),
+        wall(100, 200, 100, 420, "branch"),
+        wall(junctionX, 20, junctionX, 200, "touching"),
+      ],
+      items: [
+        {
+          id: "window",
+          type: "window",
+          thickness: 12,
+          props: {},
+          wallAttach: { wallId: "host", offset: 10, length: 80 },
+        },
+      ],
+      cabinets: [
+        {
+          id: "run",
+          a: { x: 150, y: 475 },
+          b: { x: 310, y: 475 },
+          depth: 60,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setup({ tool: "select", plan });
+    down(1, 150, 200);
+    up(1, 150, 200);
+    down(1, 100, 300, { shiftKey: true });
+    up(1, 100, 300);
+    down(1, 230, 500, { shiftKey: true });
+
+    const expectPlacement = () => {
+      const { plan: current, selectedItems } = useApp.getState();
+      expect(selectedItems).toEqual(new Set(["window"]));
+      expect(current.items).toHaveLength(1);
+      expect(current.cabinets?.[0].a.x).toBe(accepted ? 230 : 150);
+      if (!accepted) {
+        expect(current).toEqual(plan);
+        return;
+      }
+      const { wallId, offset, length } = current.items[0].wallAttach;
+      const host = current.walls.find(({ id }) => id === wallId)!;
+      expect(getPointOnWall(host, offset)).toEqual({ x: 190, y: 200 });
+      expect(length).toBe(80);
+    };
+    move(1, 310, 500);
+    expectPlacement();
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    up(1, 310, 500);
+    expectPlacement();
+    expect(loadPersistedHistory()?.past).toHaveLength(accepted ? 1 : 0);
+    if (accepted)
+      expect(useApp.getState().plan.items[0].wallAttach.wallId).not.toBe(
+        "host",
+      );
   });
 
   it.each([

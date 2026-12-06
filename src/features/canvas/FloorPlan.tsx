@@ -736,17 +736,16 @@ export function FloorPlan() {
   };
 
   // Abandon whatever tool gesture is in flight without committing anything:
-  // drop the drafts and roll back a live drag's preview. Shared by
-  // `pointercancel` (the browser took the gesture away) and by the second finger
-  // landing, which turns the gesture into a pan/pinch. The live-drag check reads
-  // the store rather than React state so it holds even when two contacts arrive
-  // before a re-render.
-  const abortGesture = () => {
+  // Roll back a live drag's preview and clear in-flight presses. A pinch keeps
+  // completed placement points. Read the store so the live drag can be rolled
+  // back even when two contacts arrive before a re-render.
+  const abortGesture = (reason: "pinch" | "pointercancel") => {
     if (useApp.getState().liveDragItems) useApp.getState().cancelLiveDrag();
     roomTap.current = false;
     clearOutlinePress();
     clearStairGesture();
-    cancelCabinetGesture();
+    if (reason === "pinch") cabinets.interruptForPinch();
+    else cancelCabinetGesture();
     setOutlineCursor(null);
     labelPress.current = null;
     fixturePress.current = null;
@@ -995,7 +994,7 @@ export function FloorPlan() {
     if (pointers.current.size >= 2) {
       if (!multiTouch.current) {
         multiTouch.current = true;
-        abortGesture();
+        abortGesture("pinch");
       }
       anchorPinch();
       return;
@@ -1999,7 +1998,7 @@ export function FloorPlan() {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     if (wasMultiTouch || finishPan(e.pointerId)) return;
-    abortGesture();
+    abortGesture("pointercancel");
   };
 
   const viewTransform = `translate(${view.panX} ${view.panY}) scale(${view.scale})`;

@@ -43,6 +43,16 @@ export function useCabinetGesture(
     clearPreview();
   }, [clearPreview]);
 
+  const interruptForPinch = () => {
+    const current = gesture.current;
+    if (current?.kind === "draw" && (!current.press || current.continuing)) {
+      gesture.current = { ...current, press: undefined };
+      clearPreview();
+    } else {
+      cancel();
+    }
+  };
+
   useEffect(
     () =>
       useApp.subscribe((state, previous) => {
@@ -224,5 +234,6 @@ export function useCabinetGesture(
     release,
     leave,
     cancel,
+    interruptForPinch,
   };
 }

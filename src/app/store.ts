@@ -50,6 +50,7 @@ import {
 } from "@geometry/stairEdits";
 import { getStairRun, isValidStair, stairTerminal } from "@geometry/stairs";
 import {
+  getPointOnWall,
   getWallDirection,
   getWallLength,
   MIN_WALL_LENGTH,
@@ -341,23 +342,27 @@ function normalizeWallEdit<T extends WallMountedObject>(
   });
 }
 
-export function previewWallResize(
-  plan: Plan,
-  wall: Wall,
-  length: number,
-  anchor: WallResizeAnchor,
-): Wall[] | "blocked-junction" | null {
+function previewWallIdAllocator(walls: Wall[]) {
   // Splits need distinct IDs even during a preview. They are local to this
   // calculation and never enter the committed plan.
-  const existingIds = new Set(plan.walls.map((w) => w.id));
+  const existingIds = new Set(walls.map((w) => w.id));
   let index = 0;
-  const nextWallId = () => {
+  return () => {
     let id: string;
     do {
       id = `preview-wall-${++index}`;
     } while (existingIds.has(id));
     return id;
   };
+}
+
+export function previewWallResize(
+  plan: Plan,
+  wall: Wall,
+  length: number,
+  anchor: WallResizeAnchor,
+): Wall[] | "blocked-junction" | null {
+  const nextWallId = previewWallIdAllocator(plan.walls);
   const resize = resizeWallInPlan(
     plan.walls,
     plan.items,
@@ -736,6 +741,47 @@ function translateStairs(
   );
 }
 
+function wallEditPreservesMounts(
+  before: Wall[],
+  walls: Wall[],
+  items: WallMountedObject[],
+  mounts: WallMountedObject[],
+) {
+  const split = normalizeWallEdit(
+    before,
+    { walls, items },
+    previewWallIdAllocator(walls),
+  );
+  const mountKey = ({ type, id }: WallMountedObject) => `${type}:${id}`;
+  const reconciled = new Map(
+    reconcileItemsToWalls(split.walls, split.items).map((item) => [
+      mountKey(item),
+      item,
+    ]),
+  );
+  const previewWalls = new Map(walls.map((wall) => [wall.id, wall]));
+  const normalizedWalls = new Map(split.walls.map((wall) => [wall.id, wall]));
+  return mounts.every((mount) => {
+    const attachment = mount.wallAttach;
+    const saved = reconciled.get(mountKey(mount))?.wallAttach;
+    const previewHost = previewWalls.get(attachment.wallId);
+    const savedHost = saved && normalizedWalls.get(saved.wallId);
+    if (!saved || !previewHost || !savedHost) return false;
+    // A split or merge can rebase or reverse a span while preserving its position.
+    const a = getPointOnWall(previewHost, attachment.offset);
+    const b = getPointOnWall(
+      previewHost,
+      attachment.offset + attachment.length,
+    );
+    const start = getPointOnWall(savedHost, saved.offset);
+    const end = getPointOnWall(savedHost, saved.offset + saved.length);
+    return (
+      (pointsEqual(a, start) && pointsEqual(b, end)) ||
+      (pointsEqual(a, end) && pointsEqual(b, start))
+    );
+  });
+}
+
 /**
  * A group with cabinets can translate freely until a selected opening or sink
  * on a stationary wall constrains its direction and travel.
@@ -818,16 +864,29 @@ function translateCabinetGroupMounts(
       wallAttach === object.wallAttach ? object : { ...object, wallAttach },
     );
   }
-  if (!byOriginal.size) return { plan: { ...plan, walls }, delta };
-
+  const movedObjects = byOriginal.size
+    ? objects.map((object) => byOriginal.get(object) ?? object)
+    : objects;
   const next = {
     ...plan,
     walls,
-    ...separateMountedObjects(
-      objects.map((object) => byOriginal.get(object) ?? object),
-      plan,
-    ),
+    ...(byOriginal.size ? separateMountedObjects(movedObjects, plan) : {}),
   };
+  // Use the same topology pass as commit before accepting either a preview or
+  // a release. A new junction can clamp or remove a mount on an edited host.
+  if (
+    (walls !== plan.walls || next.items !== plan.items) &&
+    !wallEditPreservesMounts(
+      plan.walls,
+      walls,
+      movedObjects,
+      mounts.map((object) => byOriginal.get(object) ?? object),
+    )
+  ) {
+    return { plan, delta: { x: 0, y: 0 }, conflict: "alignment" as const };
+  }
+  if (!byOriginal.size) return { plan: next, delta };
+
   const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
   for (const object of byOriginal.values()) {
     if (object.type !== "sink") continue;
