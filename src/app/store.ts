@@ -1177,7 +1177,7 @@ export const useApp = create<AppState>((set, get) => ({
       !cabinets ||
       !run ||
       state.liveDragItems ||
-      state.tool !== "select" ||
+      (state.tool !== "select" && state.tool !== "cabinets") ||
       !state.selectedCabinets.has(id)
     )
       return;

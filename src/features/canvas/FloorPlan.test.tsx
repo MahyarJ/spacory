@@ -414,6 +414,56 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
+  it("opens editable Properties for each placed cabinet while Cabinets stays active", () => {
+    setup({ tool: "cabinets" });
+    render(<Toolbar />);
+    const properties = () =>
+      screen.queryByRole("region", { name: "Properties" });
+    const length = () => screen.getByRole("spinbutton", { name: "Length" });
+    const depth = () => screen.getByRole("spinbutton", { name: "Depth" });
+    const upperCabinets = () =>
+      screen.getByRole("switch", { name: "Upper cabinets" });
+    const runs = () => useApp.getState().plan.cabinets;
+
+    expect(properties()).toBeNull();
+    down(1, 100, 150);
+    up(1, 100, 150);
+    expect(properties()).toBeNull();
+    down(1, 250, 150);
+    up(1, 250, 150);
+    expect(properties()).toBeTruthy();
+    expect(length()).toHaveProperty("value", "150");
+    expect(depth()).toHaveProperty("value", "60");
+
+    fireEvent.change(length(), { target: { value: "175.5" } });
+    fireEvent.keyDown(length(), { key: "Enter" });
+    fireEvent.change(depth(), { target: { value: "80" } });
+    fireEvent.blur(depth());
+    fireEvent.click(upperCabinets());
+    const first = runs()?.[0];
+    expect(first).toMatchObject({
+      a: { x: 100, y: 150 },
+      b: { x: 275.5, y: 150 },
+      depth: 80,
+      upperCabinets: true,
+    });
+
+    down(1, 350, 280);
+    move(1, 470, 280);
+    up(1, 470, 280);
+    expect(runs()).toHaveLength(2);
+    expect(runs()?.[0]).toBe(first);
+    expect(length()).toHaveProperty("value", "120");
+    expect(depth()).toHaveProperty("value", "60");
+    expect(upperCabinets().getAttribute("aria-checked")).toBe("false");
+    expect(
+      screen
+        .getByRole("button", { name: "Cabinets" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(loadPersistedHistory()?.past).toHaveLength(5);
+  });
+
   it("keeps a handle resize flush to the wall until the end is pulled clear", () => {
     setup({
       tool: "cabinets",

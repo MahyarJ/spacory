@@ -90,7 +90,9 @@ export function PropertiesPanel() {
       ? plan.stairs?.find(({ id }) => selectedStairs.has(id))
       : undefined;
   const selectedCabinet =
-    canEditSelection && selectedCabinets.size === 1
+    (tool === "select" || tool === "cabinets") &&
+    count === 1 &&
+    selectedCabinets.size === 1
       ? plan.cabinets?.find(({ id }) => selectedCabinets.has(id))
       : undefined;
   const actions =
@@ -110,6 +112,7 @@ export function PropertiesPanel() {
   if (
     tool !== "wall" &&
     !(tool === "stairs" && (stairDraw?.connection || stairMessage)) &&
+    !(tool === "cabinets" && selectedCabinet) &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
     return null;
