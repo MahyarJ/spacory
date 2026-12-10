@@ -1,21 +1,6 @@
-.menu {
-  position: relative;
-  display: inline-flex;
-}
-
-.popup {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  min-width: 148px;
-  max-height: min(20rem, 65dvh, var(--menu-available-height, 100dvh));
-  box-sizing: border-box;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+.popup:popover-open {
+  gap: 0;
   padding: var(--sp-bar-padding);
-  background: var(--sp-panel);
-  border: 1px solid var(--sp-grid);
   border-radius: var(--sp-toolbar-button-radius);
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
 }

@@ -12,6 +12,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 
+import { mockPopover } from "./test/mockPopover";
+
+mockPopover();
+
 describe("App shell", () => {
   beforeEach(() => {
     const state = useApp.getState();
@@ -33,11 +37,11 @@ describe("App shell", () => {
     for (const name of [
       "Select",
       "Wall",
-      "Stairs",
+      "Structure",
       "Door",
-      "Window",
+      "Openings",
       "Sink",
-      "Fixtures",
+      "Objects",
     ]) {
       expect(tools.getByRole("button", { name })).toBeTruthy();
     }
@@ -81,7 +85,7 @@ describe("App shell", () => {
     render(<App />);
 
     const sink = screen.getByRole("button", { name: "Sink" });
-    const fixtures = screen.getByRole("button", { name: "Fixtures" });
+    const objects = screen.getByRole("button", { name: "Objects" });
     fireEvent.click(sink);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
@@ -89,8 +93,8 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     expect(sink.getAttribute("aria-pressed")).toBe("false");
-    fixtures.focus();
-    fireEvent.keyDown(fixtures, { key: "ArrowDown" });
+    objects.focus();
+    fireEvent.keyDown(objects, { key: "ArrowDown" });
     const option = screen.getByRole("menuitemradio", {
       name: "Sink",
       checked: true,
@@ -98,7 +102,7 @@ describe("App shell", () => {
     expect(document.activeElement).toBe(option);
     expect(useApp.getState().tool).toBe("select");
     fireEvent.click(option);
-    expect(document.activeElement).toBe(fixtures);
+    expect(document.activeElement).toBe(objects);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
   });
@@ -162,7 +166,7 @@ describe("App shell", () => {
     const settings = screen.getByRole("button", { name: "Settings" });
     expect(screen.queryByRole("group", { name: "Theme" })).toBeNull();
     fireEvent.click(settings);
-    const panel = screen.getByRole("region", { name: "Editor settings" });
+    const panel = screen.getByRole("dialog", { name: "Settings" });
     const light = within(panel).getByRole("button", { name: "Light" });
     light.focus();
     fireEvent.click(light);
@@ -171,9 +175,7 @@ describe("App shell", () => {
       within(panel).getByRole("group", { name: "Measurement system" }),
     ).toBeTruthy();
     fireEvent.keyDown(light, { key: "Escape" });
-    expect(
-      screen.queryByRole("region", { name: "Editor settings" }),
-    ).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(settings);
   });
 });

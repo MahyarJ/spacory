@@ -94,7 +94,7 @@ function ToolPicker({ label, tools }: { label: string; tools: ToolFamily }) {
 
       <Menu
         label={label}
-        chevronOnly
+        trigger="chevron"
         triggerClassName={styles.pickerChevron}
         items={tools.map((item) => {
           const Icon = item.icon;
