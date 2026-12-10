@@ -111,7 +111,6 @@ import {
   computeFitView,
   DEFAULT_VIEW,
   FIT_PADDING,
-  type FitInsets,
   loadPersistedView,
   savePersistedView,
   type ViewState,
@@ -193,7 +192,7 @@ interface AppState {
    * Frame the whole plan in the canvas with a small margin, or reset to
    * DEFAULT_VIEW when empty. Routed through `setView` so the result autosaves.
    */
-  fitView: (measureLabel?: MeasurePlanLabel, insets?: FitInsets) => void;
+  fitView: (measureLabel?: MeasurePlanLabel) => void;
   setIsPanning: (p: boolean) => void;
   currentWallThickness: number;
   wallThicknessPreset: ThicknessPreset | null;
@@ -1561,7 +1560,7 @@ export const useApp = create<AppState>((set, get) => ({
         ? {}
         : { canvasSize: size },
     ),
-  fitView: (measureLabel, insets) => {
+  fitView: (measureLabel) => {
     const { liveDragItems, cancelLiveDrag } = get();
     if (liveDragItems) cancelLiveDrag();
     const { plan, canvasSize, setView } = get();
@@ -1570,7 +1569,6 @@ export const useApp = create<AppState>((set, get) => ({
       canvasSize,
       FIT_PADDING,
       0,
-      insets,
     );
     // Give Fit its own viewport object even when the transform stays the same.
     setView(() => ({ ...next }));

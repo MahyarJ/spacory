@@ -1,6 +1,6 @@
 import { IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
-import optionsStyles from "@ui/OptionsPanel.module.css";
+import { FloatingBar } from "@ui/FloatingBar";
 import { Settings } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import styles from "./EditorSettings.module.css";
@@ -52,21 +52,22 @@ export function EditorSettings() {
       >
         <Settings size={ICON_SIZE} aria-hidden="true" />
       </IconButton>
-      <section
-        id={panelId}
-        className={`${optionsStyles.panel} ${styles.settingsPanel}`}
-        aria-label="Editor settings"
+      <FloatingBar
+        aria-label="Settings"
+        className={styles.settingsPanel}
         hidden={!open}
       >
-        <div>
-          <p>Theme</p>
-          <ThemeSwitch />
-        </div>
-        <div>
-          <p>Measurement system</p>
-          <MeasurementSystemSwitch />
-        </div>
-      </section>
+        <section>
+          <div>
+            <p>Theme</p>
+            <ThemeSwitch />
+          </div>
+          <div>
+            <p>Measurement system</p>
+            <MeasurementSystemSwitch />
+          </div>
+        </section>
+      </FloatingBar>
     </div>
   );
 }

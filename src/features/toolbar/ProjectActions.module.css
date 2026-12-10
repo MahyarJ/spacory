@@ -1,3 +1,15 @@
+.projectActions {
+  position: absolute;
+  right: var(--sp-toolbar-padding-x);
+  top: var(--sp-toolbar-padding-x);
+  z-index: 6;
+
+  @media (width < 768px) {
+    top: unset;
+    bottom: var(--sp-toolbar-padding-x);
+  }
+}
+
 .trigger svg:first-child {
   width: 16px;
   height: 16px;
@@ -10,4 +22,10 @@
   inset-inline-end: 0;
   max-inline-size: 100%;
   pointer-events: none;
+}
+
+.importLabel {
+  @media (width < 768px) {
+    display: none;
+  }
 }

@@ -1,9 +1,5 @@
-import { FloatingBar } from "@ui/FloatingBar";
 import { DrawingTools } from "./DrawingTools";
-import { EditorSettings } from "./EditorSettings";
 import { HintBar } from "./HintBar";
-import { ProjectActions } from "./ProjectActions";
-import { PropertiesPanel } from "./properties/PropertiesPanel";
 import styles from "./Toolbar.module.css";
 
 export function Toolbar() {
@@ -19,16 +15,6 @@ export function Toolbar() {
             <HintBar />
           </div>
         </div>
-      </div>
-      <div className={styles.project}>
-        <FloatingBar
-          aria-label="Project actions"
-          className={styles.projectActions}
-        >
-          <ProjectActions />
-          <EditorSettings />
-        </FloatingBar>
-        <PropertiesPanel />
       </div>
     </div>
   );

@@ -19,8 +19,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.viewControls .fit {
+.fit {
   border-inline-start: 1px solid var(--sp-border);
   border-start-start-radius: 0;
   border-end-start-radius: 0;
+}
+
+.fitLabel,
+.zoomLevel,
+.zoomOut,
+.zoomIn {
+  @media (width < 768px) {
+    display: none;
+  }
 }

@@ -1,9 +1,12 @@
 .toolbar {
-  position: relative;
+  position: absolute;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: calc(var(--sp-toolbar-gap) + 1px) var(--sp-toolbar-gap);
+  z-index: 6;
+  inset: var(--sp-toolbar-padding-x) var(--sp-toolbar-padding-x) auto;
+  pointer-events: none;
 }
 
 .editorTools {
@@ -22,6 +25,10 @@
   font-weight: 700;
   line-height: calc(var(--sp-toolbar-button-height) + 6px);
   text-shadow: 0 0 6px var(--sp-bg);
+
+  @media (width < 768px) {
+    display: none;
+  }
 }
 
 .drawing {
@@ -36,8 +43,6 @@
 .tools {
   justify-content: center;
   flex-wrap: wrap;
-  /* Leave a pixel between the extended hit areas of wrapped rows. */
-  row-gap: calc(var(--sp-touch-target) - var(--sp-toolbar-button-height) + 1px);
   width: max-content;
   max-width: 100%;
 }
@@ -48,23 +53,12 @@
   width: 100%;
   /* The palette determines the column width, even when the hint wraps. */
   contain: inline-size;
+
+  @media (width < 768px) {
+    display: none;
+  }
 }
 
 .hint:empty {
   display: none;
-}
-
-.project {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--sp-toolbar-gap);
-  max-inline-size: 100%;
-  margin-inline-start: auto;
-}
-
-/* Keep the properties in place while a File-bar popover occupies their space. */
-.project:has(.projectActions button[aria-expanded="true"])
-> :not(.projectActions) {
-  visibility: hidden;
 }

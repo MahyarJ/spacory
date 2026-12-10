@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -37,6 +38,7 @@ type MenuProps = {
   items: MenuItem[];
   /** Class for the trigger, so callers keep their own button styling. */
   triggerClassName?: string;
+  placement?: "auto" | "top" | "bottom";
 };
 
 /**
@@ -57,18 +59,67 @@ export function Menu({
   chevronOnly = false,
   items,
   triggerClassName,
+  placement = "auto",
 }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const popupRef = useRef<HTMLDivElement>(null);
+  const [resolvedPlacement, setResolvedPlacement] = useState<"top" | "bottom">(
+    "bottom",
+  );
 
   const close = useCallback((focusTrigger: boolean) => {
     setOpen(false);
     setActiveIndex(-1);
     if (focusTrigger) triggerRef.current?.focus();
   }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const trigger = triggerRef.current;
+    const popup = popupRef.current;
+
+    if (!trigger || !popup) return;
+
+    const updatePlacement = () => {
+      const gap = 6;
+      const margin = 8;
+      const rect = trigger.getBoundingClientRect();
+
+      const spaceAbove = rect.top - gap - margin;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+
+      // Measure using the menu's normal CSS height limit.
+      popup.style.removeProperty("--menu-available-height");
+      const height = popup.getBoundingClientRect().height;
+
+      const direction =
+        placement === "auto"
+          ? height > spaceBelow && spaceAbove > spaceBelow
+            ? "top"
+            : "bottom"
+          : placement;
+
+      setResolvedPlacement(direction);
+
+      const available = direction === "top" ? spaceAbove : spaceBelow;
+
+      popup.style.setProperty(
+        "--menu-available-height",
+        `${Math.max(0, available)}px`,
+      );
+    };
+
+    updatePlacement();
+
+    window.addEventListener("resize", updatePlacement);
+
+    return () => window.removeEventListener("resize", updatePlacement);
+  }, [open, placement]);
 
   // Dismiss on a click anywhere outside the menu, or on focus leaving it
   // entirely (Tab out). Both are wired as native listeners rather than JSX
@@ -190,7 +241,9 @@ export function Menu({
       </Button>
       {open && (
         <div
+          ref={popupRef}
           className={styles.popup}
+          data-placement={resolvedPlacement}
           role="menu"
           aria-label={label}
           onKeyDown={onKeyDown}

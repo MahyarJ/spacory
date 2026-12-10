@@ -9,6 +9,7 @@ import {
 import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { ErrorNotice } from "@ui/ErrorNotice";
+import { FloatingBar } from "@ui/FloatingBar";
 import { Menu } from "@ui/Menu";
 import { Modal } from "@ui/Modal";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
@@ -24,6 +25,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EditorSettings } from "./EditorSettings";
 import imageStyles from "./ExportImageDialog.module.css";
 import styles from "./ProjectActions.module.css";
 
@@ -361,10 +363,10 @@ export function ProjectActions() {
   };
 
   return (
-    <>
+    <FloatingBar aria-label="Project actions" className={styles.projectActions}>
       <Button variant="text" className={styles.trigger} onClick={onImportClick}>
         <FolderOpen size={ICON_SIZE} aria-hidden="true" />
-        Import
+        <span className={styles.importLabel}>Import</span>
       </Button>
       <Menu
         label="Export"
@@ -414,6 +416,7 @@ export function ProjectActions() {
         onChange={onFileChange}
         style={{ display: "none" }}
       />
-    </>
+      <EditorSettings />
+    </FloatingBar>
   );
 }

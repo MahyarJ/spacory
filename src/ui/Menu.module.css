@@ -9,20 +9,27 @@
    toolbar or the canvas below. */
 .popup {
   position: absolute;
-  top: calc(100% + 6px);
   right: 0;
-  z-index: 10;
+  z-index: 1000;
   min-width: 148px;
-  max-height: min(20rem, 65dvh);
+  max-height: min(20rem, 65dvh, var(--menu-available-height, 100dvh));
+  box-sizing: border-box;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px;
+  padding: var(--sp-bar-padding);
   background: var(--sp-panel);
   border: 1px solid var(--sp-grid);
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  border-radius: var(--sp-toolbar-button-radius);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
+}
+
+.popup[data-placement="bottom"] {
+  top: calc(100% + 6px);
+}
+
+.popup[data-placement="top"] {
+  bottom: calc(100% + 6px);
 }
 
 .item {

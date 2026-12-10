@@ -1,10 +1,17 @@
-.overlay {
-  position: relative;
-  max-inline-size: min(18rem, 100%);
+.properties {
+  position: absolute;
+  right: var(--sp-toolbar-padding-x);
+  bottom: var(--sp-toolbar-padding-x);
+  z-index: 6;
+  @media (width < 768px) {
+    bottom: calc(var(--sp-touch-target) + var(--sp-toolbar-padding-x));
+  }
 }
 
 .bar {
-  pointer-events: auto;
+  width: var(--sp-properties-panel-width);
+  padding: var(--sp-toolbar-padding-x);
+  font-size: var(--sp-control-font-size);
 }
 
 .bar,
@@ -13,17 +20,15 @@
   flex-direction: column;
   align-items: flex-start;
   min-inline-size: 0;
-  gap: 8px;
-}
-
-.optionGroup {
   gap: 6px;
+  width: 100%;
 }
 
 .measurements,
 .measurement {
   display: flex;
   align-items: center;
+  width: 100%;
   gap: 6px;
 }
 
@@ -31,12 +36,9 @@
   flex-wrap: wrap;
 }
 
-.lengthInput {
-  width: 72px;
-}
-
 .lengthInput,
 .flightInput {
+  width: 100%;
   min-height: var(--sp-toolbar-button-height);
   padding: 4px 8px;
   border: 1px solid var(--sp-text);

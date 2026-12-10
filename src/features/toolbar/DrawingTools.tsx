@@ -111,11 +111,9 @@ export function DrawingTools({ className }: { className?: string }) {
       <ToolButton tool="stairs" label="Stairs" icon={StairsArrowUpRight} />
       <ToolButton tool="door" label="Door" icon={DoorOpen} />
       <ToolButton tool="window" label="Window" icon={Grid2x2} />
-      <div className={styles.insertionTools}>
-        <FixturePicker />
-        <ToolButton tool="cabinets" label="Cabinets" icon={CabinetIcon} />
-        <ToolButton tool="label" label="Label" icon={Type} />
-      </div>
+      <FixturePicker />
+      <ToolButton tool="cabinets" label="Cabinets" icon={CabinetIcon} />
+      <ToolButton tool="label" label="Label" icon={Type} />
     </FloatingBar>
   );
 }

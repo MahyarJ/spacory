@@ -7,7 +7,6 @@ import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import { useRef } from "react";
 import styles from "./BottomControls.module.css";
-import { measureCanvasInsets } from "./canvasInsets";
 
 const ZOOM_STEP = 1.25;
 
@@ -28,22 +27,14 @@ export function BottomControls() {
   };
 
   const fit = () => {
-    useApp
-      .getState()
-      .fitView(
-        createPlanLabelMeasurer(),
-        measureCanvasInsets(controls.current!.parentElement!),
-      );
+    useApp.getState().fitView(createPlanLabelMeasurer());
   };
 
   return (
-    <div
-      ref={controls}
-      className={styles.bottomControls}
-      data-canvas-bottom-controls
-    >
-      <FloatingBar className={styles.viewControls} aria-label="Canvas view">
+    <div ref={controls} className={styles.bottomControls}>
+      <FloatingBar aria-label="Canvas view">
         <IconButton
+          className={styles.zoomOut}
           label="Zoom out"
           disabled={view.scale <= (view.minScale ?? MIN_SCALE)}
           onClick={() => zoom(1 / ZOOM_STEP)}
@@ -54,6 +45,7 @@ export function BottomControls() {
           {view.scale < 0.01 ? "<1" : Math.round(view.scale * 100)}%
         </span>
         <IconButton
+          className={styles.zoomIn}
           label="Zoom in"
           disabled={view.scale >= MAX_SCALE}
           onClick={() => zoom(ZOOM_STEP)}
@@ -68,7 +60,7 @@ export function BottomControls() {
           onClick={fit}
         >
           <Maximize size={ICON_SIZE} aria-hidden="true" />
-          Fit
+          <span className={styles.fitLabel}>Fit</span>
         </Button>
       </FloatingBar>
       <FloatingBar aria-label="Edit history">

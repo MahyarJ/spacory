@@ -24,6 +24,7 @@
   --sp-touch-target: 44px;
   --sp-toolbar-gap: 6px;
   --sp-toolbar-padding-x: 8px;
+  --sp-properties-panel-width: 268px;
 }
 
 * {
