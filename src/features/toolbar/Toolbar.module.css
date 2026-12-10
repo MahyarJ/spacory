@@ -1,9 +1,5 @@
 .toolbar {
   position: absolute;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: calc(var(--sp-toolbar-gap) + 1px) var(--sp-toolbar-gap);
   z-index: 6;
   inset: var(--sp-toolbar-padding-x) var(--sp-toolbar-padding-x) auto;
   pointer-events: none;
@@ -14,12 +10,16 @@
   align-items: flex-start;
   gap: var(--sp-toolbar-gap);
   max-width: 100%;
+
+  @media (width < 768px) {
+    justify-content: center;
+  }
 }
 
 .wordmark {
   flex: none;
   margin: 0;
-  padding-inline: 12px;
+  padding-inline: var(--sp-toolbar-padding-x);
   color: var(--sp-accent);
   font-size: 2rem;
   font-weight: 700;
@@ -35,7 +35,6 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--sp-toolbar-gap);
   width: max-content;
   min-width: 0;
 }
@@ -43,7 +42,6 @@
 .tools {
   justify-content: center;
   flex-wrap: wrap;
-  width: max-content;
   max-width: 100%;
 }
 

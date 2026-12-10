@@ -56,7 +56,7 @@
 
 .icon[aria-pressed="true"] {
   color: var(--sp-accent);
-  background: color-mix(in srgb, var(--sp-accent) 16%, var(--sp-panel));
+  background: var(--sp-control-active-bg);
 }
 
 .icon:focus-visible,

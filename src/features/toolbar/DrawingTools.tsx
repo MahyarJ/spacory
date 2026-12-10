@@ -1,4 +1,3 @@
-import type { FixtureType } from "@app/schema";
 import { type Tool, useApp } from "@app/store";
 import { IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
@@ -25,8 +24,6 @@ type DrawingTool = {
   icon: ComponentType<{ size?: string | number }>;
 };
 
-type FixtureTool = DrawingTool & { tool: FixtureType };
-
 const CabinetIcon = createLucideIcon("Cabinet", [
   ["rect", { x: 3, y: 4.5, width: 18, height: 13.5, rx: 0.5, key: "case" }],
   ["path", { d: "M12 4.5V18M4 18v2h16v-2", key: "divider-and-base" }],
@@ -40,8 +37,22 @@ const CabinetIcon = createLucideIcon("Cabinet", [
   ],
 ]);
 
-const fixtures: [FixtureTool, ...FixtureTool[]] = [
+type ToolFamily = [DrawingTool, ...DrawingTool[]];
+
+const structureTools: ToolFamily = [
+  { tool: "wall", label: "Wall", icon: BrickWall },
+  { tool: "outline", label: "Outline", icon: Route },
+  { tool: "stairs", label: "Stairs", icon: StairsArrowUpRight },
+];
+
+const openingTools: ToolFamily = [
+  { tool: "door", label: "Door", icon: DoorOpen },
+  { tool: "window", label: "Window", icon: Grid2x2 },
+];
+
+const objectTools: ToolFamily = [
   { tool: "sink", label: "Sink", icon: SinkIcon },
+  { tool: "cabinets", label: "Cabinets", icon: CabinetIcon },
 ];
 
 function ToolButton({
@@ -69,30 +80,33 @@ function ToolButton({
   );
 }
 
-function FixturePicker() {
+function ToolPicker({ label, tools }: { label: string; tools: ToolFamily }) {
   const tool = useApp((s) => s.tool);
   const setTool = useApp((s) => s.setTool);
-  const [lastFixture, setLastFixture] = useState(fixtures[0]);
-  const current =
-    fixtures.find((fixture) => fixture.tool === tool) ?? lastFixture;
+
+  const [lastTool, setLastTool] = useState(tools[0]);
+
+  const current = tools.find((item) => item.tool === tool) ?? lastTool;
 
   return (
-    <div className={styles.fixturePicker}>
-      <ToolButton {...current} className={styles.fixtureTool} />
+    <div className={styles.toolPicker}>
+      <ToolButton {...current} className={styles.pickerTool} />
+
       <Menu
-        label="Fixtures"
+        label={label}
         chevronOnly
-        triggerClassName={styles.fixtureChevron}
-        items={fixtures.map((fixture) => {
-          const Icon = fixture.icon;
+        triggerClassName={styles.pickerChevron}
+        items={tools.map((item) => {
+          const Icon = item.icon;
+
           return {
-            key: fixture.tool,
-            label: fixture.label,
+            key: item.tool,
+            label: item.label,
             icon: <Icon size={ICON_SIZE} />,
-            checked: fixture.tool === current.tool,
+            checked: item.tool === current.tool,
             onSelect: () => {
-              setLastFixture(fixture);
-              setTool(fixture.tool);
+              setLastTool(item);
+              setTool(item.tool);
             },
           };
         })}
@@ -106,13 +120,11 @@ export function DrawingTools({ className }: { className?: string }) {
     <FloatingBar aria-label="Drawing tools" className={className}>
       <ToolButton tool="select" label="Select" icon={MousePointer2} />
       <ToolButton tool="pan" label="Pan" icon={Hand} />
-      <ToolButton tool="wall" label="Wall" icon={BrickWall} />
-      <ToolButton tool="outline" label="Outline" icon={Route} />
-      <ToolButton tool="stairs" label="Stairs" icon={StairsArrowUpRight} />
-      <ToolButton tool="door" label="Door" icon={DoorOpen} />
-      <ToolButton tool="window" label="Window" icon={Grid2x2} />
-      <FixturePicker />
-      <ToolButton tool="cabinets" label="Cabinets" icon={CabinetIcon} />
+
+      <ToolPicker label="Structure" tools={structureTools} />
+      <ToolPicker label="Openings" tools={openingTools} />
+      <ToolPicker label="Objects" tools={objectTools} />
+
       <ToolButton tool="label" label="Label" icon={Type} />
     </FloatingBar>
   );
