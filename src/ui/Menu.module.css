@@ -1,16 +1,12 @@
-/* Anchor for the popup: the trigger keeps its caller's styling, this wrapper
-   only provides the positioning context. */
 .menu {
   position: relative;
   display: inline-flex;
 }
 
-/* Floating panel, absolutely positioned so opening it never reflows the
-   toolbar or the canvas below. */
 .popup {
-  position: absolute;
-  right: 0;
-  z-index: 1000;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   min-width: 148px;
   max-height: min(20rem, 65dvh, var(--menu-available-height, 100dvh));
   box-sizing: border-box;
@@ -24,14 +20,6 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
 }
 
-.popup[data-placement="bottom"] {
-  top: calc(100% + 6px);
-}
-
-.popup[data-placement="top"] {
-  bottom: calc(100% + 6px);
-}
-
 .item {
   display: flex;
   align-items: center;
@@ -42,9 +30,6 @@
   color: var(--sp-text);
   border: none;
   border-radius: 6px;
-  /* `font: inherit` alone would pick up the document's 16px body size, which
-     reads visibly bigger than the trigger next to it. Take the shared control
-     size so an entry's label matches its trigger's exactly, on every platform. */
   font: inherit;
   font-size: var(--sp-control-font-size);
   text-align: left;

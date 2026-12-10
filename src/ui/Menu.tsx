@@ -85,6 +85,12 @@ export function Menu({
 
     if (!trigger || !popup) return;
 
+    popup.popover = "manual";
+
+    if (!popup.matches(":popover-open")) {
+      popup.showPopover();
+    }
+
     const updatePlacement = () => {
       const gap = 6;
       const margin = 8;
@@ -107,6 +113,16 @@ export function Menu({
       setResolvedPlacement(direction);
 
       const available = direction === "top" ? spaceAbove : spaceBelow;
+
+      popup.style.right = `${window.innerWidth - rect.right}px`;
+
+      popup.style.top =
+        direction === "bottom" ? `${rect.bottom + gap}px` : "auto";
+
+      popup.style.bottom =
+        direction === "top"
+          ? `${window.innerHeight - rect.top + gap}px`
+          : "auto";
 
       popup.style.setProperty(
         "--menu-available-height",
