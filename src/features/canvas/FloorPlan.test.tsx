@@ -5360,7 +5360,7 @@ describe("FloorPlan touch gestures", () => {
       deltaY: -250,
       clientX: 400,
       clientY: 300,
-      ctrlKey: true,
+      metaKey: true,
     });
     expect(view().scale).toBeGreaterThan(scale);
     fireEvent.wheel(canvas, {
@@ -5804,6 +5804,34 @@ describe("FloorPlan touch gestures", () => {
       expect(fireEvent.wheel(canvas, { deltaX: 35, deltaY: -20 })).toBe(false);
       expect(view()).toEqual({ scale: 1, panX: -35, panY: 20 });
       expect(walls()).toHaveLength(0);
+    });
+
+    it("applies the browser pinch scale about the cursor on Ctrl-marked wheel events", () => {
+      setup();
+      const pinch = (deltaY: number) =>
+        fireEvent.wheel(canvas, {
+          deltaY,
+          clientX: 100,
+          clientY: 200,
+          ctrlKey: true,
+        });
+
+      const delta = 100 * Math.log(2);
+      expect(pinch(-delta)).toBe(false);
+      expect(view()).toEqual({ scale: 2, panX: -100, panY: -200 });
+      pinch(delta);
+      expect(view()).toEqual({ scale: 1, panX: 0, panY: 0 });
+    });
+
+    it("uses the regular wheel zoom rate while Control is held", () => {
+      setup();
+      fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
+
+      fireEvent.keyUp(window, { key: "Control" });
+      fireEvent.wheel(canvas, { deltaY: -10, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.2));
     });
 
     it("zooms about the Safari gesture start point using the absolute scale", () => {
