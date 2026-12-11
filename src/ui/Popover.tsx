@@ -186,7 +186,13 @@ export function Popover({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         title={iconOnly ? label : undefined}
-        onClick={() => onOpenChange(!open)}
+        onClick={(event) => {
+          // Pointer clicks do not focus buttons in every browser.
+          if (!open && role === "dialog") {
+            event.currentTarget.focus({ preventScroll: true });
+          }
+          onOpenChange(!open);
+        }}
         onKeyDown={(event) => {
           onTriggerKeyDown?.(event);
 

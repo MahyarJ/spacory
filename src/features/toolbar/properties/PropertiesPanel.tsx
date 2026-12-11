@@ -34,7 +34,6 @@ export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
   const selectedOutlines = useApp((s) => s.selectedOutlines);
   const stairDraw = useApp((s) => s.stairDraw);
-  const stairMessage = useApp((s) => s.stairMessage);
   const selectedStairs = useApp((s) => s.selectedStairs);
   const selectedCabinets = useApp((s) => s.selectedCabinets);
   const selectedWalls = useApp((s) => s.selectedWalls);
@@ -111,7 +110,7 @@ export function PropertiesPanel() {
 
   if (
     tool !== "wall" &&
-    !(tool === "stairs" && (stairDraw?.connection || stairMessage)) &&
+    !(tool === "stairs" && stairDraw?.connection) &&
     !(tool === "cabinets" && selectedCabinet) &&
     (tool !== "select" || isEditingLabel || (!room && !count))
   ) {
@@ -120,7 +119,7 @@ export function PropertiesPanel() {
 
   return (
     <FloatingBar aria-label="Properties" className={styles.properties}>
-      <section aria-label="Properties">
+      <section aria-label="Properties" className={styles.fields}>
         <div className={styles.bar}>
           {tool === "wall" && <ThicknessOptions />}
           {tool === "stairs" && <StairDrawOptions />}
@@ -249,11 +248,6 @@ export function PropertiesPanel() {
                   }))
               }
             />
-          )}
-          {selectedStair && stairMessage && (
-            <small className={styles.stairHint} role="status">
-              {stairMessage}
-            </small>
           )}
         </div>
       </section>

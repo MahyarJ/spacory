@@ -2,6 +2,10 @@
   position: absolute;
   right: var(--sp-toolbar-padding-x);
   bottom: var(--sp-toolbar-padding-x);
+  inline-size: min(
+    var(--sp-properties-panel-width),
+    calc(100% - 2 * var(--sp-toolbar-padding-x))
+  );
   z-index: 6;
   @media (width < 768px) {
     bottom: calc(var(--sp-touch-target) + var(--sp-toolbar-padding-x));
@@ -9,9 +13,17 @@
 }
 
 .bar {
-  width: var(--sp-properties-panel-width);
   padding: var(--sp-toolbar-padding-x);
   font-size: var(--sp-control-font-size);
+}
+
+.fields {
+  inline-size: 100%;
+  min-inline-size: 0;
+  /* Leave room for the drawing tools above a long form. */
+  max-block-size: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .bar,
@@ -39,6 +51,7 @@
 .lengthInput,
 .flightInput {
   width: 100%;
+  min-inline-size: 0;
   min-height: var(--sp-toolbar-button-height);
   padding: 4px 8px;
   border: 1px solid var(--sp-text);

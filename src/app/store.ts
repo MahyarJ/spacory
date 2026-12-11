@@ -46,9 +46,8 @@ import {
   type StairEdit,
   type StairRunRef,
   sameStairPoint,
-  stairRunAt,
 } from "@geometry/stairEdits";
-import { getStairRun, isValidStair, stairTerminal } from "@geometry/stairs";
+import { isValidStair, stairTerminal } from "@geometry/stairs";
 import {
   getPointOnWall,
   getWallDirection,
@@ -65,7 +64,6 @@ import {
 import { create } from "zustand";
 import { throttle } from "../util/throttle";
 import { uid } from "../util/uid";
-import { formatSystemLength } from "./format";
 import {
   commit as commitHistory,
   createHistory,
@@ -162,7 +160,6 @@ interface AppState {
     finish: boolean,
     confirm?: boolean,
   ) => void;
-  stairMessage: string | null;
   selectedStairRun: StairRunRef;
   selectStairRun: (ref: StairRunRef) => void;
   selectedStairs: Set<string>;
@@ -1079,7 +1076,6 @@ export const useApp = create<AppState>((set, get) => ({
         target: undefined,
         confirmation: undefined,
       },
-      stairMessage: null,
       selectedStairRun: ORIGINAL_STAIR_RUN,
     };
     if (
@@ -1109,19 +1105,16 @@ export const useApp = create<AppState>((set, get) => ({
   },
   outlineDraft: [],
   stairDraw: null,
-  setStairDraw: (stairDraw) => set({ stairDraw, stairMessage: null }),
+  setStairDraw: (stairDraw) => set({ stairDraw }),
   pointStairDraw: (point) => {
-    const { stairDraw, stairMessage } = get();
+    const { stairDraw } = get();
     if (!stairDraw) return;
     // Leaving the canvas restores the proposed turn for the Properties controls.
     const target = point ?? stairDraw.confirmation?.point;
     if (target && stairDraw.target && sameStairPoint(target, stairDraw.target))
       return;
     if (target || stairDraw.target)
-      set({
-        stairDraw: { ...stairDraw, target },
-        stairMessage: point ? null : stairMessage,
-      });
+      set({ stairDraw: { ...stairDraw, target } });
   },
   placeStairAddition: (point, finish, confirm = false) => {
     const state = get();
@@ -1139,7 +1132,6 @@ export const useApp = create<AppState>((set, get) => ({
           finish && !confirm
             ? null
             : { ...draw, confirmation: atPendingPoint ? pending : undefined },
-        stairMessage: result.error,
       });
       return;
     }
@@ -1147,7 +1139,6 @@ export const useApp = create<AppState>((set, get) => ({
     if (confirm && pending?.source !== source) {
       set({
         stairDraw: { ...draw, confirmation: undefined, target: undefined },
-        stairMessage: "The staircase changed. Choose its end again.",
       });
       return;
     }
@@ -1158,7 +1149,6 @@ export const useApp = create<AppState>((set, get) => ({
           target: point,
           confirmation: { point, source, finish },
         },
-        stairMessage: null,
       });
       return;
     }
@@ -1184,16 +1174,12 @@ export const useApp = create<AppState>((set, get) => ({
             point: stairTerminal(next, end).b,
             connection: { id: next.id, end },
           },
-      stairMessage: null,
     });
   },
-  stairMessage: null,
-  selectStairRun: (selectedStairRun) =>
-    set({ selectedStairRun, stairMessage: null }),
+  selectStairRun: (selectedStairRun) => set({ selectedStairRun }),
   selectStair: (id, additive) =>
     set((state) => ({
       ...emptySelection(),
-      stairMessage: null,
       selectedWalls: additive ? state.selectedWalls : new Set(),
       selectedItems: additive ? state.selectedItems : new Set(),
       selectedLabels: additive ? state.selectedLabels : new Set(),
@@ -1288,31 +1274,9 @@ export const useApp = create<AppState>((set, get) => ({
     )
       return;
     const result = previewStairEdit(stair, edit);
-    if ("error" in result) {
-      set({ stairMessage: result.error });
-      return;
-    }
-    let stairMessage: string | null = null;
-    if (edit.kind === "run") {
-      const run = stairRunAt(result.stair, edit.ref);
-      if (run) {
-        const length = getStairRun(run);
-        if (Math.abs(length - edit.value) > 1e-6) {
-          const { measurementSystem } = plan.meta;
-          const display =
-            measurementSystem === "metric"
-              ? `${Number(length.toFixed(4))} cm`
-              : formatSystemLength(length, measurementSystem);
-          stairMessage = `Closest whole-tread length is ${display} (${run.treadCount} treads).`;
-        }
-      }
-    }
-    if (result.stair === stair) {
-      set({ stairMessage });
-      return;
-    }
-    set({
-      ...commit(
+    if ("error" in result || result.stair === stair) return;
+    set(
+      commit(
         {
           ...plan,
           stairs: plan.stairs?.map((candidate) =>
@@ -1322,8 +1286,7 @@ export const useApp = create<AppState>((set, get) => ({
         },
         state,
       ),
-      stairMessage,
-    });
+    );
   },
   addOutlinePoint: (point) => {
     const { tool, outlineDraft } = get();
@@ -1982,7 +1945,6 @@ export const useApp = create<AppState>((set, get) => ({
         ...get().stairDraw!,
         confirmation: undefined,
       },
-      stairMessage: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -2023,7 +1985,6 @@ export const useApp = create<AppState>((set, get) => ({
         ...get().stairDraw!,
         confirmation: undefined,
       },
-      stairMessage: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,
@@ -2055,7 +2016,6 @@ export const useApp = create<AppState>((set, get) => ({
       selectedStairRun: ORIGINAL_STAIR_RUN,
       outlineDraft: [],
       stairDraw: null,
-      stairMessage: null,
       currentWallThickness: drawingThickness(
         history.present.meta.measurementSystem,
         get().wallThicknessPreset,

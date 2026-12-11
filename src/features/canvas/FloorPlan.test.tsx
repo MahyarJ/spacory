@@ -1238,7 +1238,7 @@ describe("FloorPlan touch gestures", () => {
 
     // This point would shorten the second flight to make room for the turn.
     move(1, 620, 300, { pointerType: "mouse", buttons: 0 });
-    expect(screen.getByRole("status").textContent).toContain("would shorten");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(committed("footprint")).toBeUndefined();
     expect(committed("treads")).toBeUndefined();
     const firstDraft = draftPart("footprint")?.innerHTML;
@@ -1355,9 +1355,7 @@ describe("FloorPlan touch gestures", () => {
       );
     tap(280, 120);
     tap(300, 180);
-    expect(screen.getByRole("status").textContent).toContain(
-      "landing and a whole outgoing tread",
-    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(stairs()).toEqual([straightStair]);
     tap(260, 320);
     expect(draftPart("treads")?.children).toHaveLength(9);
@@ -1609,7 +1607,7 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toEqual([stair]);
   });
 
-  it("explains incompatible flight counts and applies a valid count without moving the runs", () => {
+  it("rejects incompatible flight counts and applies a valid count without moving the runs", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -1629,9 +1627,9 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("10");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Count must be a multiple of 2, up to 1000.",
-    );
+    expect(input.step).toBe("2");
+    expect(input.max).toBe("1000");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(stairs()).toEqual([stair]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
@@ -1689,7 +1687,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("explains an unchanged Flight 2 fit and steps its free end by one tread", () => {
+  it("keeps the existing Flight 2 fit and steps its free end by one tread", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -1716,9 +1714,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.change(run, { target: { value: "200" } });
     fireEvent.keyDown(run, { key: "Enter" });
     expect(run.value).toBe("196");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 196 cm (7 treads).",
-    );
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
     fireEvent.keyDown(run, { key: "ArrowUp" });
@@ -1754,9 +1749,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("336");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 336 cm (12 treads).",
-    );
     expect(stairs()?.[0]).toEqual({
       ...stair,
       a: { x: 344, y: 120 },
@@ -1784,9 +1776,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("280");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 280 cm (10 treads).",
-    );
     const edited = stairs()![0];
     const branch = stairBranch(edited, "b");
     expect(branch[0]).toEqual(stairBranch(stair, "b")[0]);
@@ -1854,9 +1843,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.blur(run);
     expect(end()).toBe("52");
     expect(getStairRun(stairTerminal(stairs()![0], "b"))).toBe(308);
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 308 cm (11 treads).",
-    );
     expect(stairDepthReadout()).toBe("28 cm");
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
@@ -2052,7 +2038,7 @@ describe("FloorPlan touch gestures", () => {
     down(1, 280, 120, { pointerType });
     move(1, 100, 120, { pointerType });
     up(1, 100, 120, pointerType);
-    expect(screen.getByRole("status").textContent).toContain("Draw ahead");
+    expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
     move(1, 440, 120, { pointerType, buttons: 0 });
     expect(canvas.querySelector("[data-stair-start]")).toBeNull();
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
@@ -5606,17 +5592,12 @@ describe("FloorPlan touch gestures", () => {
       const tooLong = `${allowed}&`;
       fireEvent.change(input, { target: { value: tooLong } });
       expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(screen.getByRole("alert").textContent).toContain(
-        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
-      );
       fireEvent.submit(input.closest("form")!);
       expect(input.value).toBe(tooLong);
-      expect(screen.getByRole("alert").textContent).toContain(
-        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
-      );
       fireEvent.blur(input);
       expect(input.value).toBe(tooLong);
-      expect(screen.getByRole("alert")).toBeTruthy();
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(loadPersistedHistory()?.past).toHaveLength(0);
       act(() => useApp.getState().setSelectedRoomName(tooLong));
       expect(useApp.getState().plan.roomNames).toEqual([
@@ -5624,7 +5605,7 @@ describe("FloorPlan touch gestures", () => {
       ]);
 
       fireEvent.change(input, { target: { value: allowed } });
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(input.hasAttribute("aria-invalid")).toBe(false);
       fireEvent.blur(input);
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: allowed },

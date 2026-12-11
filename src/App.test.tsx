@@ -177,7 +177,7 @@ describe("App shell", () => {
     expect(document.activeElement).toBe(settings);
   });
 
-  it("keeps Delete inside the expanded Settings button and panel", () => {
+  it("focuses Settings after a pointer click and keeps shortcuts away from the canvas", () => {
     const state = useApp.getState();
     const wall = {
       id: "wall",
@@ -190,15 +190,24 @@ describe("App shell", () => {
     render(<App />);
 
     const settings = screen.getByRole("button", { name: "Settings" });
-    settings.focus();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerDown(settings);
     fireEvent.click(settings);
     expect(settings.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(settings, { key: "Delete" });
+    expect(document.activeElement).toBe(settings);
+    for (const key of ["ArrowRight", "]", "Delete"]) {
+      fireEvent.keyDown(document.activeElement!, { key });
+    }
+    expect(useApp.getState().plan.walls).toEqual([wall]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(document.activeElement).toBe(settings);
 
+    fireEvent.click(settings);
     const panel = screen.getByRole("dialog", { name: "Settings" });
     const light = within(panel).getByRole("button", { name: "Light" });
     light.focus();
-    fireEvent.keyDown(light, { key: "Delete" });
+    fireEvent.keyDown(light, { key: "Backspace" });
     expect(useApp.getState().plan.walls).toEqual([wall]);
 
     fireEvent.keyDown(light, { key: "Escape" });

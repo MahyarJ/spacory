@@ -805,14 +805,14 @@ icons with accessible names to leave room for Fit, Undo, and Redo at the
 bottom left.
 
 The contextual hint sits below the drawing tools on desktop. Properties
-sits at the bottom right and moves above the project actions on phones. It
-reads the active tool and selection and shows the relevant fields and
-actions. Activating a room by keyboard selects it and focuses the Room name
-field in the panel.
+sits at the bottom right and moves above the project actions on phones. Its
+width stays fixed within the available space, and long forms scroll within
+half the viewport height. Activating a room by keyboard selects it and
+focuses the Room name field in the panel.
 The field saves on Enter or when focus leaves. Leaving it blank clears the
 name. A canvas press commits the draft before a selection change can unmount
-the field. An invalid draft and its error stay visible while the field remains
-open. Settings contains the theme and measurement preferences. Only the
+the field. An invalid draft stays in the field for correction. Settings
+contains the theme and measurement preferences. Only the
 floating control surfaces receive pointer events. Fit frames the plan
 within the full canvas with geometric padding and can lower the zoom floor
 for tall plans. Label editing keeps the caret within the canvas. A caret
