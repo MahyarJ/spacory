@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Check } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -6,20 +6,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button } from "./Button";
 import styles from "./Menu.module.css";
 import {
   isMenuSwallowedKey,
   menuMoveForKey,
   nextMenuIndex,
 } from "./menuNavigation";
+import { Popover } from "./Popover";
 
 /**
- * The chevron is deliberately smaller than the caller's own icons: it is an
- * affordance hint, not a peer of the label's icon, so `Menu` owns this one size
- * while the caller sizes everything it passes in.
+ * The selection indicator is sized independently of caller-provided icons.
  */
-const CHEVRON_SIZE = 14;
+const CHECK_SIZE = 14;
 
 export type MenuItem = {
   /** Stable key; also used as the React key. */
@@ -33,10 +31,12 @@ export type MenuItem = {
 type MenuProps = {
   label: string;
   triggerIcon?: ReactNode;
-  chevronOnly?: boolean;
+  trigger?: "text" | "icon" | "chevron";
+  showChevron?: boolean;
   items: MenuItem[];
   /** Class for the trigger, so callers keep their own button styling. */
   triggerClassName?: string;
+  placement?: "auto" | "top" | "bottom";
 };
 
 /**
@@ -54,13 +54,14 @@ type MenuProps = {
 export function Menu({
   label,
   triggerIcon,
-  chevronOnly = false,
+  trigger = "text",
+  showChevron = trigger === "text",
   items,
   triggerClassName,
+  placement = "auto",
 }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -69,30 +70,6 @@ export function Menu({
     setActiveIndex(-1);
     if (focusTrigger) triggerRef.current?.focus();
   }, []);
-
-  // Dismiss on a click anywhere outside the menu, or on focus leaving it
-  // entirely (Tab out). Both are wired as native listeners rather than JSX
-  // handlers because the wrapper is a plain, non-interactive element.
-  // pointerdown (not click) dismisses as soon as the press starts, rather than
-  // waiting for the button to come back up. It does not shield the canvas: this
-  // is a bubble-phase document listener, so the press still reaches the canvas's
-  // own handler (which is attached at React's root, below document) first.
-  useEffect(() => {
-    if (!open) return;
-    const container = containerRef.current;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!container?.contains(e.target as Node)) close(false);
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      if (!container?.contains(e.relatedTarget as Node | null)) close(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    container?.addEventListener("focusout", onFocusOut);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      container?.removeEventListener("focusout", onFocusOut);
-    };
-  }, [open, close]);
 
   // Drop refs to items a caller no longer renders, then move the DOM focus to
   // whichever item the roving index points at.
@@ -115,6 +92,14 @@ export function Menu({
     if (open && next === activeIndex) itemRefs.current[next]?.focus();
   };
 
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      openAt("first");
+    } else {
+      close(false);
+    }
+  };
+
   // An open menu owns the keys it navigates with. Without stopping propagation
   // the native keydown keeps bubbling past React's root container to the
   // canvas's window-level shortcut listener, which only skips form fields — so
@@ -126,14 +111,6 @@ export function Menu({
   };
 
   const onTriggerKeyDown: React.KeyboardEventHandler = (e) => {
-    // Escape must work from the trigger too: Shift+Tab out of an open popup
-    // lands focus back on the trigger without closing (focus never left the
-    // menu), and from there the popup's own handler can no longer be reached.
-    if (e.key === "Escape" && open) {
-      consume(e);
-      close(true);
-      return;
-    }
     // While the menu is open the trigger is part of it (Shift+Tab lands here
     // without closing), so it owns the same dead keys the popup swallows. A
     // closed trigger stays a plain toolbar button and leaks them as before.
@@ -149,11 +126,6 @@ export function Menu({
   };
 
   const onKeyDown: React.KeyboardEventHandler = (e) => {
-    if (e.key === "Escape") {
-      consume(e);
-      close(true);
-      return;
-    }
     // Keys the menu navigates nowhere with but still owns while it is open —
     // otherwise they reach the canvas's shortcut listener and edit the plan.
     if (isMenuSwallowedKey(e.key)) {
@@ -167,73 +139,54 @@ export function Menu({
   };
 
   return (
-    <div ref={containerRef} className={styles.menu}>
-      <Button
-        ref={triggerRef}
-        variant={chevronOnly ? "icon" : "text"}
-        className={triggerClassName}
-        aria-label={chevronOnly ? label : undefined}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title={chevronOnly ? label : undefined}
-        onClick={() => (open ? close(false) : openAt("first"))}
-        onKeyDown={onTriggerKeyDown}
-      >
-        {triggerIcon}
-        {!chevronOnly && label}
-        {/* Points at where the panel is: down to open it, up while it's open. */}
-        {open ? (
-          <ChevronUp size={CHEVRON_SIZE} aria-hidden="true" />
-        ) : (
-          <ChevronDown size={CHEVRON_SIZE} aria-hidden="true" />
-        )}
-      </Button>
-      {open && (
-        <div
-          className={styles.popup}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onKeyDown}
-          // Keep focus on the active item when the press lands on the popup's
-          // own padding or the gap between items: without this the item blurs
-          // to <body>, focusout sees a null relatedTarget, and the menu closes
-          // on a click that was actually inside it.
-          onMouseDown={(e) => e.preventDefault()}
+    <Popover
+      label={label}
+      trigger={trigger}
+      triggerIcon={triggerIcon}
+      showChevron={showChevron}
+      triggerClassName={triggerClassName}
+      contentClassName={styles.popup}
+      placement={placement}
+      open={open}
+      onOpenChange={handleOpenChange}
+      triggerRef={triggerRef}
+      role="menu"
+      onTriggerKeyDown={onTriggerKeyDown}
+      onContentKeyDown={onKeyDown}
+      onContentMouseDown={(e) => e.preventDefault()}
+    >
+      {items.map((item, index) => (
+        <button
+          key={item.key}
+          ref={(el) => {
+            itemRefs.current[index] = el;
+          }}
+          type="button"
+          {...(item.checked === undefined
+            ? { role: "menuitem" }
+            : { role: "menuitemradio", "aria-checked": item.checked })}
+          className={styles.item}
+          tabIndex={index === activeIndex ? 0 : -1}
+          // Hover moves the roving index (WAI-ARIA menu pattern), so the
+          // hover highlight and the keyboard position can't disagree and an
+          // arrow key continues from the entry the pointer is on.
+          onMouseEnter={() => setActiveIndex(index)}
+          onClick={() => {
+            close(true);
+            item.onSelect();
+          }}
         >
-          {items.map((item, index) => (
-            <button
-              key={item.key}
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              type="button"
-              {...(item.checked === undefined
-                ? { role: "menuitem" }
-                : { role: "menuitemradio", "aria-checked": item.checked })}
-              className={styles.item}
-              tabIndex={index === activeIndex ? 0 : -1}
-              // Hover moves the roving index (WAI-ARIA menu pattern), so the
-              // hover highlight and the keyboard position can't disagree and an
-              // arrow key continues from the entry the pointer is on.
-              onMouseEnter={() => setActiveIndex(index)}
-              onClick={() => {
-                close(true);
-                item.onSelect();
-              }}
-            >
-              {item.icon}
-              {item.label}
-              {item.checked && (
-                <Check
-                  className={styles.check}
-                  size={CHEVRON_SIZE}
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+          {item.icon}
+          {item.label}
+          {item.checked && (
+            <Check
+              className={styles.check}
+              size={CHECK_SIZE}
+              aria-hidden="true"
+            />
+          )}
+        </button>
+      ))}
+    </Popover>
   );
 }

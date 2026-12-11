@@ -1,35 +1,90 @@
-.insertionTools {
-  display: inline-flex;
+.drawingTools {
+  position: absolute;
+  z-index: 6;
+  inset: var(--sp-toolbar-padding-x) var(--sp-toolbar-padding-x) auto;
+  pointer-events: none;
+}
+
+.editorTools {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-toolbar-gap);
+  max-width: 100%;
+
+  @media (width < 768px) {
+    justify-content: center;
+  }
+}
+
+.wordmark {
   flex: none;
+  margin: 0;
+  padding-inline: var(--sp-toolbar-padding-x);
+  color: var(--sp-accent);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: calc(var(--sp-toolbar-button-height) + 6px);
+  text-shadow: 0 0 6px var(--sp-bg);
+
+  @media (width < 768px) {
+    display: none;
+  }
+}
+
+.drawing {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  width: max-content;
+  min-width: 0;
 }
 
-.fixturePicker {
+.tools {
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.toolPicker {
+  --picker-outset: calc(
+    (var(--sp-touch-target) - var(--sp-toolbar-button-height)) /
+    2
+  );
+
+  position: relative;
   display: inline-flex;
   flex: none;
-  gap: 2px;
+  isolation: isolate;
 }
 
-/* Reserve the extra hit space on the outside edges of the split button. */
-button.fixtureTool {
-  --fixture-tool-outset: calc(
-    var(--sp-touch-target) -
-    var(--sp-toolbar-button-height)
-  );
-  margin-inline: var(--fixture-tool-outset) 0;
+.toolPicker:has(> button[aria-pressed="true"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--picker-outset);
+  border-radius: var(--sp-toolbar-button-radius);
+  background: var(--sp-control-active-bg);
+  z-index: -1;
+  pointer-events: none;
 }
 
-button.fixtureTool::after {
-  inset-inline: calc(-1 * var(--fixture-tool-outset)) 0;
+button.pickerTool[aria-pressed="true"] {
+  background: transparent;
 }
 
-button.fixtureChevron {
-  --fixture-chevron-outset: 8px;
-  inline-size: 16px;
-  margin-inline: 0 var(--fixture-chevron-outset);
+button.pickerTool {
+  margin-inline: var(--picker-outset) 0;
 }
 
-button.fixtureChevron::after {
-  inset-inline: 0 calc(-1 * var(--fixture-chevron-outset));
+button.pickerTool::after {
+  inset-inline: calc(-1 * var(--picker-outset)) 0;
+}
+
+button.pickerChevron {
+  inline-size: 24px;
+  margin-inline: 0 var(--picker-outset);
+}
+
+button.pickerChevron::after {
+  inset-inline: 0 calc(-1 * var(--picker-outset));
 }

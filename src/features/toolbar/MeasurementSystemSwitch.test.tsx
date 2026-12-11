@@ -4,7 +4,6 @@ import { parsePlan, serializePlan } from "@app/io";
 import { loadPersistedHistory } from "@app/persistence";
 import { createInitialPlan, type Plan } from "@app/schema";
 import { useApp } from "@app/store";
-import { FloorPlan } from "@features/canvas/FloorPlan";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
 import {
   act,
@@ -14,7 +13,10 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { Toolbar } from "./Toolbar";
+import App from "../../App";
+import { mockPopover } from "../../test/mockPopover";
+
+mockPopover();
 
 function plan(): Plan {
   const points = [
@@ -43,12 +45,7 @@ function plan(): Plan {
   };
 }
 function mount() {
-  return render(
-    <>
-      <Toolbar />
-      <FloorPlan />
-    </>,
-  );
+  return render(<App />);
 }
 function openSettings() {
   const settings = screen.getByRole("button", { name: "Settings" });

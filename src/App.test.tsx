@@ -12,6 +12,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 
+import { mockPopover } from "./test/mockPopover";
+
+mockPopover();
+
 describe("App shell", () => {
   beforeEach(() => {
     const state = useApp.getState();
@@ -33,11 +37,11 @@ describe("App shell", () => {
     for (const name of [
       "Select",
       "Wall",
-      "Stairs",
+      "Structure",
       "Door",
-      "Window",
+      "Openings",
       "Sink",
-      "Fixtures",
+      "Objects",
     ]) {
       expect(tools.getByRole("button", { name })).toBeTruthy();
     }
@@ -81,7 +85,7 @@ describe("App shell", () => {
     render(<App />);
 
     const sink = screen.getByRole("button", { name: "Sink" });
-    const fixtures = screen.getByRole("button", { name: "Fixtures" });
+    const objects = screen.getByRole("button", { name: "Objects" });
     fireEvent.click(sink);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
@@ -89,8 +93,8 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     expect(sink.getAttribute("aria-pressed")).toBe("false");
-    fixtures.focus();
-    fireEvent.keyDown(fixtures, { key: "ArrowDown" });
+    objects.focus();
+    fireEvent.keyDown(objects, { key: "ArrowDown" });
     const option = screen.getByRole("menuitemradio", {
       name: "Sink",
       checked: true,
@@ -98,12 +102,12 @@ describe("App shell", () => {
     expect(document.activeElement).toBe(option);
     expect(useApp.getState().tool).toBe("select");
     fireEvent.click(option);
-    expect(document.activeElement).toBe(fixtures);
+    expect(document.activeElement).toBe(objects);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("focuses the room name field beneath the project actions", () => {
+  it("focuses the room name field in Properties", () => {
     const corners = [
       { x: 0, y: 0 },
       { x: 400, y: 0 },
@@ -124,12 +128,10 @@ describe("App shell", () => {
     const room = screen.getByRole("button", { name: "Room, 12 m²" });
     fireEvent.keyDown(room, { key: "Enter" });
 
-    const project = screen.getByRole("group", { name: "Project actions" });
     const properties = screen.getByRole("region", { name: "Properties" });
     const input = within(properties).getByRole("textbox", {
       name: "Room name",
     });
-    expect(project.parentElement?.contains(properties)).toBe(true);
     expect(document.activeElement).toBe(input);
   });
 
@@ -162,7 +164,7 @@ describe("App shell", () => {
     const settings = screen.getByRole("button", { name: "Settings" });
     expect(screen.queryByRole("group", { name: "Theme" })).toBeNull();
     fireEvent.click(settings);
-    const panel = screen.getByRole("region", { name: "Editor settings" });
+    const panel = screen.getByRole("dialog", { name: "Settings" });
     const light = within(panel).getByRole("button", { name: "Light" });
     light.focus();
     fireEvent.click(light);
@@ -171,9 +173,45 @@ describe("App shell", () => {
       within(panel).getByRole("group", { name: "Measurement system" }),
     ).toBeTruthy();
     fireEvent.keyDown(light, { key: "Escape" });
-    expect(
-      screen.queryByRole("region", { name: "Editor settings" }),
-    ).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(settings);
+  });
+
+  it("focuses Settings after a pointer click and keeps shortcuts away from the canvas", () => {
+    const state = useApp.getState();
+    const wall = {
+      id: "wall",
+      a: { x: 0, y: 0 },
+      b: { x: 200, y: 0 },
+      thickness: 10,
+    };
+    state.loadPlan({ ...createInitialPlan(), walls: [wall] });
+    state.selectWall(wall.id);
+    render(<App />);
+
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerDown(settings);
+    fireEvent.click(settings);
+    expect(settings.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(settings);
+    for (const key of ["ArrowRight", "]", "Delete"]) {
+      fireEvent.keyDown(document.activeElement!, { key });
+    }
+    expect(useApp.getState().plan.walls).toEqual([wall]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(document.activeElement).toBe(settings);
+
+    fireEvent.click(settings);
+    const panel = screen.getByRole("dialog", { name: "Settings" });
+    const light = within(panel).getByRole("button", { name: "Light" });
+    light.focus();
+    fireEvent.keyDown(light, { key: "Backspace" });
+    expect(useApp.getState().plan.walls).toEqual([wall]);
+
+    fireEvent.keyDown(light, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(useApp.getState().plan.walls).toEqual([]);
   });
 });

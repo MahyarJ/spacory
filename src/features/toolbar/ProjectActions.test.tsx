@@ -15,6 +15,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockPopover } from "../../test/mockPopover";
 import { ProjectActions } from "./ProjectActions";
 
 const wall = (
@@ -171,6 +172,7 @@ describe("ProjectActions — Export menu", () => {
   let downloads: Download[];
 
   beforeEach(() => {
+    mockPopover();
     downloads = captureDownloads();
     useApp.getState().loadPlan(roomPlan());
   });
@@ -200,6 +202,31 @@ describe("ProjectActions — Export menu", () => {
     expect(await readBlobText(downloads[0].blob)).toBe(
       serializePlan(useApp.getState().plan),
     );
+  });
+
+  it("keeps roving focus and dismisses on Escape or focus leaving the menu", () => {
+    render(<ProjectActions />);
+    const trigger = screen.getByRole("button", { name: "Export" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    const menu = screen.getByRole("menu", { name: "Export" });
+    const image = within(menu).getByRole("menuitem", { name: "Image…" });
+    const json = within(menu).getByRole("menuitem", { name: "JSON" });
+
+    expect(trigger.getAttribute("aria-controls")).toBe(menu.id);
+    expect(document.activeElement).toBe(json);
+    expect(json.tabIndex).toBe(0);
+    fireEvent.keyDown(json, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(image);
+    expect(json.tabIndex).toBe(-1);
+
+    fireEvent.keyDown(image, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    act(() => screen.getByRole("button", { name: "Import" }).focus());
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("uses floor-plan as the filename for every export of an untitled plan", async () => {
@@ -510,7 +537,7 @@ describe("ProjectActions — Export menu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows PNG failures in the toolbar if the export dialog was dismissed", async () => {
+  it("keeps PNG failures inside the export dialog when dismissed during export", async () => {
     mockPngRasterizer();
     const encode = vi
       .mocked(HTMLCanvasElement.prototype.toBlob)
@@ -529,9 +556,7 @@ describe("ProjectActions — Export menu", () => {
 
     const [[finishEncoding]] = encode.mock.calls;
     await act(async () => finishEncoding(null));
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Couldn’t prepare the PNG. Try again or download the SVG.",
-    );
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(downloads).toHaveLength(0);
     expect(alert).not.toHaveBeenCalled();
 

@@ -1,8 +1,7 @@
-import { formatSystemLength, lengthToCm } from "@app/format";
 import type { Wall } from "@app/schema";
 import { previewWallResize, useApp } from "@app/store";
 import { SegmentedControl } from "@features/toolbar/SegmentedControl";
-import { getWallLength, type WallResizeAnchor } from "@geometry/wall";
+import type { WallResizeAnchor } from "@geometry/wall";
 import { getWallResizeContext } from "@geometry/wallResize";
 import { useLayoutEffect, useState } from "react";
 import styles from "./PropertiesPanel.module.css";
@@ -54,43 +53,6 @@ export function WallResizeControls({
         value={anchor}
         onChange={setChoice}
       />
-    </div>
-  );
-}
-
-export function WallResizeStatus() {
-  const edit = useApp((s) => s.wallLengthEdit);
-  const plan = useApp((s) => s.plan);
-  const wall = edit && plan.walls.find((w) => w.id === edit.wallId);
-  let summary = "";
-  if (edit?.preview === "blocked-junction") {
-    summary = "This resize would disconnect a junction.";
-  } else if (wall && edit.length !== null) {
-    const current = getWallLength(wall);
-    const delta = edit.length - current;
-    const { measurementSystem: system } = plan.meta;
-    if (current !== 0 && delta !== 0) {
-      const { first, firstName, lastName } = wallEndPositions(wall);
-      const movingEnd = edit.anchor === first ? lastName : firstName;
-      const location =
-        edit.anchor === "center"
-          ? "across both ends"
-          : `at the ${movingEnd.toLowerCase()} end`;
-      const formatLength = (cm: number) =>
-        system === "metric"
-          ? `${Number(cm.toFixed(2))} cm`
-          : formatSystemLength(cm, system);
-      const distance = Math.abs(delta);
-      const smallAmount = system === "metric" ? "<0.01 cm" : "<0.1″";
-      const minimum = system === "metric" ? 0.01 : lengthToCm(0.05, "in");
-      const amount = distance < minimum ? smallAmount : formatLength(distance);
-      summary = `${delta > 0 ? "Grow" : "Shrink"} by ${amount} ${location} (${formatLength(current)} → ${formatLength(edit.length)})`;
-    }
-  }
-
-  return (
-    <div className={styles.resizeSummary} role="status">
-      {summary}
     </div>
   );
 }

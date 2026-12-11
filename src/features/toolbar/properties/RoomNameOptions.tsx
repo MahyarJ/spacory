@@ -1,6 +1,6 @@
-import { isRoomNameTooLong, MAX_ROOM_NAME_LENGTH } from "@app/roomName";
+import { isRoomNameTooLong } from "@app/roomName";
 import { useApp } from "@app/store";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import styles from "./RoomNameOptions.module.css";
 import { useCommitOnClickAway } from "./useCommitOnClickAway";
 
@@ -10,7 +10,6 @@ export function RoomNameOptions({ name }: { name: string }) {
   const dirty = useRef(false);
   const setSelectedRoomName = useApp((s) => s.setSelectedRoomName);
   const [draft, setDraft] = useState({ saved: name, value: name });
-  const errorId = useId();
   if (draft.saved !== name) setDraft({ saved: name, value: name });
   const changed = draft.value !== name;
   const tooLong = changed && isRoomNameTooLong(draft.value);
@@ -39,18 +38,12 @@ export function RoomNameOptions({ name }: { name: string }) {
         enterKeyHint="done"
         value={draft.value}
         aria-invalid={tooLong || undefined}
-        aria-describedby={tooLong ? errorId : undefined}
         onChange={(event) => {
           dirty.current = true;
           setDraft({ saved: name, value: event.target.value });
         }}
         onBlur={commit}
       />
-      {tooLong && (
-        <span id={errorId} role="alert">
-          Room names can be up to {MAX_ROOM_NAME_LENGTH} characters.
-        </span>
-      )}
     </form>
   );
 }

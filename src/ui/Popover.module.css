@@ -1,0 +1,30 @@
+.popover {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Native top-layer popup, positioned relative to the viewport. */
+.popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+
+  box-sizing: border-box;
+  min-width: 148px;
+  max-height: min(20rem, 65dvh, var(--popover-available-height, 100dvh));
+
+  overflow-y: auto;
+
+  padding: 6px;
+  color: var(--sp-text);
+  background: var(--sp-panel);
+  border: 1px solid var(--sp-grid);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.popup:where(:popover-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

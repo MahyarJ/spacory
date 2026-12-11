@@ -1,16 +1,18 @@
-import { BottomControls } from "@features/canvas/BottomControls";
+import { CanvasControls } from "@features/canvas/CanvasControls";
 import { FloorPlan } from "@features/canvas/FloorPlan";
-import { Toolbar } from "@features/toolbar/Toolbar";
+import { DrawingTools } from "@features/toolbar/DrawingTools";
+import { ProjectActions } from "@features/toolbar/ProjectActions";
+import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import styles from "./App.module.css";
 
 export default function App() {
   return (
     <div className={styles.app}>
-      <div className={styles.topControls} data-canvas-top-controls>
-        <Toolbar />
-      </div>
+      <DrawingTools />
+      <ProjectActions />
+      <PropertiesPanel />
       <FloorPlan />
-      <BottomControls />
+      <CanvasControls />
     </div>
   );
 }

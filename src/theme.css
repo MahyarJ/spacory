@@ -22,8 +22,15 @@
 
   /* Minimum hit area for editor controls. */
   --sp-touch-target: 44px;
-  --sp-toolbar-gap: 6px;
+  --sp-toolbar-gap: 2px;
   --sp-toolbar-padding-x: 8px;
+  --sp-properties-panel-width: 268px;
+
+  --sp-control-active-bg: color-mix(
+    in srgb,
+    var(--sp-accent) 16%,
+    var(--sp-panel)
+  );
 }
 
 * {

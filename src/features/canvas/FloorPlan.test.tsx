@@ -14,7 +14,6 @@ import { useApp } from "@app/store";
 import { DEFAULT_VIEW, MIN_SCALE } from "@app/viewport";
 import { MeasurementSystemSwitch } from "@features/toolbar/MeasurementSystemSwitch";
 import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
-import { Toolbar } from "@features/toolbar/Toolbar";
 import { getPlanBounds } from "@geometry/bounds";
 import { getCabinetGeometry } from "@geometry/cabinets";
 import { buildExportSvg } from "@geometry/exportSvg";
@@ -38,8 +37,12 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BottomControls } from "./BottomControls";
+import App from "../../App";
+import { mockPopover } from "../../test/mockPopover";
+import { CanvasControls } from "./CanvasControls";
 import { FloorPlan } from "./FloorPlan";
+
+mockPopover();
 
 const wall = (
   ax: number,
@@ -67,9 +70,13 @@ const enclosedPlan = (): Plan => {
   };
 };
 
+function openToolMenu(family: string, name: string) {
+  fireEvent.click(screen.getByRole("button", { name: family }));
+  return screen.getByRole("menuitemradio", { name });
+}
+
 function openSinkMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
-  return screen.getByRole("menuitemradio", { name: "Sink" });
+  return openToolMenu("Objects", "Sink");
 }
 
 /**
@@ -157,14 +164,23 @@ describe("FloorPlan touch gestures", () => {
    * *before* rendering so the component's first render already sees the tool and
    * plan under test (a store write after render would need its own `act`).
    */
-  const setup = (options: { tool?: Tool; plan?: Plan } = {}) => {
+  const setup = (
+    options: { tool?: Tool; plan?: Plan } = {},
+    Canvas = FloorPlan,
+  ) => {
     useApp.getState().loadPlan(options.plan ?? createInitialPlan());
     useApp.getState().setTool(options.tool ?? "wall");
     useApp.getState().setView(() => DEFAULT_VIEW);
-    const svg = render(<FloorPlan />).container.querySelector("svg");
+    const svg = render(<Canvas />).container.querySelector(
+      'svg[aria-label="Floor plan canvas"]',
+    );
     if (!svg) throw new Error("no canvas rendered");
     canvas = svg as SVGSVGElement;
   };
+  const setupEditor = (options?: Parameters<typeof setup>[0]) =>
+    setup(options, App);
+  const labelDraft = () =>
+    canvas.querySelector('[data-layer="label-edit-preview"]');
 
   /** press / drag / lift / cancel a single contact by id, in client pixels. */
   const down = (
@@ -231,9 +247,7 @@ describe("FloorPlan touch gestures", () => {
         side: 1,
       },
     ];
-    setup({ plan });
-    render(<Toolbar />);
-    render(<BottomControls />);
+    setupEditor({ plan });
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType });
       up(1, x, y, pointerType);
@@ -245,7 +259,7 @@ describe("FloorPlan touch gestures", () => {
     const proposedFace = () => canvas.querySelector("[data-cabinet-face]");
     const options = { pointerType };
 
-    fireEvent.click(screen.getByRole("button", { name: "Cabinets" }));
+    fireEvent.click(openToolMenu("Objects", "Cabinets"));
     tap(100, 7);
     down(1, 299, 7, options);
     move(1, 403, 7, options);
@@ -417,7 +431,7 @@ describe("FloorPlan touch gestures", () => {
 
   it("keeps the first cabinet point through a zoom between clicks", () => {
     setup({ tool: "cabinets" });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const pointer = { pointerType: "mouse" };
     down(1, 200, 200, pointer);
@@ -485,8 +499,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("opens editable Properties for each placed cabinet while Cabinets stays active", () => {
-    setup({ tool: "cabinets" });
-    render(<Toolbar />);
+    setupEditor({ tool: "cabinets" });
     const properties = () =>
       screen.queryByRole("region", { name: "Properties" });
     const length = () => screen.getByRole("spinbutton", { name: "Length" });
@@ -570,8 +583,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("enlarges and rotates a cabinet with its edge handles, then keeps the selection in Select", () => {
-    setup({ tool: "cabinets" });
-    render(<Toolbar />);
+    setupEditor({ tool: "cabinets" });
     const runs = () => useApp.getState().plan.cabinets;
 
     down(1, 100, 150);
@@ -617,8 +629,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("discards cabinet drafts and moves on cancellation and keeps cabinet history atomic", () => {
-    setup({ tool: "cabinets" });
-    render(<Toolbar />);
+    setupEditor({ tool: "cabinets" });
     const runs = () => useApp.getState().plan.cabinets;
     const history = () => loadPersistedHistory()?.past.length;
 
@@ -716,7 +727,7 @@ describe("FloorPlan touch gestures", () => {
       depth: 60,
       wallAttach: { wallId: "wall", offset: 140, length: 60 },
     } as const;
-    setup({
+    setupEditor({
       tool: "cabinets",
       plan: {
         ...createInitialPlan(),
@@ -724,7 +735,6 @@ describe("FloorPlan touch gestures", () => {
         fixtures: [sink],
       },
     });
-    render(<Toolbar />);
     const state = useApp.getState;
     const pointer = { pointerType };
     const tap = (x: number, y: number) => {
@@ -941,9 +951,7 @@ describe("FloorPlan touch gestures", () => {
     "touch",
   ])("chains stair placements and finishes a drag with %s", (pointerType) => {
     const plan = enclosedPlan();
-    setup({ plan });
-    render(<Toolbar />);
-    const stairsTool = screen.getByRole("button", { name: "Stairs" });
+    setupEditor({ plan });
     const properties = () =>
       screen.queryByRole("region", { name: "Properties" });
     const tap = (x: number, y: number) => {
@@ -953,7 +961,8 @@ describe("FloorPlan touch gestures", () => {
     const roomText = canvas.querySelector('[data-layer="rooms"]')?.textContent;
     expect(roomText).toBeTruthy();
 
-    fireEvent.click(stairsTool);
+    fireEvent.click(openToolMenu("Structure", "Stairs"));
+    const stairsTool = screen.getByRole("button", { name: "Stairs" });
     expect(properties()).toBeNull();
     tap(82, 118);
     expect(properties()).toBeNull();
@@ -1054,11 +1063,10 @@ describe("FloorPlan touch gestures", () => {
       b: { x: 360, y: 320 },
       treadCount: 10,
     };
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [saved] },
     });
-    render(<Toolbar />);
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType });
       up(1, x, y, pointerType);
@@ -1131,11 +1139,10 @@ describe("FloorPlan touch gestures", () => {
       b: { x: 360, y: 320 },
       treadCount: 10,
     };
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [saved] },
     });
-    render(<Toolbar />);
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType });
       up(1, x, y, pointerType);
@@ -1206,11 +1213,10 @@ describe("FloorPlan touch gestures", () => {
       ...straightStair,
       b: { x: 400, y: 120 },
     };
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [saved] },
     });
-    render(<Toolbar />);
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType: "mouse" });
       up(1, x, y, "mouse");
@@ -1232,7 +1238,7 @@ describe("FloorPlan touch gestures", () => {
 
     // This point would shorten the second flight to make room for the turn.
     move(1, 620, 300, { pointerType: "mouse", buttons: 0 });
-    expect(screen.getByRole("status").textContent).toContain("would shorten");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(committed("footprint")).toBeUndefined();
     expect(committed("treads")).toBeUndefined();
     const firstDraft = draftPart("footprint")?.innerHTML;
@@ -1260,11 +1266,10 @@ describe("FloorPlan touch gestures", () => {
       b: { x: 360, y: 320 },
       treadCount: 10,
     };
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [saved] },
     });
-    render(<Toolbar />);
     const fixedLanding = () => {
       const boundary = [
         ...canvas.querySelectorAll(
@@ -1303,8 +1308,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("retains a Wall-style drawing point on undo and revalidates the old connection", () => {
-    setup({ tool: "stairs" });
-    render(<Toolbar />);
+    setupEditor({ tool: "stairs" });
     const tap = (x: number, y: number) => {
       down(1, x, y);
       up(1, x, y);
@@ -1333,11 +1337,10 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("keeps an undersized or abandoned landing out of history and confirms shortening", () => {
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [straightStair] },
     });
-    render(<Toolbar />);
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
     const tap = (x: number, y: number) => {
@@ -1352,9 +1355,7 @@ describe("FloorPlan touch gestures", () => {
       );
     tap(280, 120);
     tap(300, 180);
-    expect(screen.getByRole("status").textContent).toContain(
-      "landing and a whole outgoing tread",
-    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(stairs()).toEqual([straightStair]);
     tap(260, 320);
     expect(draftPart("treads")?.children).toHaveLength(9);
@@ -1394,11 +1395,10 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("keeps the preview live and accepts another point while a shortening is pending", () => {
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [straightStair] },
     });
-    render(<Toolbar />);
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType: "mouse" });
       up(1, x, y, "mouse");
@@ -1435,11 +1435,10 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("confirms a shortening only after a second tap on its marked point", () => {
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [straightStair] },
     });
-    render(<Toolbar />);
     const tap = (x: number, y: number) => {
       down(1, x, y);
       up(1, x, y);
@@ -1481,11 +1480,10 @@ describe("FloorPlan touch gestures", () => {
       b: { x: 360, y: 120 },
       treadCount: 10,
     };
-    setup({
+    setupEditor({
       tool: "stairs",
       plan: { ...createInitialPlan(), stairs: [saved] },
     });
-    render(<Toolbar />);
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
     const changeProperty = (name: string, value: string) => {
@@ -1559,11 +1557,10 @@ describe("FloorPlan touch gestures", () => {
         },
       ],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 420, 180);
     up(1, 420, 180);
     const flight = screen.getByRole("combobox", { name: "Flight" });
@@ -1610,18 +1607,17 @@ describe("FloorPlan touch gestures", () => {
     expect(stairs()).toEqual([stair]);
   });
 
-  it("explains incompatible flight counts and applies a valid count without moving the runs", () => {
+  it("rejects incompatible flight counts and applies a valid count without moving the runs", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
       treadCount: 10,
       after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 200, 120);
     up(1, 200, 120);
     const input = screen.getByRole<HTMLInputElement>("spinbutton", {
@@ -1631,9 +1627,9 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("10");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Count must be a multiple of 2, up to 1000.",
-    );
+    expect(input.step).toBe("2");
+    expect(input.max).toBe("1000");
+    expect(screen.queryByRole("status")).toBeNull();
     expect(stairs()).toEqual([stair]);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
@@ -1656,11 +1652,10 @@ describe("FloorPlan touch gestures", () => {
       treadCount: 10,
       after: [{ treadCount: 5, landing: { turn: 90, side: 1, depth: 80 } }],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 200, 120, { pointerType });
     up(1, 200, 120, pointerType);
     const picker = screen.getByRole<HTMLSelectElement>("combobox", {
@@ -1692,7 +1687,7 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("explains an unchanged Flight 2 fit and steps its free end by one tread", () => {
+  it("keeps the existing Flight 2 fit and steps its free end by one tread", () => {
     const stair: Staircase = {
       ...straightStair,
       b: { x: 360, y: 120 },
@@ -1704,11 +1699,10 @@ describe("FloorPlan touch gestures", () => {
         },
       ],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 420, 180);
     up(1, 420, 180);
     fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
@@ -1720,9 +1714,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.change(run, { target: { value: "200" } });
     fireEvent.keyDown(run, { key: "Enter" });
     expect(run.value).toBe("196");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 196 cm (7 treads).",
-    );
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 
     fireEvent.keyDown(run, { key: "ArrowUp" });
@@ -1745,11 +1736,10 @@ describe("FloorPlan touch gestures", () => {
 
   it("applies the nearest feasible original run length at its free end", () => {
     const stair = loopingStair;
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 500, 120);
     up(1, 500, 120);
     const input = screen.getByRole<HTMLInputElement>("spinbutton", {
@@ -1759,9 +1749,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("336");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 336 cm (12 treads).",
-    );
     expect(stairs()?.[0]).toEqual({
       ...stair,
       a: { x: 344, y: 120 },
@@ -1773,11 +1760,10 @@ describe("FloorPlan touch gestures", () => {
 
   it("fits the nearest feasible intermediate length through the field and handle", () => {
     const stair = loopingStair;
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 500, 120);
     up(1, 500, 120);
     fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
@@ -1790,9 +1776,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(input.value).toBe("280");
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 280 cm (10 treads).",
-    );
     const edited = stairs()![0];
     const branch = stairBranch(edited, "b");
     expect(branch[0]).toEqual(stairBranch(stair, "b")[0]);
@@ -1832,11 +1815,10 @@ describe("FloorPlan touch gestures", () => {
         },
       ],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 420, 180);
     up(1, 420, 180);
     const end = () =>
@@ -1861,9 +1843,6 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.blur(run);
     expect(end()).toBe("52");
     expect(getStairRun(stairTerminal(stairs()![0], "b"))).toBe(308);
-    expect(screen.getByRole("status").textContent).toBe(
-      "Closest whole-tread length is 308 cm (11 treads).",
-    );
     expect(stairDepthReadout()).toBe("28 cm");
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
@@ -1879,11 +1858,10 @@ describe("FloorPlan touch gestures", () => {
         { treadCount: 2 },
       ],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 200, 120);
     up(1, 200, 120);
     const flight = screen.getByRole<HTMLSelectElement>("combobox", {
@@ -2050,8 +2028,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("ends a rejected drag and clears a lost mouse press without trailing a preview", () => {
-    setup({ tool: "stairs" });
-    render(<Toolbar />);
+    setupEditor({ tool: "stairs" });
     const pointerType = "mouse";
     down(1, 80, 120, { pointerType });
     up(1, 80, 120, pointerType);
@@ -2061,7 +2038,7 @@ describe("FloorPlan touch gestures", () => {
     down(1, 280, 120, { pointerType });
     move(1, 100, 120, { pointerType });
     up(1, 100, 120, pointerType);
-    expect(screen.getByRole("status").textContent).toContain("Draw ahead");
+    expect(screen.queryByRole("region", { name: "Properties" })).toBeNull();
     move(1, 440, 120, { pointerType, buttons: 0 });
     expect(canvas.querySelector("[data-stair-start]")).toBeNull();
     expect(canvas.querySelector("[data-stair-draft]")).toBeNull();
@@ -2101,15 +2078,15 @@ describe("FloorPlan touch gestures", () => {
     "Wall",
     "Stairs",
   ])("keeps the active %s drawing point across a tool switch", (tool) => {
-    setup();
-    render(<Toolbar />);
+    setupEditor();
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
     const tap = (x: number, y: number) => {
       down(1, x, y);
       up(1, x, y);
     };
-    click(tool);
+    if (tool === "Stairs") fireEvent.click(openToolMenu("Structure", tool));
+    else click(tool);
     tap(100, 220);
     click("Select");
     expect(canvas.querySelector("[data-stair-start]")).toBeNull();
@@ -2125,16 +2102,14 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("cancels stairs on Escape and interrupted touch drags", () => {
-    setup();
-    render(<Toolbar />);
-    const stairsTool = screen.getByRole("button", { name: "Stairs" });
+    setupEditor();
     const properties = () =>
       screen.queryByRole("region", { name: "Properties" });
     const tap = (x: number, y: number) => {
       down(1, x, y);
       up(1, x, y);
     };
-    fireEvent.click(stairsTool);
+    fireEvent.click(openToolMenu("Structure", "Stairs"));
     tap(80, 120);
     expect(properties()).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
@@ -2162,6 +2137,31 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it.each([
+    false,
+    true,
+  ])("fits a tall plan to the full canvas with geometric padding (Properties open: %s)", (showProperties) => {
+    const plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 0, 0, 900, "tall")],
+    };
+    setupEditor({ tool: "select", plan });
+    act(() => {
+      const state = useApp.getState();
+      state.setCanvasSize({ width: 320, height: 600 });
+      if (showProperties) state.selectWall("tall");
+    });
+    expect(Boolean(screen.queryByRole("region", { name: "Properties" }))).toBe(
+      showProperties,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
+
+    const { scale, panY } = view();
+    const { minY, maxY } = getPlanBounds(plan)!;
+    expect(minY * scale + panY).toBeCloseTo(30);
+    expect(maxY * scale + panY).toBeCloseTo(570);
+  });
+
   it("fits a distant stair's full rotated footprint in the viewport", () => {
     const stair = {
       ...straightStair,
@@ -2170,7 +2170,7 @@ describe("FloorPlan touch gestures", () => {
       width: 400,
     };
     setup({ plan: { ...enclosedPlan(), stairs: [stair] } });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
     const { scale, panX, panY } = view();
@@ -2276,11 +2276,10 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("updates the depth and treads after applying a straight flight's count", () => {
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [straightStair] },
     });
-    render(<Toolbar />);
     down(1, 180, 120);
     up(1, 180, 120);
     const input = screen.getByRole("spinbutton", {
@@ -2318,11 +2317,10 @@ describe("FloorPlan touch gestures", () => {
         },
       ],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 320, 180);
     up(1, 320, 180);
     fireEvent.change(screen.getByRole("combobox", { name: "Flight" }), {
@@ -2350,11 +2348,10 @@ describe("FloorPlan touch gestures", () => {
       width: 90,
       after: [{ treadCount: 6, landing: { turn: 90, side: 1, depth: 105 } }],
     };
-    setup({
+    setupEditor({
       tool: "select",
       plan: { ...createInitialPlan(), stairs: [stair] },
     });
-    render(<Toolbar />);
     down(1, 320, 120);
     up(1, 320, 120);
 
@@ -2471,9 +2468,7 @@ describe("FloorPlan touch gestures", () => {
     "touch",
   ])("creates and edits outlines with %s beside a house", (pointerType) => {
     const plan = enclosedPlan();
-    setup({ plan });
-    render(<Toolbar />);
-    render(<BottomControls />);
+    setupEditor({ plan });
     const button = (name: string) => screen.getByRole("button", { name });
     const tap = (x: number, y: number) => {
       down(1, x, y, { pointerType });
@@ -2485,7 +2480,7 @@ describe("FloorPlan touch gestures", () => {
     const roomText = canvas.querySelector('[data-layer="rooms"]')?.textContent;
     expect(roomText).toBeTruthy();
 
-    fireEvent.click(button("Outline"));
+    fireEvent.click(openToolMenu("Structure", "Outline"));
     tap(137, 304);
     tap(140, 460);
     tap(280, 460);
@@ -2634,8 +2629,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("offers a touch action to close a valid outline at low zoom", () => {
-    setup({ tool: "outline" });
-    render(<Toolbar />);
+    setupEditor({ tool: "outline" });
     act(() =>
       useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.2 })),
     );
@@ -3019,7 +3013,7 @@ describe("FloorPlan touch gestures", () => {
       outdoorOutlines: [outline],
     };
     setup({ tool: "select", plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     const line = () => canvas.querySelector('[data-outline-id="terrace"]');
     const button = (name: string) => screen.getByRole("button", { name });
     // Touch grabs the polygon's closing edge. Mouse uses the exposed vertical edge.
@@ -3134,7 +3128,7 @@ describe("FloorPlan touch gestures", () => {
       up(2, 740, 540);
       expect(view()).not.toEqual(DEFAULT_VIEW);
     } else {
-      render(<BottomControls />);
+      render(<CanvasControls />);
       act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
       expect(view()).not.toEqual(DEFAULT_VIEW);
@@ -3217,7 +3211,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 400, height: 300 }));
     const clickFit = () =>
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
@@ -3252,7 +3246,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...enclosedPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const clickFit = () =>
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
@@ -3574,7 +3568,7 @@ describe("FloorPlan touch gestures", () => {
     ];
     plan.outdoorOutlines = outlines;
     setup({ tool: "select", plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     render(<PropertiesPanel />);
     const selected = () => useApp.getState();
     const expectTranslation = (dx: number, dy: number) => {
@@ -3778,7 +3772,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const points = () =>
       canvas
@@ -3839,13 +3833,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("uses the toolbar to label three areas of one room and the terrace independently", () => {
-    setup({ plan: enclosedPlan() });
-    render(
-      <>
-        <Toolbar />
-        <BottomControls />
-      </>,
-    );
+    setupEditor({ plan: enclosedPlan() });
     const rooms = detectRooms(walls());
     expect(rooms.map((room) => room.area)).toEqual([120000]);
     const labels = () => useApp.getState().plan.labels;
@@ -3941,8 +3929,7 @@ describe("FloorPlan touch gestures", () => {
     );
     const graphic = () =>
       canvas.querySelector('[data-layer="plan-labels"] text');
-    const draftGraphic = () =>
-      canvas.querySelector('[data-layer="label-edit-preview"] text');
+    const draftGraphic = () => labelDraft()?.querySelector("text");
     const place = (x = 150) => {
       down(1, x, 100);
       up(1, x, 100);
@@ -3983,11 +3970,13 @@ describe("FloorPlan touch gestures", () => {
     expect(draftGraphic()?.parentElement?.getAttribute("transform")).toBe(
       draftPosition,
     );
+    const draftView = view();
     fireEvent.keyDown(placed, { key: "Enter" });
     expect(graphic()?.outerHTML).toBe(draft);
     expect(graphic()?.parentElement?.getAttribute("transform")).toBe(
       draftPosition,
     );
+    expect(view()).toEqual(draftView);
     act(() => useApp.getState().undo());
 
     fireEvent.change(place(), { target: { value: "Terrace" } });
@@ -4065,9 +4054,7 @@ describe("FloorPlan touch gestures", () => {
     const field = screen.getByRole<HTMLInputElement>("textbox", {
       name: "Label text",
     });
-    const draftLayer = canvas.querySelector(
-      '[data-layer="label-edit-preview"]',
-    )!;
+    const draftLayer = labelDraft()!;
     const svgText = draftLayer.querySelector("text")!;
     // jsdom has no SVG text layout. Make the actual glyph advance differ from
     // the fallback width so both the caret and the pan must use the SVG value.
@@ -4102,54 +4089,40 @@ describe("FloorPlan touch gestures", () => {
     expect(view()).toEqual(endView);
   });
 
-  it("reveals a label draft placed immediately below the floating controls", () => {
-    setup({ tool: "label" });
+  it("reveals and saves a label placed near the top edge of the canvas", () => {
+    setupEditor({ tool: "label" });
     act(() => useApp.getState().setCanvasSize({ width: 300, height: 200 }));
-    const controls = document.createElement("div");
-    controls.dataset.canvasTopControls = "";
-    controls.getBoundingClientRect = () => new DOMRect(0, 0, 300, 44);
-    canvas.parentElement!.append(controls);
 
-    down(1, 100, 49);
-    up(1, 100, 49);
-    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
-      target: { value: "Roof" },
-    });
+    down(1, 100, 5);
+    up(1, 100, 5);
+    const field = screen.getByRole("textbox", { name: "Label text" });
+    fireEvent.change(field, { target: { value: "Roof" } });
 
-    const caret = canvas.querySelector(
-      '[data-layer="label-edit-preview"] line',
-    );
-    expect(caret).toBeTruthy();
+    const caret = labelDraft()!.querySelector("line")!;
     expect(
-      49 + Number(caret?.getAttribute("y1")) + view().panY,
-    ).toBeGreaterThanOrEqual(44);
+      5 + Number(caret.getAttribute("y1")) + view().panY,
+    ).toBeGreaterThanOrEqual(0);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(useApp.getState().plan.labels?.[0]).toMatchObject({
+      position: { x: 100, y: 5 },
+      text: "Roof",
+    });
   });
 
   it.each([
-    { y: 115, clearBottom: 376 },
-    { y: 370, clearBottom: 376 },
-    { y: 115, clearBottom: 284 },
-  ])("reveals the full caret at 600% (y=$y, controls at $clearBottom)", ({
+    { y: 5, height: 420 },
+    { y: 415, height: 420 },
+    { y: 195, height: 200 },
+  ])("reveals the full caret within the canvas at 600% (y=$y, height=$height)", ({
     y,
-    clearBottom,
+    height,
   }) => {
-    setup({ tool: "label" });
+    setupEditor({ tool: "label" });
     const state = useApp.getState();
     act(() => {
-      state.setCanvasSize({ width: 390, height: 420 });
+      state.setCanvasSize({ width: 390, height });
       state.setView(() => ({ ...DEFAULT_VIEW, scale: 6 }));
     });
-
-    const root = canvas.parentElement!;
-    root.getBoundingClientRect = () => new DOMRect(0, 0, 390, 420);
-    const top = document.createElement("div");
-    top.dataset.canvasTopControls = "";
-    top.getBoundingClientRect = () => new DOMRect(0, 0, 390, 110);
-    const bottom = document.createElement("div");
-    bottom.dataset.canvasBottomControls = "";
-    bottom.getBoundingClientRect = () =>
-      new DOMRect(0, clearBottom, 390, 420 - clearBottom);
-    root.append(top, bottom);
 
     down(1, 100, y);
     up(1, 100, y);
@@ -4157,22 +4130,19 @@ describe("FloorPlan touch gestures", () => {
       target: { value: "I" },
     });
 
-    const caret = canvas.querySelector(
-      '[data-layer="label-edit-preview"] line',
-    )!;
+    const caret = labelDraft()!.querySelector("line")!;
     const { scale, panY } = view();
     expect(scale).toBe(6);
     expect(
       y + Number(caret.getAttribute("y1")) * scale + panY,
-    ).toBeGreaterThanOrEqual(110);
+    ).toBeGreaterThanOrEqual(0);
     expect(
       y + Number(caret.getAttribute("y2")) * scale + panY,
-    ).toBeLessThanOrEqual(clearBottom);
+    ).toBeLessThanOrEqual(height);
   });
 
   it("saves the current label and exits entry when switching to Select", () => {
-    setup({ tool: "label" });
-    render(<Toolbar />);
+    setupEditor({ tool: "label" });
     down(1, 400, 200);
     up(1, 400, 200);
     fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
@@ -4200,9 +4170,7 @@ describe("FloorPlan touch gestures", () => {
       up(1, 500, 300);
     }
     const field = screen.getByRole("textbox", { name: "Label text" });
-    const draft = canvas.querySelector(
-      '[data-layer="label-edit-preview"] text',
-    )!;
+    const draft = labelDraft()!.querySelector("text")!;
     expect(draft.parentElement?.getAttribute("transform")).toBe(
       "translate(500 300)",
     );
@@ -4248,7 +4216,7 @@ describe("FloorPlan touch gestures", () => {
 
   it("discards an endpoint drag when Redo reapplies a plan change", () => {
     setup({ tool: "select", plan: cornerPlan() });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     const original = walls();
     const added = wall(0, 350, 400, 350, "w3");
     act(() => useApp.getState().addWall(added));
@@ -4505,13 +4473,7 @@ describe("FloorPlan touch gestures", () => {
       thickness: 10,
       props: {},
     });
-    setup({ plan: original });
-    render(
-      <>
-        <Toolbar />
-        <BottomControls />
-      </>,
-    );
+    setupEditor({ plan: original });
     const button = (name: string) => screen.getByRole("button", { name });
     const fixture = () => useApp.getState().plan.fixtures?.[0];
     const selection = () => canvas.querySelector("[data-fixture-selection]");
@@ -5230,13 +5192,12 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("places two basins back to back on an angled divider", () => {
-    setup({
+    setupEditor({
       plan: {
         ...createInitialPlan(),
         walls: [{ ...wall(100, 100, 500, 500, "divider"), thickness: 20 }],
       },
     });
-    render(<Toolbar />);
     fireEvent.click(openSinkMenu());
     down(1, 285, 315);
     up(1, 285, 315);
@@ -5296,7 +5257,7 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it("slides a duplicate along its host and transfers it to another face by touch", () => {
-    setup({
+    setupEditor({
       plan: {
         ...createInitialPlan(),
         meta: { ...createInitialPlan().meta, measurementSystem: "imperial" },
@@ -5306,12 +5267,6 @@ describe("FloorPlan touch gestures", () => {
         ],
       },
     });
-    render(
-      <>
-        <Toolbar />
-        <BottomControls />
-      </>,
-    );
     const button = (name: string) => screen.getByRole("button", { name });
     const fixtures = () => useApp.getState().plan.fixtures;
     fireEvent.click(openSinkMenu());
@@ -5390,7 +5345,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
     const { scale, panX, panY } = view();
@@ -5637,17 +5592,12 @@ describe("FloorPlan touch gestures", () => {
       const tooLong = `${allowed}&`;
       fireEvent.change(input, { target: { value: tooLong } });
       expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(screen.getByRole("alert").textContent).toContain(
-        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
-      );
       fireEvent.submit(input.closest("form")!);
       expect(input.value).toBe(tooLong);
-      expect(screen.getByRole("alert").textContent).toContain(
-        `up to ${MAX_ROOM_NAME_LENGTH} characters`,
-      );
       fireEvent.blur(input);
       expect(input.value).toBe(tooLong);
-      expect(screen.getByRole("alert")).toBeTruthy();
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.queryByRole("alert")).toBeNull();
       expect(loadPersistedHistory()?.past).toHaveLength(0);
       act(() => useApp.getState().setSelectedRoomName(tooLong));
       expect(useApp.getState().plan.roomNames).toEqual([
@@ -5655,7 +5605,7 @@ describe("FloorPlan touch gestures", () => {
       ]);
 
       fireEvent.change(input, { target: { value: allowed } });
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(input.hasAttribute("aria-invalid")).toBe(false);
       fireEvent.blur(input);
       expect(useApp.getState().plan.roomNames).toEqual([
         { anchor, name: allowed },
@@ -5808,8 +5758,7 @@ describe("FloorPlan touch gestures", () => {
 
   describe("mouse and trackpad navigation", () => {
     it("pans with Space after choosing Wall and preserves keyboard button activation", () => {
-      setup({ tool: "select" });
-      render(<Toolbar />);
+      setupEditor({ tool: "select" });
       const wallButton = screen.getByRole("button", { name: "Wall" });
       wallButton.focus();
       fireEvent.click(wallButton);

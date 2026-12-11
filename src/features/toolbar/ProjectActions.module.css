@@ -1,13 +1,22 @@
+.projectActions {
+  position: absolute;
+  right: var(--sp-toolbar-padding-x);
+  top: var(--sp-toolbar-padding-x);
+  z-index: 6;
+
+  @media (width < 768px) {
+    top: unset;
+    bottom: var(--sp-toolbar-padding-x);
+  }
+}
+
 .trigger svg:first-child {
   width: 16px;
   height: 16px;
 }
 
-.exportError {
-  position: absolute;
-  z-index: 9;
-  inset-block-start: calc(100% + 0.5rem);
-  inset-inline-end: 0;
-  max-inline-size: 100%;
-  pointer-events: none;
+.trigger > span {
+  @media (width < 768px) {
+    display: none;
+  }
 }

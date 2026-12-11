@@ -9,6 +9,7 @@ import {
 import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { ErrorNotice } from "@ui/ErrorNotice";
+import { FloatingBar } from "@ui/FloatingBar";
 import { Menu } from "@ui/Menu";
 import { Modal } from "@ui/Modal";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
@@ -24,6 +25,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EditorSettings } from "./EditorSettings";
 import imageStyles from "./ExportImageDialog.module.css";
 import styles from "./ProjectActions.module.css";
 
@@ -289,8 +291,6 @@ function ExportImageDialog({
 export function ProjectActions() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [imagePlan, setImagePlan] = useState<Plan | null>(null);
-  // Export work can finish after the dialog is dismissed. Keep its errors
-  // available in the toolbar when there is no open dialog to display them.
   const [exportError, setExportError] = useState("");
   const pngInFlight = useRef(false);
   const [preparingPng, setPreparingPng] = useState(false);
@@ -361,10 +361,15 @@ export function ProjectActions() {
   };
 
   return (
-    <>
-      <Button variant="text" className={styles.trigger} onClick={onImportClick}>
+    <FloatingBar aria-label="Project actions" className={styles.projectActions}>
+      <Button
+        variant="text"
+        className={styles.trigger}
+        aria-label="Import"
+        onClick={onImportClick}
+      >
         <FolderOpen size={ICON_SIZE} aria-hidden="true" />
-        Import
+        <span>Import</span>
       </Button>
       <Menu
         label="Export"
@@ -388,10 +393,6 @@ export function ProjectActions() {
           },
         ]}
       />
-      <ErrorNotice
-        className={styles.exportError}
-        message={imagePlan ? "" : exportError}
-      />
       {imagePlan && (
         <ExportImageDialog
           plan={imagePlan}
@@ -414,6 +415,7 @@ export function ProjectActions() {
         onChange={onFileChange}
         style={{ display: "none" }}
       />
-    </>
+      <EditorSettings />
+    </FloatingBar>
   );
 }

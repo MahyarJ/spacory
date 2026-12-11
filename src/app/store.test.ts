@@ -1,4 +1,5 @@
 import type { DoorItem, Fixture, Plan, Wall } from "@app/schema";
+import { getPlanBounds } from "@geometry/bounds";
 import { findConnectedEndpoints } from "@geometry/connectivity";
 import { getFixtureGeometry } from "@geometry/fixtures";
 import { getPointOnWall, getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
@@ -54,18 +55,20 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", makeStorage());
 });
 
-it("fits a tall wall between the controls below the normal zoom floor", () => {
+it("fits a tall wall in the canvas below the normal zoom floor", () => {
   const state = useApp.getState();
-  state.loadPlan(planWith([wall("wall", 0, 0, 0, 1700)]));
+  const plan = planWith([wall("wall", 0, 0, 0, 2400)]);
+  state.loadPlan(plan);
   state.setCanvasSize({ width: 390, height: 420 });
 
-  state.fitView(undefined, { top: 110, bottom: 44 });
+  state.fitView();
 
   const { scale, minScale, panY } = useApp.getState().view;
+  const { minY, maxY } = getPlanBounds(plan)!;
   expect(scale).toBeLessThan(MIN_SCALE);
   expect(minScale).toBe(scale);
-  expect(panY).toBeGreaterThan(110);
-  expect(panY + 1700 * scale).toBeLessThan(376);
+  expect(minY * scale + panY).toBeCloseTo(21);
+  expect(maxY * scale + panY).toBeCloseTo(399);
 });
 
 function loadWithSelection(walls: Wall[], selected: string[]) {
