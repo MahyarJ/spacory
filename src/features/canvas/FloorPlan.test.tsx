@@ -179,6 +179,8 @@ describe("FloorPlan touch gestures", () => {
   };
   const setupEditor = (options?: Parameters<typeof setup>[0]) =>
     setup(options, App);
+  const labelDraft = () =>
+    canvas.parentElement!.querySelector('svg[data-layer="label-edit-preview"]');
 
   /** press / drag / lift / cancel a single contact by id, in client pixels. */
   const down = (
@@ -2149,13 +2151,23 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("fits a tall plan to the full canvas with geometric padding", () => {
+  it.each([
+    false,
+    true,
+  ])("fits a tall plan to the full canvas with geometric padding (Properties open: %s)", (showProperties) => {
     const plan = {
       ...createInitialPlan(),
       walls: [wall(0, 0, 0, 900, "tall")],
     };
     setupEditor({ tool: "select", plan });
-    act(() => useApp.getState().setCanvasSize({ width: 320, height: 600 }));
+    act(() => {
+      const state = useApp.getState();
+      state.setCanvasSize({ width: 320, height: 600 });
+      if (showProperties) state.selectWall("tall");
+    });
+    expect(Boolean(screen.queryByRole("region", { name: "Properties" }))).toBe(
+      showProperties,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
 
     const { scale, panY } = view();
@@ -3931,8 +3943,7 @@ describe("FloorPlan touch gestures", () => {
     );
     const graphic = () =>
       canvas.querySelector('[data-layer="plan-labels"] text');
-    const draftGraphic = () =>
-      canvas.querySelector('[data-layer="label-edit-preview"] text');
+    const draftGraphic = () => labelDraft()?.querySelector("text");
     const place = (x = 150) => {
       down(1, x, 100);
       up(1, x, 100);
@@ -3954,7 +3965,7 @@ describe("FloorPlan touch gestures", () => {
     expect(draftGraphic()?.textContent).toBe("Terrace");
     expect(draftGraphic()?.getAttribute("text-anchor")).toBe("start");
     expect(draftGraphic()?.parentElement?.getAttribute("transform")).toBe(
-      "translate(600 400)",
+      "translate(150 100) scale(0.25)",
     );
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     expect(useApp.getState().plan.labels).toBeUndefined();
@@ -3973,11 +3984,13 @@ describe("FloorPlan touch gestures", () => {
     expect(draftGraphic()?.parentElement?.getAttribute("transform")).toBe(
       draftPosition,
     );
+    const draftView = view();
     fireEvent.keyDown(placed, { key: "Enter" });
     expect(graphic()?.outerHTML).toBe(draft);
     expect(graphic()?.parentElement?.getAttribute("transform")).toBe(
-      draftPosition,
+      "translate(600 400)",
     );
+    expect(view()).toEqual(draftView);
     act(() => useApp.getState().undo());
 
     fireEvent.change(place(), { target: { value: "Terrace" } });
@@ -4055,9 +4068,7 @@ describe("FloorPlan touch gestures", () => {
     const field = screen.getByRole<HTMLInputElement>("textbox", {
       name: "Label text",
     });
-    const draftLayer = canvas.querySelector(
-      '[data-layer="label-edit-preview"]',
-    )!;
+    const draftLayer = labelDraft()!;
     const svgText = draftLayer.querySelector("text")!;
     // jsdom has no SVG text layout. Make the actual glyph advance differ from
     // the fallback width so both the caret and the pan must use the SVG value.
@@ -4102,10 +4113,9 @@ describe("FloorPlan touch gestures", () => {
       target: { value: "Roof" },
     });
 
-    const caret = canvas.querySelector(
-      '[data-layer="label-edit-preview"] line',
-    );
+    const caret = labelDraft()?.querySelector("line");
     expect(caret).toBeTruthy();
+    expect(labelDraft()?.parentElement).toBe(canvas.parentElement);
     expect(
       5 + Number(caret?.getAttribute("y1")) + view().panY,
     ).toBeGreaterThanOrEqual(0);
@@ -4132,9 +4142,7 @@ describe("FloorPlan touch gestures", () => {
       target: { value: "I" },
     });
 
-    const caret = canvas.querySelector(
-      '[data-layer="label-edit-preview"] line',
-    )!;
+    const caret = labelDraft()!.querySelector("line")!;
     const { scale, panY } = view();
     expect(scale).toBe(6);
     expect(
@@ -4174,11 +4182,9 @@ describe("FloorPlan touch gestures", () => {
       up(1, 500, 300);
     }
     const field = screen.getByRole("textbox", { name: "Label text" });
-    const draft = canvas.querySelector(
-      '[data-layer="label-edit-preview"] text',
-    )!;
+    const draft = labelDraft()!.querySelector("text")!;
     expect(draft.parentElement?.getAttribute("transform")).toBe(
-      "translate(500 300)",
+      "translate(500 300) scale(1)",
     );
     fireEvent.change(field, { target: { value: "Longer label" } });
     fireEvent.keyDown(field, { key: "Enter" });

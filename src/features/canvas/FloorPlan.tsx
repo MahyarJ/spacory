@@ -219,7 +219,6 @@ function stairPressTravel(
 
 export function FloorPlan() {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const labelDraftLayer = useRef<SVGGElement>(null);
   const addWall = useApp((s) => s.addWall);
   const addItem = useApp((s) => s.addItem);
   const plan = useApp((s) => s.plan);
@@ -2250,14 +2249,6 @@ export function FloorPlan() {
                 : undefined
             }
           />
-          {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: The SVG preview has no tab stop or pointer events. The editor exposes its text. */}
-          <g
-            ref={labelDraftLayer}
-            data-layer="label-edit-preview"
-            pointerEvents="none"
-            focusable="false"
-            aria-hidden="true"
-          />
           <MarqueeLayer />
           {selectedOutline && (
             <OutlinePointHandles
@@ -2319,7 +2310,6 @@ export function FloorPlan() {
           text={editingLabel?.text}
           view={view}
           measure={measureLabel}
-          previewLayer={labelDraftLayer.current}
         />
       )}
     </>

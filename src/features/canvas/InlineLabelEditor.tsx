@@ -10,7 +10,7 @@ import {
 } from "@geometry/planLabels";
 import { ROOM_LABEL_FONT_WEIGHT } from "@geometry/roomLabels";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import styles from "./FloorPlan.module.css";
 import { PlanLabelText } from "./PlanLabelsLayer";
 
@@ -47,13 +47,11 @@ export function InlineLabelEditor({
   text = "",
   view,
   measure,
-  previewLayer,
 }: {
   position: Point;
   text?: string;
   view: ViewState;
   measure?: MeasurePlanLabel;
-  previewLayer: SVGGElement | null;
 }) {
   const finishLabelEdit = useApp((state) => state.finishLabelEdit);
   const canvasSize = useApp((state) => state.canvasSize);
@@ -134,6 +132,8 @@ export function InlineLabelEditor({
   ]);
 
   const fontSize = PLAN_LABEL_FONT_SIZE * view.scale;
+  const x = position.x * view.scale + view.panX;
+  const y = position.y * view.scale + view.panY;
   const height = fontSize * 1.25;
   const width = Math.max(
     fontSize,
@@ -142,25 +142,27 @@ export function InlineLabelEditor({
 
   return (
     <>
-      {previewLayer &&
-        createPortal(
-          <g transform={`translate(${position.x} ${position.y})`}>
-            <PlanLabelText text={draft} textRef={draftText} />
-            {selection.collapsed && (
-              <line
-                key={selection.index}
-                className={styles.labelCaret}
-                x1={caretOffset}
-                x2={caretOffset}
-                y1={-ascent}
-                y2={descent}
-                stroke="var(--sp-accent)"
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
-          </g>,
-          previewLayer,
-        )}
+      <svg
+        className={styles.labelDraft}
+        data-layer="label-edit-preview"
+        aria-hidden="true"
+      >
+        <g transform={`translate(${x} ${y}) scale(${view.scale})`}>
+          <PlanLabelText text={draft} textRef={draftText} />
+          {selection.collapsed && (
+            <line
+              key={selection.index}
+              className={styles.labelCaret}
+              x1={caretOffset}
+              x2={caretOffset}
+              y1={-ascent}
+              y2={descent}
+              stroke="var(--sp-accent)"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+        </g>
+      </svg>
       <input
         ref={input}
         aria-label="Label text"
@@ -169,11 +171,8 @@ export function InlineLabelEditor({
         spellCheck={false}
         className={styles.inlineLabel}
         style={{
-          left: position.x * view.scale + view.panX,
-          top:
-            position.y * view.scale +
-            view.panY -
-            (height + (ascent - descent) * view.scale) / 2,
+          left: x,
+          top: y - (height + (ascent - descent) * view.scale) / 2,
           width,
           height,
           fontFamily: PLAN_LABEL_FONT_FAMILY,

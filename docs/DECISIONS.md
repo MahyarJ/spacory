@@ -840,7 +840,8 @@ Only the control surfaces receive pointer events. The controls overlay
 the canvas, and their placement is independent of viewport geometry.
 Fit frames the plan using the canvas dimensions and geometric padding.
 It can lower the zoom floor on tall plans. Label editing reveals the
-draft and caret within the canvas.
+draft and caret within the canvas and paints them on a pointer-transparent
+layer above the controls.
 
 Structure, Openings, and Objects use split buttons. The icon activates the
 last-used tool in the family, and the chevron lists the available tools.
