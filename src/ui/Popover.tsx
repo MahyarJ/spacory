@@ -181,7 +181,7 @@ export function Popover({
         ref={anchorRef}
         variant={iconOnly && !showChevron ? "icon" : "text"}
         className={triggerClassName}
-        aria-label={iconOnly ? label : undefined}
+        aria-label={label}
         aria-haspopup={role}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -198,7 +198,7 @@ export function Popover({
         }}
       >
         {trigger !== "chevron" && triggerIcon}
-        {trigger === "text" && label}
+        {trigger === "text" && <span>{label}</span>}
 
         {hasChevron &&
           (open ? (

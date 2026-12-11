@@ -1,7 +1,11 @@
 .properties {
-  position: relative;
-  align-self: flex-end;
-  margin-inline-start: auto;
+  position: absolute;
+  right: var(--sp-toolbar-padding-x);
+  bottom: var(--sp-toolbar-padding-x);
+  z-index: 6;
+  @media (width < 768px) {
+    bottom: calc(var(--sp-touch-target) + var(--sp-toolbar-padding-x));
+  }
 }
 
 .bar {
@@ -50,23 +54,6 @@
 
 .stairHint {
   font-size: 12px;
-}
-
-.resizeSummary {
-  position: absolute;
-  inset-block-end: calc(100% + 6px);
-  inset-inline-end: 0;
-  width: max-content;
-  max-width: calc(100vw - 2 * var(--sp-toolbar-padding-x));
-  font-size: 12px;
-  pointer-events: none;
-}
-
-.resizeSummary:not(:empty) {
-  padding: 4px 8px;
-  background: var(--sp-panel);
-  border: 1px solid var(--sp-grid);
-  border-radius: 6px;
 }
 
 /* On-screen Remove, Duplicate, Hinge and Swing also work with touch. */

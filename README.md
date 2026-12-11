@@ -14,8 +14,12 @@ connected room structures.
 - 📐 **Metric / Imperial** — switch between cm and m² or feet/inches and ft².
   Measurement inputs, thickness labels, and SVG/PNG exports follow the plan’s
   system; JSON files and autosave preserve it. Unit, theme, and thickness
-  choices share a consistent segmented control.
+  choices share a consistent segmented control. Change units and theme in
+  **Settings**.
 
+- **Drawing tools** — open **Structure** for Wall, Outline, and Stairs,
+  **Openings** for Door and Window, or **Objects** for Sink and Cabinets.
+  The icon next to each menu activates its last-chosen tool.
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
 - **Outlines** — choose **Outline** and click or tap to add grid-snapped
@@ -78,7 +82,7 @@ connected room structures.
 - 🚰 **Fixtures** — choose **Sink** to preview a 60 × 60 cm basin against a
   wall face. Click or tap to place it, or touch and slide before releasing.
   Drag a basin or a selected group along the wall or to another face. Set
-  **Width** along the wall and **Depth** out from it, or use the options bar to
+  **Width** along the wall and **Depth** out from it, or use **Properties** to
   duplicate or remove the basin.
   Sinks on separate parallel walls keep their spacing when dragged together.
   Selected sinks and plan labels slide together and can move from a shared
@@ -92,11 +96,11 @@ connected room structures.
   stays in the field so you can shorten it. Labels on the canvas and in SVG and
   PNG exports wrap or abbreviate to fit, and the editor keeps the full name.
   Areas are measured to wall centrelines, and doors and windows preserve enclosure.
-- 🏷️ **Plan labels** — choose **Label** in the main toolbar, click or tap anywhere
+- 🏷️ **Plan labels** — choose **Label** in the drawing tools, click or tap anywhere
   indoors or outdoors, and type in place. Press Enter to save or tap another
   canvas point to save and place the next label. Choose **Select** to finish.
   In **Select**, drag a label to move it or select it and tap again to edit.
-  Use **Remove** in the options bar to delete selected labels. Fit, autosave,
+  Use **Remove** in **Properties** to delete selected labels. Fit, autosave,
   and exports include labels.
 - 📏 **Dimensions** — every wall shows its length on-canvas; select a wall and
   type an exact length to resize it, or select a single door/window to read its
@@ -111,25 +115,21 @@ connected room structures.
   Choose **Export → Image…** for a light plan preview in every editor theme.
   Show or hide **Wall lengths** and **Room areas** independently, then download
   PNG or SVG, or select **Copy image** to paste a PNG in supported browsers.
+  On phones, use the folder icon for Import and the upload icon for Export.
   Default export filenames use `floor-plan`.
 - 🧭 **Canvas** — pan with Space+drag, right-drag, scroll, two fingers, or the
   Pan tool. Zoom with pinch, Cmd/Ctrl+wheel, or the zoom buttons. **Fit** frames
-  the plan inside the canvas with a small margin around it.
+  the plan within the full canvas with a small margin around it.
 - 🎨 **Theming** — dark / light / system, via CSS variables
-- 📱 **Touch-ready** — the drawing toolbar centers on phones. Fit, history,
-  and project actions share the bottom of the screen and wrap when space is
-  tight. Open the **Structure**, **Openings**, or **Objects** menu to pick
-  a tool. The button next to each menu activates its last-used tool. Every control
-  is a comfortable touch target on a touch screen. On the canvas, one finger runs
-  the active tool (draw, place, select, drag) and two fingers pan and pinch-zoom
-  whatever the tool. Selecting something also puts an on-screen **Remove**
-  button in the floating options bar, joined by **Hinge** and **Swing** when the
-  selection includes a door, so editing what you've drawn never needs a
-  keyboard — and that bar is where further selection actions will land
+- 📱 **Touch controls** — drawing tools center on phones and wrap as needed.
+  Fit, Undo, and Redo sit at the bottom left, and project actions sit at the
+  bottom right. On the canvas, one finger runs the active tool and two
+  fingers pan and pinch-zoom. **Properties** provides **Remove** for a
+  selection and **Hinge** and **Swing** when a door is selected.
 - ⚡ Built with **Vite + React + TypeScript**
 
-Not yet: subtracting holes or islands from room areas, interior-face areas, stylus/Apple Pencil
-specifics, and a phone-width layout. See
+Not yet: subtracting holes or islands from room areas, interior-face areas,
+and stylus/Apple Pencil specifics. See
 [`docs/DECISIONS.md`](docs/DECISIONS.md) for scope notes.
 
 ---
@@ -152,7 +152,7 @@ Then open the printed local URL.
 | `npm run dev` | Start the Vite dev server |
 | `npm run build` | Type-check (`tsc -b`) and build for production |
 | `npm run preview` | Preview the production build locally |
-| `npm test` | Run the test suite once (Vitest, randomized order) |
+| `npm test` | Run Vitest in randomized order and the agent tests |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run lint` | Lint with Biome |
 | `npm run format` | Format with Biome (writes) |

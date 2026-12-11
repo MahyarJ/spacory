@@ -537,7 +537,7 @@ describe("ProjectActions — Export menu", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows PNG failures in the toolbar if the export dialog was dismissed", async () => {
+  it("keeps PNG failures inside the export dialog when dismissed during export", async () => {
     mockPngRasterizer();
     const encode = vi
       .mocked(HTMLCanvasElement.prototype.toBlob)
@@ -556,9 +556,7 @@ describe("ProjectActions — Export menu", () => {
 
     const [[finishEncoding]] = encode.mock.calls;
     await act(async () => finishEncoding(null));
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Couldn’t prepare the PNG. Try again or download the SVG.",
-    );
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(downloads).toHaveLength(0);
     expect(alert).not.toHaveBeenCalled();
 

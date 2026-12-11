@@ -37,8 +37,7 @@ keeping older images from overwriting newer copies.
 Copy and PNG feedback stays in the buttons. A loader replaces the action icon
 while each button is disabled, keeping the label and width stable. The loader
 stays static with reduced motion. Copy confirms success with **Copied**.
-PNG and copy errors share a non-blocking notice above the export actions.
-When an export fails after dismissal, the toolbar shows the notice.
+PNG and copy errors appear inside the export dialog.
 
 PNG reports progress during rasterization and encoding. SVG uses the markup
 already prepared for the preview. The browser handles saving each file after
@@ -86,13 +85,11 @@ text bounds and can select labels alongside walls and openings. Dragging
 a selected wall or label moves both together in one undo step. Openings follow
 their host walls, and the whole group uses wall snapping when walls are selected.
 
-## Keep measurement inputs compact with larger native tap areas
+## Measurement inputs use larger native controls on touch
 
-The floating options bar paints each measurement field at the toolbar's
-32 px control height. On coarse pointers, the native input is 44 px tall and
-centered over that frame so a tap in the extra area goes directly to the
-browser's text editor. Both the bar and the measurement form reserve space
-between wrapped rows for the overhang from adjacent targets.
+The measurement fields in Properties have a minimum control height of
+32 px. On coarse pointers, their native inputs have a minimum height of
+44 px, so the full tap area opens the browser's text editor.
 
 Touch taps within the bar let blur save the draft. Move stays in place until
 the next frame on blur so wrapping cannot redirect the click. Presses on the
@@ -671,9 +668,9 @@ form a new mid-span junction at an exact touch. The entered length and wall
 angle take precedence over snapping the resized endpoints to a nearby wall.
 When moving the stem of a T whose host is still one segment, preview and commit
 split the host at the original junction so both legs can follow the stem.
-If a host cannot split safely, the resize is blocked and the status explains
-that the selected move would disconnect a junction. Shortening an unsplit
-host past an existing T contact is blocked for the same reason.
+If a host cannot split safely, the resize is blocked to preserve the junction.
+Shortening an unsplit host past an existing T contact is blocked for the same
+reason.
 
 ## Wall length labels: counter-scaled text, short-wall threshold
 
@@ -703,40 +700,23 @@ LABEL_GAP_PX`: it clears the wall's *drawn edge* by a constant `LABEL_GAP_PX`
 (8px) at every zoom. (Inner units are screen pixels because the net scale inside
 the counter-scaled group is 1.)
 
-## Toolbar icons: all from lucide-react
+## Editor icons
 
-**Decision.** Use `lucide-react` (MIT, tree-shakeable) for every toolbar icon,
-including the floor-plan tools — Wall (`BrickWall`), Window (`Grid2x2`), Door
-(`DoorOpen`). Buttons keep their visible text label (icon + label, not
-icon-only). No in-house glyphs — lucide covers the domain tools well enough, so
-there's one consistent set and nothing to hand-maintain.
+Use `lucide-react` for standard editor icons, including Wall
+(`BrickWall`), Window (`Grid2x2`), and Door (`DoorOpen`). The Sink icon
+shares its shapes with the canvas symbol. Cabinets uses a custom glyph
+built with `createLucideIcon`. Icon buttons have accessible names.
 
-## Menus/overlays: hand-rolled behavior in `src/ui/`, no UI library (yet)
+## Menus and overlays use shared primitives
 
-**Decision.** The toolbar's menus are built in-house: `src/ui/Menu.tsx` owns
-the WAI-ARIA menu-button behavior (`aria-haspopup`/`aria-expanded` trigger,
-`role="menu"` popup of action or radio menu buttons, roving keyboard focus,
-dismissal on select / `Escape` / outside click / focus leave, focus back to the
-trigger on `Escape`). No UI-component dependency was added. The keyboard
-wrapping rules live in the pure, tested `src/ui/menuNavigation.ts`.
+`src/ui/Popover.tsx` uses the native Popover API to put overlays in the
+browser's top layer. It shares trigger rendering, placement, and dismissal
+between menus and Settings. It restores focus to the trigger on Escape
+and keeps keyboard events inside the open popover.
 
-**Why not a styled kit** (MUI/Chakra/Mantine). It brings its own theming and
-would fight the CSS Modules + `src/theme.css` CSS-variable styling used
-everywhere here, for a much larger dependency footprint than this app wants.
-
-**Why not a headless library yet** (Radix/Base UI, Ariakit, React Aria).
-Defensible in principle, premature now: before this change the app had exactly
-one wall options overlay (a plain absolutely-positioned `<div>` with no
-focus or dismissal logic), which isn't enough signal to pick an API and lock it
-in. Keeping the behavior behind the single `Menu` component means a later swap is
-one file, not every call site.
-
-**Tripwire for revisiting.** Adopt a headless behavior library (leading
-candidates Radix/Base UI or Ariakit — both unstyled, so the CSS Modules + theme
-variables stay) once a 2nd/3rd dismissable-overlay feature lands and the
-focus/dismissal logic would otherwise be hand-rolled again: e.g. an import-error
-dialog replacing the `window.alert` calls, item/wall context menus or property
-popovers, or toolbar tooltips.
+`src/ui/Menu.tsx` adds action and radio items, roving focus, and selection
+behavior. Its keyboard rules live in the tested `src/ui/menuNavigation.ts`.
+The shared primitives keep the existing CSS Modules and theme variables.
 
 ## Cmd/Ctrl+drag detaches a wall endpoint, resolving a junction by z-order
 
@@ -771,17 +751,15 @@ a selected wall is untouched.
 
 ## Component tests: jsdom per-file, not globally
 
-**Decision.** A handful of component tests (currently
-`src/features/toolbar/ProjectActions.test.tsx`) run under jsdom +
+**Decision.** Component tests such as `src/App.test.tsx` and
+`src/features/toolbar/ProjectActions.test.tsx` run under jsdom +
 `@testing-library/react`, opted into with a `// @vitest-environment jsdom`
 docblock. The Vitest default environment stays `node`.
 
-**Why.** Some behavior only exists once a component is wired up — that the Export
-menu really offers an "SVG" entry, and that selecting it hands a `.svg` blob to
-the download helper, can't be reached by testing a pure function. Rather than
-verify that by hand (which doesn't regress-guard), test it where it lives. Keeping
-jsdom per-file rather than global means the many pure geometry/io/history tests
-don't pay for a DOM they never touch.
+**Why.** The Export menu opens the image dialog, where choosing SVG
+hands a `.svg` blob to the download helper. Component tests verify that
+sequence through the rendered controls. Pure geometry, serialization, and
+history tests run without a DOM.
 
 ## Click-away commits an inline draft field via a document-capture pre-commit
 
@@ -813,47 +791,45 @@ shares one `parseDraft` validation, so an invalid draft is rejected identically.
 
 ## Responsive breakpoints and touch sizing
 
-Define width breakpoints in `src/theme.css` and expose the responsive values
-to CSS modules as custom properties. Floating bars use the same layout and
-button footprint at a given width across input devices. The shared `Button`
-and segmented controls reserve room for a 44px hit area. Icon buttons keep
-their square 32px appearance, and wrapped rows leave room for the hit area
-to extend above and below each button.
+Editor CSS modules switch to the phone layout below 768 px. Shared
+control sizing tokens live in `src/theme.css`. The shared `Button` extends
+its hit area to 44 px while icon buttons keep their 32 px appearance.
+Properties uses taller native inputs on coarse pointers.
 
 ## Floating editor controls
 
 The full viewport belongs to the canvas. The drawing tools sit beside the
-blue Spacory mark on desktop and center on phones. Project actions sit at
-the top right on desktop and join Fit and history in a shared wrapping row
-on phones. The mobile Import button retains its accessible name.
+blue Spacory mark on desktop. Project actions sit at the top right on
+desktop and the bottom right on phones. On phones, Import and Export use
+icons with accessible names to leave room for Fit, Undo, and Redo at the
+bottom left.
 
-The desktop hint sits below the drawing tools. The Properties panel sits at
-the bottom right, above the bottom action row on phones. It
-reads the active tool and selection and renders the relevant fields and
-actions for walls, openings, rooms, fixtures, labels, and groups. Activating
-a room by keyboard selects it and focuses the Room name field in the panel.
+The contextual hint sits below the drawing tools on desktop. Properties
+sits at the bottom right and moves above the project actions on phones. It
+reads the active tool and selection and shows the relevant fields and
+actions. Activating a room by keyboard selects it and focuses the Room name
+field in the panel.
 The field saves on Enter or when focus leaves. Leaving it blank clears the
 name. A canvas press commits the draft before a selection change can unmount
 the field. An invalid draft and its error stay visible while the field remains
-open.
-Only the control surfaces receive pointer events. The controls overlay
-the canvas, and their placement is independent of viewport geometry.
-Fit frames the plan using the canvas dimensions and geometric padding.
-It can lower the zoom floor on tall plans. Label editing reveals the
-draft and caret within the canvas and paints them on a pointer-transparent
-layer above the controls.
+open. Settings contains the theme and measurement preferences. Only the
+floating control surfaces receive pointer events. Fit frames the plan
+within the full canvas with geometric padding and can lower the zoom floor
+for tall plans. Label editing keeps the caret within the canvas. A caret
+beside a floating control can overlap it while editing continues.
 
-Structure, Openings, and Objects use split buttons. The icon activates the
-last-used tool in the family, and the chevron lists the available tools.
-Settings holds theme and measurement preferences. The expanded trigger
-and its popover keep keyboard events within the control.
+The drawing tools include direct buttons for Select, Pan, and Label.
+Structure groups Wall, Outline, and Stairs. Openings groups Door and
+Window. Objects groups Sink and Cabinets. Each family's icon activates its
+last-chosen tool, and its chevron opens the menu. The initial icons are
+Wall, Door, and Sink. The drawing tools center and wrap as needed on phones.
 
-Space temporarily enables drag-to-pan, including after a toolbar button gains
+Space temporarily enables drag-to-pan, including after a drawing tool gains
 focus. Space by itself can still activate a focused button. Ordinary wheel
 events pan the canvas.
 Modified wheel events and trackpad pinch zoom about the pointer. Touchscreen
-pinch retains the existing two-pointer path. The zoom percentage, zoom
-buttons, and Fit provide visible viewport controls.
+pinch retains the existing two-pointer path. Canvas controls show Fit and
+history on phones, with zoom buttons and the zoom percentage on desktop.
 
 ## Touch on the canvas: one finger drives the tool, two drive the viewport
 

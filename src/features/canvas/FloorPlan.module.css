@@ -67,16 +67,6 @@
   }
 }
 
-.labelDraft {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  /* Keep the active text and caret visible above the floating controls. */
-  z-index: 7;
-  pointer-events: none;
-}
-
 .labelCaret {
   animation: labelCaretBlink 1s step-end infinite;
 

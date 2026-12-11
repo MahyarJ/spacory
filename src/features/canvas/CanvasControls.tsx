@@ -5,11 +5,11 @@ import { ICON_SIZE } from "@ui/constants";
 import { FloatingBar } from "@ui/FloatingBar";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
-import styles from "./BottomControls.module.css";
+import styles from "./CanvasControls.module.css";
 
 const ZOOM_STEP = 1.25;
 
-export function BottomControls() {
+export function CanvasControls() {
   const view = useApp((s) => s.view);
   const undo = useApp((s) => s.undo);
   const redo = useApp((s) => s.redo);
@@ -29,7 +29,7 @@ export function BottomControls() {
   };
 
   return (
-    <div className={styles.bottomControls}>
+    <div className={styles.canvasControls}>
       <FloatingBar aria-label="Canvas view">
         <IconButton
           className={styles.zoomOut}

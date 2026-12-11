@@ -39,7 +39,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../../App";
 import { mockPopover } from "../../test/mockPopover";
-import { BottomControls } from "./BottomControls";
+import { CanvasControls } from "./CanvasControls";
 import { FloorPlan } from "./FloorPlan";
 
 mockPopover();
@@ -180,7 +180,7 @@ describe("FloorPlan touch gestures", () => {
   const setupEditor = (options?: Parameters<typeof setup>[0]) =>
     setup(options, App);
   const labelDraft = () =>
-    canvas.parentElement!.querySelector('svg[data-layer="label-edit-preview"]');
+    canvas.querySelector('[data-layer="label-edit-preview"]');
 
   /** press / drag / lift / cancel a single contact by id, in client pixels. */
   const down = (
@@ -431,7 +431,7 @@ describe("FloorPlan touch gestures", () => {
 
   it("keeps the first cabinet point through a zoom between clicks", () => {
     setup({ tool: "cabinets" });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const pointer = { pointerType: "mouse" };
     down(1, 200, 200, pointer);
@@ -2184,7 +2184,7 @@ describe("FloorPlan touch gestures", () => {
       width: 400,
     };
     setup({ plan: { ...enclosedPlan(), stairs: [stair] } });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
     const { scale, panX, panY } = view();
@@ -3027,7 +3027,7 @@ describe("FloorPlan touch gestures", () => {
       outdoorOutlines: [outline],
     };
     setup({ tool: "select", plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     const line = () => canvas.querySelector('[data-outline-id="terrace"]');
     const button = (name: string) => screen.getByRole("button", { name });
     // Touch grabs the polygon's closing edge. Mouse uses the exposed vertical edge.
@@ -3142,7 +3142,7 @@ describe("FloorPlan touch gestures", () => {
       up(2, 740, 540);
       expect(view()).not.toEqual(DEFAULT_VIEW);
     } else {
-      render(<BottomControls />);
+      render(<CanvasControls />);
       act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
       expect(view()).not.toEqual(DEFAULT_VIEW);
@@ -3225,7 +3225,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 400, height: 300 }));
     const clickFit = () =>
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
@@ -3260,7 +3260,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...enclosedPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const clickFit = () =>
       fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
@@ -3582,7 +3582,7 @@ describe("FloorPlan touch gestures", () => {
     ];
     plan.outdoorOutlines = outlines;
     setup({ tool: "select", plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     render(<PropertiesPanel />);
     const selected = () => useApp.getState();
     const expectTranslation = (dx: number, dy: number) => {
@@ -3786,7 +3786,7 @@ describe("FloorPlan touch gestures", () => {
       tool: "select",
       plan: { ...createInitialPlan(), outdoorOutlines: [outline] },
     });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     const points = () =>
       canvas
@@ -3965,7 +3965,7 @@ describe("FloorPlan touch gestures", () => {
     expect(draftGraphic()?.textContent).toBe("Terrace");
     expect(draftGraphic()?.getAttribute("text-anchor")).toBe("start");
     expect(draftGraphic()?.parentElement?.getAttribute("transform")).toBe(
-      "translate(150 100) scale(0.25)",
+      "translate(600 400)",
     );
     fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     expect(useApp.getState().plan.labels).toBeUndefined();
@@ -3988,7 +3988,7 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.keyDown(placed, { key: "Enter" });
     expect(graphic()?.outerHTML).toBe(draft);
     expect(graphic()?.parentElement?.getAttribute("transform")).toBe(
-      "translate(600 400)",
+      draftPosition,
     );
     expect(view()).toEqual(draftView);
     act(() => useApp.getState().undo());
@@ -4103,29 +4103,31 @@ describe("FloorPlan touch gestures", () => {
     expect(view()).toEqual(endView);
   });
 
-  it("reveals a label draft placed near the top edge of the canvas", () => {
+  it("reveals and saves a label placed near the top edge of the canvas", () => {
     setupEditor({ tool: "label" });
     act(() => useApp.getState().setCanvasSize({ width: 300, height: 200 }));
 
     down(1, 100, 5);
     up(1, 100, 5);
-    fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
-      target: { value: "Roof" },
-    });
+    const field = screen.getByRole("textbox", { name: "Label text" });
+    fireEvent.change(field, { target: { value: "Roof" } });
 
-    const caret = labelDraft()?.querySelector("line");
-    expect(caret).toBeTruthy();
-    expect(labelDraft()?.parentElement).toBe(canvas.parentElement);
+    const caret = labelDraft()!.querySelector("line")!;
     expect(
-      5 + Number(caret?.getAttribute("y1")) + view().panY,
+      5 + Number(caret.getAttribute("y1")) + view().panY,
     ).toBeGreaterThanOrEqual(0);
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(useApp.getState().plan.labels?.[0]).toMatchObject({
+      position: { x: 100, y: 5 },
+      text: "Roof",
+    });
   });
 
   it.each([
     { y: 5, height: 420 },
     { y: 415, height: 420 },
     { y: 195, height: 200 },
-  ])("reveals the full caret at 600% (y=$y, canvas height=$height)", ({
+  ])("reveals the full caret within the canvas at 600% (y=$y, height=$height)", ({
     y,
     height,
   }) => {
@@ -4184,7 +4186,7 @@ describe("FloorPlan touch gestures", () => {
     const field = screen.getByRole("textbox", { name: "Label text" });
     const draft = labelDraft()!.querySelector("text")!;
     expect(draft.parentElement?.getAttribute("transform")).toBe(
-      "translate(500 300) scale(1)",
+      "translate(500 300)",
     );
     fireEvent.change(field, { target: { value: "Longer label" } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -4228,7 +4230,7 @@ describe("FloorPlan touch gestures", () => {
 
   it("discards an endpoint drag when Redo reapplies a plan change", () => {
     setup({ tool: "select", plan: cornerPlan() });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     const original = walls();
     const added = wall(0, 350, 400, 350, "w3");
     act(() => useApp.getState().addWall(added));
@@ -5357,7 +5359,7 @@ describe("FloorPlan touch gestures", () => {
       ],
     };
     setup({ plan });
-    render(<BottomControls />);
+    render(<CanvasControls />);
     act(() => useApp.getState().setCanvasSize({ width: 800, height: 600 }));
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
     const { scale, panX, panY } = view();

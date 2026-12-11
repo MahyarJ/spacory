@@ -291,8 +291,6 @@ function ExportImageDialog({
 export function ProjectActions() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [imagePlan, setImagePlan] = useState<Plan | null>(null);
-  // Export work can finish after the dialog is dismissed. Keep its errors
-  // available in the toolbar when there is no open dialog to display them.
   const [exportError, setExportError] = useState("");
   const pngInFlight = useRef(false);
   const [preparingPng, setPreparingPng] = useState(false);
@@ -371,7 +369,7 @@ export function ProjectActions() {
         onClick={onImportClick}
       >
         <FolderOpen size={ICON_SIZE} aria-hidden="true" />
-        <span className={styles.importLabel}>Import</span>
+        <span>Import</span>
       </Button>
       <Menu
         label="Export"
@@ -394,10 +392,6 @@ export function ProjectActions() {
             onSelect: onExport,
           },
         ]}
-      />
-      <ErrorNotice
-        className={styles.exportError}
-        message={imagePlan ? "" : exportError}
       />
       {imagePlan && (
         <ExportImageDialog

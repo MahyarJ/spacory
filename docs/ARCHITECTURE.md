@@ -21,6 +21,7 @@ src/
     io.ts              # JSON serialize + validate (import/export + persistence)
     theming.ts         # theme mode persistence + <html> attribute
     selection.ts       # small selection-state helpers
+    viewport.ts        # canvas pan, zoom, Fit, and label reveal
   geometry/            # pure math, no React
     wall.ts            # wall length/angle/direction, point projection
     junction.ts        # wall mitering + junction core fills
@@ -28,9 +29,10 @@ src/
     rect.ts            # rect + segment/rect intersection (marquee)
     snap.ts            # grid snapping + screen↔world transform
   features/
-    canvas/            # the SVG editor and its layers
-    toolbar/           # tool buttons, wall options, theme switch, import/export
+    canvas/            # FloorPlan, SVG layers, and CanvasControls
+    toolbar/           # DrawingTools, ProjectActions, Settings, and Properties
   ui/                  # shared presentational primitives, no app knowledge
+    Popover.tsx        # native top-layer presentation, placement, and dismissal
     Menu.tsx           # generic menu-button (WAI-ARIA menu pattern)
     menuNavigation.ts  # pure roving-focus/key-mapping rules for Menu
   main.tsx, App.tsx, theme.css
@@ -40,15 +42,18 @@ src/
 
 A document is a `Plan`:
 
-- `meta` — name, timestamps, `units` (default `cm`), `gridSize`.
+- `meta` — name, timestamps, `measurementSystem` (metric by default), and
+  `gridSize`.
 - `walls: Wall[]` — each a centerline segment `a`–`b` plus `thickness`.
 - `items: Item[]` — doors/windows, a discriminated union on `type`. An item is
   **attached to a wall** by id + offset along it (`wallAttach`), not by absolute
   coordinates, so it follows the wall when the wall moves.
+- Optional collections store room names, labels, wall-mounted fixtures,
+  outlines, stairs, and cabinet runs.
 
-Coordinates are plain numbers in the plan's units (cm). There is no separate
-"model space" vs "cm" — the canvas renders plan units directly under a view
-transform.
+Coordinates are stored in centimeters. The measurement system controls
+display and input conversion. The canvas renders plan coordinates through
+the current view transform.
 
 ## State (`app/store.ts`)
 
@@ -100,6 +105,15 @@ Pointer position is converted screen→world via `snap.ts`
 (`applyInverseViewTransform`); the pointer is captured on the `<svg>` itself so a
 re-rendering child can't drop a drag.
 
+### Editor controls
+
+`App.tsx` renders the full-size `FloorPlan` alongside independent overlays.
+`DrawingTools` owns the tool buttons, family menus, and contextual hint.
+`ProjectActions` holds Import, Export, and Settings. `PropertiesPanel`
+shows fields and actions for the active tool or selection at the bottom
+right. `CanvasControls` provides Fit, zoom, Undo, and Redo at the bottom left.
+Fit and inline label reveal use the dimensions reported by `FloorPlan`.
+
 ## Geometry (`src/geometry`)
 
 Pure functions, each unit-tested. The notable one is **`junction.ts`**: walls are
@@ -110,8 +124,8 @@ replaced the old "cover cap" approach.
 
 ## Tooling
 
-- **Vitest** (`*.test.ts`, randomized order) for the pure modules, plus a few
-  component tests (`*.test.tsx`) that opt into jsdom +
-  `@testing-library/react` per file — see `DECISIONS.md`.
+- **Vitest** runs app tests in randomized order. Component tests opt into
+  jsdom and `@testing-library/react` per file. The agent suite uses
+  `node:test`.
 - **Biome** for lint + format (`biome.json`).
 - **GitHub Actions**: `biome ci` → `tsc -b` → `npm test` on push/PR to `main`.

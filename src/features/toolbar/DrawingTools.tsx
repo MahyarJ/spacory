@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import styles from "./DrawingTools.module.css";
+import { HintBar } from "./HintBar";
 
 type DrawingTool = {
   tool: Tool;
@@ -115,17 +116,29 @@ function ToolPicker({ label, tools }: { label: string; tools: ToolFamily }) {
   );
 }
 
-export function DrawingTools({ className }: { className?: string }) {
+export function DrawingTools() {
   return (
-    <FloatingBar aria-label="Drawing tools" className={className}>
-      <ToolButton tool="select" label="Select" icon={MousePointer2} />
-      <ToolButton tool="pan" label="Pan" icon={Hand} />
+    <div className={styles.drawingTools}>
+      <div className={styles.editorTools}>
+        <h1 className={styles.wordmark} aria-label="Spacory">
+          S
+        </h1>
+        <div className={styles.drawing}>
+          <FloatingBar aria-label="Drawing tools" className={styles.tools}>
+            <ToolButton tool="select" label="Select" icon={MousePointer2} />
+            <ToolButton tool="pan" label="Pan" icon={Hand} />
 
-      <ToolPicker label="Structure" tools={structureTools} />
-      <ToolPicker label="Openings" tools={openingTools} />
-      <ToolPicker label="Objects" tools={objectTools} />
+            <ToolPicker label="Structure" tools={structureTools} />
+            <ToolPicker label="Openings" tools={openingTools} />
+            <ToolPicker label="Objects" tools={objectTools} />
 
-      <ToolButton tool="label" label="Label" icon={Type} />
-    </FloatingBar>
+            <ToolButton tool="label" label="Label" icon={Type} />
+          </FloatingBar>
+          <div className={styles.hint}>
+            <HintBar />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

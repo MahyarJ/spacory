@@ -1,4 +1,7 @@
-.bottomControls {
+.canvasControls {
+  position: absolute;
+  z-index: 5;
+  inset: auto var(--sp-toolbar-padding-x) var(--sp-toolbar-padding-x);
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--sp-toolbar-gap) + 1px) var(--sp-toolbar-gap);
@@ -6,7 +9,7 @@
   pointer-events: none;
 }
 
-.bottomControls > * {
+.canvasControls > * {
   flex: none;
 }
 

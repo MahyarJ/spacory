@@ -16,7 +16,7 @@ Goal: easy floor-plan creation for non-CAD users.
 
 ```bash
 npm run dev          # dev server
-npm test             # Vitest (randomized order)
+npm test             # Vitest (randomized order) and agent tests
 npm run check        # Biome lint + format + import-organize (read-only)
 npm run check:fix    # apply Biome's safe fixes
 npx tsc -b           # type-check

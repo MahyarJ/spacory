@@ -28,7 +28,7 @@ import { RoomNameOptions } from "./RoomNameOptions";
 import { StairDrawOptions } from "./StairDrawOptions";
 import { StairOptions } from "./StairOptions";
 import { ThicknessOptions } from "./ThicknessOptions";
-import { WallResizeControls, WallResizeStatus } from "./WallResizeControls";
+import { WallResizeControls } from "./WallResizeControls";
 
 export function PropertiesPanel() {
   const tool = useApp((s) => s.tool);
@@ -256,7 +256,6 @@ export function PropertiesPanel() {
             </small>
           )}
         </div>
-        {selectedWall && <WallResizeStatus />}
       </section>
     </FloatingBar>
   );

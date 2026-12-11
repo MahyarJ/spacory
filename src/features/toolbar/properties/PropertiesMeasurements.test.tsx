@@ -192,11 +192,12 @@ describe("PropertiesPanel — click-away commits the typed value", () => {
 });
 
 describe("PropertiesPanel — resize preview", () => {
-  it("explains a blocked junction and previews a resize when the free end is chosen", () => {
-    useApp.getState().loadPlan({
+  it("blocks a resize that would disconnect a junction and previews a free-end resize", () => {
+    const plan = {
       ...cornerPlan(),
       walls: [wall(0, 0, 400, 0, "host"), wall(0.5, 0, 0.5, 200, "stem")],
-    });
+    };
+    useApp.getState().loadPlan(plan);
     useApp.getState().selectWall("stem");
     const { container } = render(
       <>
@@ -208,17 +209,15 @@ describe("PropertiesPanel — resize preview", () => {
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "150" } });
     fireEvent.click(screen.getByRole("button", { name: "Top" }));
-    expect(screen.getByRole("status").textContent).toBe(
-      "This resize would disconnect a junction.",
-    );
+    expect(screen.queryByRole("status")).toBeNull();
     expect(
       container.querySelector('[data-layer="wall-resize-preview"]'),
     ).toBeNull();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(useApp.getState().plan.walls).toEqual(plan.walls);
 
+    fireEvent.change(input, { target: { value: "150" } });
     fireEvent.click(screen.getByRole("button", { name: "Bottom" }));
-    expect(screen.getByRole("status").textContent).toBe(
-      "Shrink by 50 cm at the bottom end (200 cm → 150 cm)",
-    );
     expect(
       container.querySelector('[data-layer="wall-resize-preview"] polygon'),
     ).toBeTruthy();
@@ -257,15 +256,13 @@ describe("PropertiesPanel — resize preview", () => {
     const { container, input, setDraft, preview } = setup();
     const before = useApp.getState().plan;
     const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
-    const status = screen.getByRole("status");
-    const bar = status.previousElementSibling;
-    expect(bar?.contains(input)).toBe(true);
-    expect(bar?.contains(screen.getByRole("button", { name: "Remove" }))).toBe(
+    const panel = screen.getByRole("region", { name: "Properties" });
+    expect(panel.contains(input)).toBe(true);
+    expect(panel.contains(screen.getByRole("button", { name: "Remove" }))).toBe(
       true,
     );
-    expect(bar?.querySelectorAll("input")).toHaveLength(1);
+    expect(panel.querySelectorAll("input")).toHaveLength(1);
     expect(screen.queryByRole("group", { name: "Move" })).toBeNull();
-    expect(status.textContent).toBe("");
     act(() => input.focus());
     expect(preview()?.querySelectorAll("path")).toHaveLength(2);
     expect(preview()?.querySelectorAll("polygon")).toHaveLength(0);
@@ -274,9 +271,6 @@ describe("PropertiesPanel — resize preview", () => {
     ).toBeTruthy();
 
     setDraft("500");
-    expect(status.textContent).toBe(
-      "Grow by 100 cm across both ends (400 cm → 500 cm)",
-    );
     expect(
       Array.from(
         preview()!.querySelectorAll("polygon"),
@@ -302,9 +296,6 @@ describe("PropertiesPanel — resize preview", () => {
     expect(useApp.getState().plan).toBe(before);
     expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
     expect(preview()?.querySelectorAll("path")).toHaveLength(1);
-    expect(screen.getByRole("status").textContent).toBe(
-      "Grow by 100 cm at the right end (400 cm → 500 cm)",
-    );
     expect(preview()?.querySelector('[data-wall-id="left"]')).toBeNull();
     const rightPreview = preview()
       ?.querySelector('[data-wall-id="right"]')
@@ -316,7 +307,6 @@ describe("PropertiesPanel — resize preview", () => {
     expect(useApp.getState().plan.walls[0]).toEqual(
       wall(0, 0, 500, 0, "bottom"),
     );
-    expect(status.textContent).toBe("");
     expect(
       container
         .querySelectorAll('[data-layer="walls"] polygon')[1]
@@ -345,16 +335,13 @@ describe("PropertiesPanel — resize preview", () => {
         ?.getAttribute("transform"),
     ).toContain("rotate(180)");
     setDraft("0");
-    expect(screen.getByRole("status").textContent).toBe("");
     expect(preview()?.querySelectorAll("polygon")).toHaveLength(0);
     expect(preview()?.querySelectorAll("path")).toHaveLength(2);
     setDraft("350");
     const moveRight = screen.getByRole("button", { name: "Right" });
     act(() => moveRight.focus());
     fireEvent.click(moveRight);
-    expect(screen.getByRole("status").textContent).toBe(
-      "Shrink by 50 cm at the right end (400 cm → 350 cm)",
-    );
+    expect(moveRight.getAttribute("aria-pressed")).toBe("true");
     fireEvent.keyDown(moveRight, { key: "Escape" });
 
     expect(preview()).toBeNull();
@@ -382,9 +369,7 @@ describe("PropertiesPanel — resize preview", () => {
     expect(screen.getByRole("button", { name: "Top" })).toBeTruthy();
     act(() => moveBottom.focus());
     fireEvent.click(moveBottom);
-    expect(screen.getByRole("status").textContent).toBe(
-      "Grow by 100 cm at the bottom end (300 cm → 400 cm)",
-    );
+    expect(moveBottom.getAttribute("aria-pressed")).toBe("true");
     act(() => screen.getByRole("button", { name: "Remove" }).focus());
     expect(useApp.getState().plan.walls[3]).toEqual(wall(0, 400, 0, 0, "left"));
     await waitFor(() => expect(preview()).toBeNull());

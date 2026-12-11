@@ -5,9 +5,8 @@
   z-index: 6;
 
   @media (width < 768px) {
-    position: relative;
-    inset: auto;
-    margin-inline-start: auto;
+    top: unset;
+    bottom: var(--sp-toolbar-padding-x);
   }
 }
 
@@ -16,21 +15,7 @@
   height: 16px;
 }
 
-.exportError {
-  position: absolute;
-  z-index: 9;
-  inset-block-start: calc(100% + 0.5rem);
-  inset-inline-end: 0;
-  max-inline-size: 100%;
-  pointer-events: none;
-
-  @media (width < 768px) {
-    inset-block-start: auto;
-    inset-block-end: calc(100% + 0.5rem);
-  }
-}
-
-.importLabel {
+.trigger > span {
   @media (width < 768px) {
     display: none;
   }

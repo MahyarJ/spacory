@@ -5,37 +5,4 @@
   /* biome-ignore lint/suspicious/noDuplicateProperties: intentional fallback */
   height: 100dvh;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--sp-toolbar-padding-x);
-}
-
-.canvas {
-  position: absolute;
-  inset: 0;
-}
-
-.footer {
-  z-index: 5;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-toolbar-gap);
-  min-width: 0;
-  pointer-events: none;
-
-  @media (width < 768px) {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-}
-
-.footerActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: calc(var(--sp-toolbar-gap) + 4px) var(--sp-toolbar-gap);
-  min-width: 0;
 }
