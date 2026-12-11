@@ -1,17 +1,24 @@
 import { useApp } from "@app/store";
-import { MAX_SCALE, MIN_SCALE, zoomView } from "@app/viewport";
+import {
+  type CanvasViewport,
+  MAX_SCALE,
+  MIN_SCALE,
+  zoomView,
+} from "@app/viewport";
 import { Button, IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { FloatingBar } from "@ui/FloatingBar";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
-import { useRef } from "react";
 import styles from "./BottomControls.module.css";
 
 const ZOOM_STEP = 1.25;
 
-export function BottomControls() {
-  const controls = useRef<HTMLDivElement>(null);
+export function BottomControls({
+  getClearViewport,
+}: {
+  getClearViewport?: () => CanvasViewport | undefined;
+}) {
   const view = useApp((s) => s.view);
   const undo = useApp((s) => s.undo);
   const redo = useApp((s) => s.redo);
@@ -27,11 +34,11 @@ export function BottomControls() {
   };
 
   const fit = () => {
-    useApp.getState().fitView(createPlanLabelMeasurer());
+    useApp.getState().fitView(createPlanLabelMeasurer(), getClearViewport?.());
   };
 
   return (
-    <div ref={controls} className={styles.bottomControls}>
+    <div className={styles.bottomControls}>
       <FloatingBar aria-label="Canvas view">
         <IconButton
           className={styles.zoomOut}

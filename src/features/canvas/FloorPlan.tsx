@@ -16,6 +16,7 @@ import {
 import { useApp } from "@app/store";
 import {
   type CanvasPoint,
+  type CanvasViewport,
   computePinchView,
   type PinchAnchor,
 } from "@app/viewport";
@@ -217,7 +218,11 @@ function stairPressTravel(
   return Math.hypot(clientX - press.client.x, clientY - press.client.y);
 }
 
-export function FloorPlan() {
+export function FloorPlan({
+  getClearViewport,
+}: {
+  getClearViewport?: () => CanvasViewport | undefined;
+}) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const labelDraftLayer = useRef<SVGGElement>(null);
   const addWall = useApp((s) => s.addWall);
@@ -2320,6 +2325,7 @@ export function FloorPlan() {
           view={view}
           measure={measureLabel}
           previewLayer={labelDraftLayer.current}
+          getClearViewport={getClearViewport}
         />
       )}
     </>

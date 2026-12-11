@@ -59,7 +59,7 @@ it("fits a tall wall between the controls below the normal zoom floor", () => {
   state.loadPlan(planWith([wall("wall", 0, 0, 0, 1700)]));
   state.setCanvasSize({ width: 390, height: 420 });
 
-  state.fitView(undefined);
+  state.fitView(undefined, { width: 390, height: 266, top: 110 });
 
   const { scale, minScale, panY } = useApp.getState().view;
   expect(scale).toBeLessThan(MIN_SCALE);

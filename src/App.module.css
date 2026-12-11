@@ -5,4 +5,42 @@
   /* biome-ignore lint/suspicious/noDuplicateProperties: intentional fallback */
   height: 100dvh;
   overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: var(--sp-toolbar-padding-x);
+}
+
+.clearArea {
+  min-width: 0;
+}
+
+.canvas {
+  /* The grid reserves a clear area while the canvas fills the editor. */
+  position: absolute;
+  inset: 0;
+}
+
+.footer {
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-toolbar-gap);
+  min-width: 0;
+  pointer-events: none;
+
+  @media (width < 768px) {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+.footerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: calc(var(--sp-toolbar-gap) + 4px) var(--sp-toolbar-gap);
+  min-width: 0;
 }

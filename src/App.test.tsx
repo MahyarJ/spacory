@@ -107,7 +107,7 @@ describe("App shell", () => {
     expect(sink.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("focuses the room name field beneath the project actions", () => {
+  it("focuses the room name field in Properties", () => {
     const corners = [
       { x: 0, y: 0 },
       { x: 400, y: 0 },
@@ -128,12 +128,10 @@ describe("App shell", () => {
     const room = screen.getByRole("button", { name: "Room, 12 m²" });
     fireEvent.keyDown(room, { key: "Enter" });
 
-    const project = screen.getByRole("group", { name: "Project actions" });
     const properties = screen.getByRole("region", { name: "Properties" });
     const input = within(properties).getByRole("textbox", {
       name: "Room name",
     });
-    expect(project.parentElement?.contains(properties)).toBe(true);
     expect(document.activeElement).toBe(input);
   });
 
@@ -177,5 +175,34 @@ describe("App shell", () => {
     fireEvent.keyDown(light, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(document.activeElement).toBe(settings);
+  });
+
+  it("keeps Delete inside the expanded Settings button and panel", () => {
+    const state = useApp.getState();
+    const wall = {
+      id: "wall",
+      a: { x: 0, y: 0 },
+      b: { x: 200, y: 0 },
+      thickness: 10,
+    };
+    state.loadPlan({ ...createInitialPlan(), walls: [wall] });
+    state.selectWall(wall.id);
+    render(<App />);
+
+    const settings = screen.getByRole("button", { name: "Settings" });
+    settings.focus();
+    fireEvent.click(settings);
+    expect(settings.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(settings, { key: "Delete" });
+
+    const panel = screen.getByRole("dialog", { name: "Settings" });
+    const light = within(panel).getByRole("button", { name: "Light" });
+    light.focus();
+    fireEvent.keyDown(light, { key: "Delete" });
+    expect(useApp.getState().plan.walls).toEqual([wall]);
+
+    fireEvent.keyDown(light, { key: "Escape" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(useApp.getState().plan.walls).toEqual([]);
   });
 });

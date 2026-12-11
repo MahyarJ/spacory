@@ -116,8 +116,10 @@ connected room structures.
   Pan tool. Zoom with pinch, Cmd/Ctrl+wheel, or the zoom buttons. **Fit** frames
   the plan between the floating controls.
 - 🎨 **Theming** — dark / light / system, via CSS variables
-- 📱 **Tablet-ready** — the toolbar and app shell adapt to tablet viewport
-  widths (the toolbar wraps instead of clipping its controls) and every control
+- 📱 **Touch-ready** — the drawing toolbar centers on phones. Fit, history,
+  and project actions share the bottom of the screen and wrap when space is
+  tight. Open the **Structure**, **Openings**, or **Objects** menu to pick
+  a tool. The button next to each menu activates its last-used tool. Every control
   is a comfortable touch target on a touch screen. On the canvas, one finger runs
   the active tool (draw, place, select, drag) and two fingers pan and pinch-zoom
   whatever the tool. Selecting something also puts an on-screen **Remove**

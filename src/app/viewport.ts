@@ -35,6 +35,13 @@ export function clampScale(scale: number, minScale = MIN_SCALE): number {
 export const FIT_PADDING = 0.05;
 const LABEL_DRAFT_INSET = 16;
 
+/** A clear span of the canvas in CSS pixels, relative to its top edge. */
+export interface CanvasViewport {
+  width: number;
+  height: number;
+  top?: number;
+}
+
 /**
  * Compute the viewport that frames a content bounding box within a canvas of the
  * given pixel size: zoom so the box (plus a small margin) fits, then center it
@@ -46,7 +53,7 @@ const LABEL_DRAFT_INSET = 16;
  */
 export function computeFitView(
   bounds: Bounds | null,
-  viewport: { width: number; height: number },
+  viewport: CanvasViewport,
   padding = FIT_PADDING,
   minScale = MIN_SCALE,
 ): ViewState {
@@ -75,7 +82,7 @@ export function computeFitView(
   return {
     scale,
     panX: viewport.width / 2 - centerX * scale,
-    panY: viewport.height / 2 - centerY * scale,
+    panY: (viewport.top ?? 0) + viewport.height / 2 - centerY * scale,
     ...(scale < MIN_SCALE ? { minScale: scale } : {}),
   };
 }
@@ -83,7 +90,7 @@ export function computeFitView(
 /** Reveal world-space draft bounds, following the caret when the line cannot fit. */
 export function revealLabelDraft(
   view: ViewState,
-  viewport: { width: number; height: number },
+  viewport: CanvasViewport,
   bounds: Bounds,
   caret: Bounds,
 ): ViewState {
@@ -94,6 +101,7 @@ export function revealLabelDraft(
     max: number,
     focus: { min: number; max: number },
     size: number,
+    start = 0,
   ) => {
     if (max - min > size) {
       min = focus.min;
@@ -101,11 +109,11 @@ export function revealLabelDraft(
     }
     const freeSpace = size - (max - min);
     // Center the caret when even the fallback exceeds the viewport.
-    if (freeSpace < 0) return freeSpace / 2 - min;
+    if (freeSpace < 0) return start + freeSpace / 2 - min;
 
     const inset = Math.min(LABEL_DRAFT_INSET, size / 4, freeSpace / 2);
-    if (min < inset) return inset - min;
-    if (max > size - inset) return size - inset - max;
+    if (min < start + inset) return start + inset - min;
+    if (max > start + size - inset) return start + size - inset - max;
     return 0;
   };
 
@@ -121,6 +129,7 @@ export function revealLabelDraft(
     bounds.maxY * scale + panY,
     { min: caret.minY * scale + panY, max: caret.maxY * scale + panY },
     viewport.height,
+    viewport.top,
   );
   if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return view;
   return { ...view, panX: panX + dx, panY: panY + dy };

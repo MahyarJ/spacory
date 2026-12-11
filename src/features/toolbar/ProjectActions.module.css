@@ -5,8 +5,9 @@
   z-index: 6;
 
   @media (width < 768px) {
-    top: unset;
-    bottom: var(--sp-toolbar-padding-x);
+    position: relative;
+    inset: auto;
+    margin-inline-start: auto;
   }
 }
 
@@ -22,6 +23,11 @@
   inset-inline-end: 0;
   max-inline-size: 100%;
   pointer-events: none;
+
+  @media (width < 768px) {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 0.5rem);
+  }
 }
 
 .importLabel {

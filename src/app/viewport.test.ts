@@ -51,13 +51,10 @@ describe("clampScale", () => {
   });
 });
 
-it("frames content between the floating controls when Fit receives insets", () => {
+it("frames content in the clear span between the floating controls", () => {
   const view = computeFitView(
     { minX: 0, minY: 0, maxX: 50, maxY: 500 },
-    { width: 320, height: 600 },
-    undefined,
-    undefined,
-    { top: 150, bottom: 80 },
+    { width: 320, height: 370, top: 150 },
   );
 
   expect(view.panY).toBeGreaterThan(150);

@@ -364,7 +364,12 @@ export function ProjectActions() {
 
   return (
     <FloatingBar aria-label="Project actions" className={styles.projectActions}>
-      <Button variant="text" className={styles.trigger} onClick={onImportClick}>
+      <Button
+        variant="text"
+        className={styles.trigger}
+        aria-label="Import"
+        onClick={onImportClick}
+      >
         <FolderOpen size={ICON_SIZE} aria-hidden="true" />
         <span className={styles.importLabel}>Import</span>
       </Button>

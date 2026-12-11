@@ -1,7 +1,6 @@
 .toolbar {
-  position: absolute;
   z-index: 6;
-  inset: var(--sp-toolbar-padding-x) var(--sp-toolbar-padding-x) auto;
+  min-width: 0;
   pointer-events: none;
 }
 

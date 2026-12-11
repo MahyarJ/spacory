@@ -823,13 +823,12 @@ to extend above and below each button.
 ## Floating editor controls
 
 The full viewport belongs to the canvas. The drawing tools sit beside the
-blue Spacory mark. Project actions align to the right and wrap below that
-group when the bars need more room. Import and Export keep their icons and
-labels. Undo and Redo have a separate floating bar beside the zoom controls
-at the bottom left.
+blue Spacory mark on desktop and center on phones. Project actions sit at
+the top right on desktop and join Fit and history in a shared wrapping row
+on phones. The mobile Import button retains its accessible name.
 
-The contextual hint sits below the drawing tools. One Properties panel sits
-directly below the project actions and follows them when the bars wrap. It
+The desktop hint sits below the drawing tools. The Properties panel sits at
+the bottom right, above the bottom action row on phones. It
 reads the active tool and selection and renders the relevant fields and
 actions for walls, openings, rooms, fixtures, labels, and groups. Activating
 a room by keyboard selects it and focuses the Room name field in the panel.
@@ -837,21 +836,16 @@ The field saves on Enter or when focus leaves. Leaving it blank clears the
 name. A canvas press commits the draft before a selection change can unmount
 the field. An invalid draft and its error stay visible while the field remains
 open.
-An open project menu or Settings temporarily covers that space and hides
-the properties. The contextual controls and Settings use the same panel
-surface. Only the control surfaces receive pointer events. Fit frames the
-plan between the top and bottom controls and can lower the zoom floor to
-fit tall plans. Label editing uses the same clear area to keep the draft and
-caret visible.
+Only the control surfaces receive pointer events. The app grid reserves a
+row between the top and bottom controls. Fit and label editing measure
+that row to account for wrapping and contextual controls. Fit can lower
+the zoom floor on tall plans. Label editing pans the draft and caret into
+the same clear area.
 
-Door and Window are direct tools. Fixtures uses a split button with an icon
-that activates the last chosen fixture and a separate chevron that lists the
-available fixtures. The picker initially shows Sink. The 32px fixture button
-sits 2px from the 16px chevron. The 44px square fixture target and the 24 by
-44px chevron target extend toward the outside edges of the pair, leaving a
-gap between the two hit areas. Tools wrap as needed on phones. Import and
-Export stay visible beside Settings. The settings panel holds theme and
-measurement preferences.
+Structure, Openings, and Objects use split buttons. The icon activates the
+last-used tool in the family, and the chevron lists the available tools.
+Settings holds theme and measurement preferences. The expanded trigger
+and its popover keep keyboard events within the control.
 
 Space temporarily enables drag-to-pan, including after a toolbar button gains
 focus. Space by itself can still activate a focused button. Ordinary wheel

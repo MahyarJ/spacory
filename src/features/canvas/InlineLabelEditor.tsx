@@ -1,6 +1,10 @@
 import type { Point } from "@app/schema";
 import { useApp } from "@app/store";
-import { revealLabelDraft, type ViewState } from "@app/viewport";
+import {
+  type CanvasViewport,
+  revealLabelDraft,
+  type ViewState,
+} from "@app/viewport";
 import {
   type MeasurePlanLabel,
   PLAN_LABEL_FONT_FAMILY,
@@ -48,12 +52,14 @@ export function InlineLabelEditor({
   view,
   measure,
   previewLayer,
+  getClearViewport,
 }: {
   position: Point;
   text?: string;
   view: ViewState;
   measure?: MeasurePlanLabel;
   previewLayer: SVGGElement | null;
+  getClearViewport?: () => CanvasViewport | undefined;
 }) {
   const finishLabelEdit = useApp((state) => state.finishLabelEdit);
   const canvasSize = useApp((state) => state.canvasSize);
@@ -111,7 +117,7 @@ export function InlineLabelEditor({
     };
     const next = revealLabelDraft(
       view,
-      canvasSize,
+      getClearViewport?.() ?? canvasSize,
       {
         minX: Math.min(rect.x, caretX),
         minY: Math.min(rect.y, caret.minY),
@@ -126,6 +132,7 @@ export function InlineLabelEditor({
     canvasSize,
     descent,
     draft,
+    getClearViewport,
     measure,
     position,
     selection.index,

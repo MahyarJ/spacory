@@ -190,6 +190,8 @@ export function Popover({
         onKeyDown={(event) => {
           onTriggerKeyDown?.(event);
 
+          if (open) event.stopPropagation();
+
           if (!event.defaultPrevented) {
             dismissOnEscape(event);
           }
