@@ -114,7 +114,7 @@ connected room structures.
   Default export filenames use `floor-plan`.
 - 🧭 **Canvas** — pan with Space+drag, right-drag, scroll, two fingers, or the
   Pan tool. Zoom with pinch, Cmd/Ctrl+wheel, or the zoom buttons. **Fit** frames
-  the plan between the floating controls.
+  the plan inside the canvas with a small margin around it.
 - 🎨 **Theming** — dark / light / system, via CSS variables
 - 📱 **Touch-ready** — the drawing toolbar centers on phones. Fit, history,
   and project actions share the bottom of the screen and wrap when space is

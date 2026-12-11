@@ -108,7 +108,6 @@ import {
 } from "./theming";
 import { drawingThickness, type ThicknessPreset } from "./thickness";
 import {
-  type CanvasViewport,
   computeFitView,
   DEFAULT_VIEW,
   FIT_PADDING,
@@ -190,10 +189,10 @@ interface AppState {
   setView: (fn: (v: ViewState) => ViewState) => void;
   setCanvasSize: (size: { width: number; height: number }) => void;
   /**
-   * Frame the whole plan in the clear viewport with a small margin, or reset to
+   * Frame the whole plan in the canvas with a small margin, or reset to
    * DEFAULT_VIEW when empty. Routed through `setView` so the result autosaves.
    */
-  fitView: (measureLabel?: MeasurePlanLabel, viewport?: CanvasViewport) => void;
+  fitView: (measureLabel?: MeasurePlanLabel) => void;
   setIsPanning: (p: boolean) => void;
   currentWallThickness: number;
   wallThicknessPreset: ThicknessPreset | null;
@@ -1561,13 +1560,13 @@ export const useApp = create<AppState>((set, get) => ({
         ? {}
         : { canvasSize: size },
     ),
-  fitView: (measureLabel, viewport) => {
+  fitView: (measureLabel) => {
     const { liveDragItems, cancelLiveDrag } = get();
     if (liveDragItems) cancelLiveDrag();
     const { plan, canvasSize, setView } = get();
     const next = computeFitView(
       getPlanBounds(plan, measureLabel),
-      viewport ?? canvasSize,
+      canvasSize,
       FIT_PADDING,
       0,
     );

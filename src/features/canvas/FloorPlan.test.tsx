@@ -180,20 +180,6 @@ describe("FloorPlan touch gestures", () => {
   const setupEditor = (options?: Parameters<typeof setup>[0]) =>
     setup(options, App);
 
-  const mockCanvasLayout = (
-    width: number,
-    height: number,
-    clearTop: number,
-    clearBottom: number,
-  ) => {
-    const clearArea = canvas.parentElement!.parentElement!;
-    const app = clearArea.parentElement!;
-    app.getBoundingClientRect = () => new DOMRect(0, 0, width, height);
-    clearArea.getBoundingClientRect = () =>
-      new DOMRect(0, clearTop, width, clearBottom - clearTop);
-    act(() => useApp.getState().setCanvasSize({ width, height }));
-  };
-
   /** press / drag / lift / cancel a single contact by id, in client pixels. */
   const down = (
     id: number,
@@ -2163,18 +2149,19 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
-  it("fits a tall plan between the app shell's toolbar and bottom controls", () => {
+  it("fits a tall plan to the full canvas with geometric padding", () => {
     const plan = {
       ...createInitialPlan(),
       walls: [wall(0, 0, 0, 900, "tall")],
     };
     setupEditor({ tool: "select", plan });
-    mockCanvasLayout(320, 600, 85, 510);
+    act(() => useApp.getState().setCanvasSize({ width: 320, height: 600 }));
     fireEvent.click(screen.getByRole("button", { name: "Fit plan in view" }));
 
     const { scale, panY } = view();
-    expect(panY).toBeGreaterThan(85);
-    expect(panY + 900 * scale).toBeLessThan(510);
+    const { minY, maxY } = getPlanBounds(plan)!;
+    expect(minY * scale + panY).toBeCloseTo(30);
+    expect(maxY * scale + panY).toBeCloseTo(570);
   });
 
   it("fits a distant stair's full rotated footprint in the viewport", () => {
@@ -4105,12 +4092,12 @@ describe("FloorPlan touch gestures", () => {
     expect(view()).toEqual(endView);
   });
 
-  it("reveals a label draft placed immediately below the floating controls", () => {
+  it("reveals a label draft placed near the top edge of the canvas", () => {
     setupEditor({ tool: "label" });
-    mockCanvasLayout(300, 200, 44, 200);
+    act(() => useApp.getState().setCanvasSize({ width: 300, height: 200 }));
 
-    down(1, 100, 49);
-    up(1, 100, 49);
+    down(1, 100, 5);
+    up(1, 100, 5);
     fireEvent.change(screen.getByRole("textbox", { name: "Label text" }), {
       target: { value: "Roof" },
     });
@@ -4120,22 +4107,22 @@ describe("FloorPlan touch gestures", () => {
     );
     expect(caret).toBeTruthy();
     expect(
-      49 + Number(caret?.getAttribute("y1")) + view().panY,
-    ).toBeGreaterThanOrEqual(44);
+      5 + Number(caret?.getAttribute("y1")) + view().panY,
+    ).toBeGreaterThanOrEqual(0);
   });
 
   it.each([
-    { y: 115, clearBottom: 376 },
-    { y: 370, clearBottom: 376 },
-    { y: 115, clearBottom: 284 },
-  ])("reveals the full caret at 600% (y=$y, controls at $clearBottom)", ({
+    { y: 5, height: 420 },
+    { y: 415, height: 420 },
+    { y: 195, height: 200 },
+  ])("reveals the full caret at 600% (y=$y, canvas height=$height)", ({
     y,
-    clearBottom,
+    height,
   }) => {
     setupEditor({ tool: "label" });
-    mockCanvasLayout(390, 420, 110, clearBottom);
     const state = useApp.getState();
     act(() => {
+      state.setCanvasSize({ width: 390, height });
       state.setView(() => ({ ...DEFAULT_VIEW, scale: 6 }));
     });
 
@@ -4152,10 +4139,10 @@ describe("FloorPlan touch gestures", () => {
     expect(scale).toBe(6);
     expect(
       y + Number(caret.getAttribute("y1")) * scale + panY,
-    ).toBeGreaterThanOrEqual(110);
+    ).toBeGreaterThanOrEqual(0);
     expect(
       y + Number(caret.getAttribute("y2")) * scale + panY,
-    ).toBeLessThanOrEqual(clearBottom);
+    ).toBeLessThanOrEqual(height);
   });
 
   it("saves the current label and exits entry when switching to Select", () => {

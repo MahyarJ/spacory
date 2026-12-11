@@ -5,18 +5,13 @@
   /* biome-ignore lint/suspicious/noDuplicateProperties: intentional fallback */
   height: 100dvh;
   overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: var(--sp-toolbar-padding-x);
 }
 
-.clearArea {
-  min-width: 0;
-}
-
 .canvas {
-  /* The grid reserves a clear area while the canvas fills the editor. */
   position: absolute;
   inset: 0;
 }

@@ -836,11 +836,11 @@ The field saves on Enter or when focus leaves. Leaving it blank clears the
 name. A canvas press commits the draft before a selection change can unmount
 the field. An invalid draft and its error stay visible while the field remains
 open.
-Only the control surfaces receive pointer events. The app grid reserves a
-row between the top and bottom controls. Fit and label editing measure
-that row to account for wrapping and contextual controls. Fit can lower
-the zoom floor on tall plans. Label editing pans the draft and caret into
-the same clear area.
+Only the control surfaces receive pointer events. The controls overlay
+the canvas, and their placement is independent of viewport geometry.
+Fit frames the plan using the canvas dimensions and geometric padding.
+It can lower the zoom floor on tall plans. Label editing reveals the
+draft and caret within the canvas.
 
 Structure, Openings, and Objects use split buttons. The icon activates the
 last-used tool in the family, and the chevron lists the available tools.

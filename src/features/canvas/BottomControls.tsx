@@ -1,10 +1,5 @@
 import { useApp } from "@app/store";
-import {
-  type CanvasViewport,
-  MAX_SCALE,
-  MIN_SCALE,
-  zoomView,
-} from "@app/viewport";
+import { MAX_SCALE, MIN_SCALE, zoomView } from "@app/viewport";
 import { Button, IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { FloatingBar } from "@ui/FloatingBar";
@@ -14,11 +9,7 @@ import styles from "./BottomControls.module.css";
 
 const ZOOM_STEP = 1.25;
 
-export function BottomControls({
-  getClearViewport,
-}: {
-  getClearViewport?: () => CanvasViewport | undefined;
-}) {
+export function BottomControls() {
   const view = useApp((s) => s.view);
   const undo = useApp((s) => s.undo);
   const redo = useApp((s) => s.redo);
@@ -34,7 +25,7 @@ export function BottomControls({
   };
 
   const fit = () => {
-    useApp.getState().fitView(createPlanLabelMeasurer(), getClearViewport?.());
+    useApp.getState().fitView(createPlanLabelMeasurer());
   };
 
   return (
