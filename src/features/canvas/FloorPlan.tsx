@@ -5,7 +5,6 @@ import {
   type PlanLabel,
   type Point,
   type Staircase,
-  type Wall,
 } from "@app/schema";
 import {
   getFixtureLabelSelection,
@@ -105,7 +104,6 @@ import {
   getPointOnWall,
   getWallAngle,
   getWallLength,
-  MIN_WALL_LENGTH,
 } from "@geometry/wall";
 import { wallDimensions } from "@geometry/wallDimensions";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
@@ -1471,13 +1469,11 @@ export function FloorPlan() {
     if (tool === "wall") {
       const snapped = snapToGrid(world, plan.meta.gridSize);
       if (drawingWall) {
-        const w: Wall = {
-          id: uid("wall"),
+        addWall({
           a: drawingWall,
           b: snapped,
           thickness: useApp.getState().currentWallThickness,
-        };
-        if (getWallLength(w) >= MIN_WALL_LENGTH) addWall(w);
+        });
       }
       // chain wall drawing
       setDrawingWall(snapped);
@@ -1858,13 +1854,11 @@ export function FloorPlan() {
     if (dragging && drawingWall && tool === "wall") {
       const world = toWorld(e.clientX, e.clientY);
       const snapped = snapToGrid(world, plan.meta.gridSize);
-      const w: Wall = {
-        id: uid("wall"),
+      addWall({
         a: drawingWall,
         b: snapped,
         thickness: useApp.getState().currentWallThickness,
-      };
-      if (getWallLength(w) >= MIN_WALL_LENGTH) addWall(w);
+      });
       setDrawingWall(null);
       setDragging(false);
     }

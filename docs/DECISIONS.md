@@ -5,6 +5,21 @@ A lightweight log of notable decisions and the reasoning behind them, so the
 
 ---
 
+## Use native WebMCP at the editor boundary
+
+The editor registers two imperative tools through `document.modelContext`.
+One registration signal ties both tools to the editor mount. The adapter has a
+local type for the browser API and uses the browser's registration and cleanup
+directly. A framework helper would add a dependency for that lifecycle. A
+polyfill could supply a registry but connecting to a browser agent would still
+require native support. [WebMCP Community Group draft](https://webmachinelearning.github.io/webmcp/)
+and [browser implementation status](https://github.com/webmachinelearning/webmcp/blob/main/implementation-status.md).
+
+Canvas drawing and WebMCP use the same store action for wall creation and
+validation. The canvas resolves snapping before calling it. The tool passes
+world coordinates directly, then reports committed geometry so it reflects any
+welds or splits applied by the shared history path. [Tool contracts and verification](WEBMCP.md).
+
 ## Review handoffs use verified GitHub state
 
 The dispatcher advances after each verified runner result. A signed webhook
