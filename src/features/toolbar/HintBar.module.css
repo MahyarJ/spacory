@@ -3,6 +3,8 @@
   color: var(--sp-text-faint);
   font-size: 0.75rem;
   text-align: center;
+  inline-size: 100%;
+  contain: inline-size;
 
   kbd {
     background: var(--sp-grid);
@@ -11,13 +13,17 @@
     font-family: monospace;
     font-size: 0.85em;
   }
-}
 
-.hintbar .closeOutline {
-  display: flex;
-  width: max-content;
-  max-width: 100%;
-  min-height: var(--sp-touch-target);
-  margin: 4px auto 0;
-  pointer-events: auto;
+  :empty {
+    display: none;
+  }
+
+  .closeOutline {
+    display: flex;
+    width: max-content;
+    max-width: 100%;
+    min-height: var(--sp-touch-target);
+    margin: 4px auto 0;
+    pointer-events: auto;
+  }
 }

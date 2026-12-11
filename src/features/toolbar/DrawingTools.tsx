@@ -134,9 +134,7 @@ export function DrawingTools() {
 
             <ToolButton tool="label" label="Label" icon={Type} />
           </FloatingBar>
-          <div className={styles.hint}>
-            <HintBar />
-          </div>
+          <HintBar />
         </div>
       </div>
     </div>

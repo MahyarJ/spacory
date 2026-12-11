@@ -45,22 +45,6 @@
   max-width: 100%;
 }
 
-.hint {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  /* The palette determines the column width, even when the hint wraps. */
-  contain: inline-size;
-
-  @media (width < 768px) {
-    display: none;
-  }
-}
-
-.hint:empty {
-  display: none;
-}
-
 .toolPicker {
   --picker-outset: calc(
     (var(--sp-touch-target) - var(--sp-toolbar-button-height)) /
