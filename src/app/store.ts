@@ -104,7 +104,11 @@ import {
   THEME_KEY,
   type ThemeMode,
 } from "./theming";
-import { drawingThickness, type ThicknessPreset } from "./thickness";
+import {
+  drawingThickness,
+  MIN_WALL_THICKNESS,
+  type ThicknessPreset,
+} from "./thickness";
 import {
   computeFitView,
   DEFAULT_VIEW,
@@ -145,7 +149,9 @@ interface AppState {
   isPanning: boolean;
   setTool: (t: Tool) => void;
   setMeasurementSystem: (system: MeasurementSystem) => void;
-  addWall: (w: Wall) => void;
+  addWall: (
+    wall: Omit<Wall, "id"> & { id?: string },
+  ) => { ok: true; wallId: string } | { ok: false; error: string };
   outlineDraft: Point[];
   selectedOutlines: Set<string>;
   addOutlinePoint: (point: Point) => void;
@@ -1407,20 +1413,41 @@ export const useApp = create<AppState>((set, get) => ({
     }),
   setCurrentWallThickness: (t) => {
     if (!Number.isFinite(t)) return;
-    set({ currentWallThickness: Math.max(1, t), wallThicknessPreset: null });
+    set({
+      currentWallThickness: Math.max(MIN_WALL_THICKNESS, t),
+      wallThicknessPreset: null,
+    });
   },
   ...emptySelection(),
-  addWall: (w) => {
+  addWall: ({ a, b, thickness, id = uid("wall") }) => {
+    const state = get();
+    if (state.liveDragItems) {
+      return { ok: false, error: "Finish the current drag and try again." };
+    }
+    const length = getWallLength({ a, b });
+    if (!Number.isFinite(length) || length < MIN_WALL_LENGTH) {
+      return {
+        ok: false,
+        error: `Use finite endpoints at least ${MIN_WALL_LENGTH} cm apart.`,
+      };
+    }
+    if (!Number.isFinite(thickness) || thickness < MIN_WALL_THICKNESS) {
+      return {
+        ok: false,
+        error: `Use a finite thickness of at least ${MIN_WALL_THICKNESS} cm.`,
+      };
+    }
     const next: Plan = {
-      ...get().plan,
-      walls: [...get().plan.walls, w],
-      meta: { ...get().plan.meta, updatedAt: new Date().toISOString() },
+      ...state.plan,
+      walls: [...state.plan.walls, { id, a, b, thickness }],
+      meta: { ...state.plan.meta, updatedAt: new Date().toISOString() },
     };
     // A drawn wall passing within `thickness / 2` of a selected junction welds
     // that junction onto the new wall's centreline, so the selection has to
     // follow it. Neither switching to the wall tool nor drawing clears a
     // connection-point selection, so this is reachable.
-    set(commit(next, get()));
+    set(commit(next, state));
+    return { ok: true, wallId: id };
   },
   addItem: (i) => {
     const next: Plan = {

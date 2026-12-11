@@ -189,6 +189,8 @@ Then open the printed local URL.
 
 ## 📚 Documentation
 
+- [Experimental WebMCP](docs/WEBMCP.md) — inspect the active plan and add walls
+  through a compatible browser. Includes tool contracts and a room walkthrough.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the app is structured, the
   data model, and how the geometry / history / persistence work.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — key design decisions and the

@@ -3,6 +3,8 @@ import type { MeasurementSystem } from "./schema";
 
 export type ThicknessPreset = "standard" | "thick" | "heavy";
 
+export const MIN_WALL_THICKNESS = 1;
+
 export const THICKNESS_PRESETS = {
   metric: [
     { id: "standard", cm: 10, label: "10 cm" },

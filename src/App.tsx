@@ -3,9 +3,13 @@ import { FloorPlan } from "@features/canvas/FloorPlan";
 import { DrawingTools } from "@features/toolbar/DrawingTools";
 import { ProjectActions } from "@features/toolbar/ProjectActions";
 import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
+import { registerPlanTools } from "@features/webmcp/planTools";
+import { useEffect } from "react";
 import styles from "./App.module.css";
 
 export default function App() {
+  useEffect(registerPlanTools, []);
+
   return (
     <div className={styles.app}>
       <DrawingTools />
