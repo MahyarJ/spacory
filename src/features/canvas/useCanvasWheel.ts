@@ -19,6 +19,7 @@ export function useCanvasWheel(
   useEffect(() => {
     const svg = svgRef.current!;
     const { setView } = useApp.getState();
+    const isMac = navigator.platform.startsWith("Mac");
     let trackpadPinch: { view: ViewState; anchor: CanvasPoint } | null = null;
     let controlHeld = false;
 
@@ -43,9 +44,10 @@ export function useCanvasWheel(
 
       if (event.ctrlKey || event.metaKey) {
         const anchor = anchorAt(event.clientX, event.clientY);
-        // Chrome and Firefox send trackpad pinch as pixel wheel deltas with
-        // Ctrl set even though the Control key is up.
+        // On macOS, Chrome and Firefox encode trackpad pinch as Ctrl-marked
+        // pixel deltas that can be converted back with an exponential.
         const isPinch =
+          isMac &&
           event.ctrlKey &&
           !event.metaKey &&
           !controlHeld &&
@@ -89,30 +91,29 @@ export function useCanvasWheel(
       trackpadPinch = null;
     };
 
-    const onKey = (event: KeyboardEvent) => {
+    // Keep the last known state across blur to avoid a fast zoom before the
+    // first key or pointer event can report whether Control is still held.
+    const onModifierChange = (event: KeyboardEvent | PointerEvent) => {
       controlHeld = event.ctrlKey;
-    };
-
-    const onBlur = () => {
-      controlHeld = false;
-      onGestureEnd();
     };
 
     svg.addEventListener("wheel", onWheel, { passive: false });
     svg.addEventListener("gesturestart", onGestureStart);
     svg.addEventListener("gesturechange", onGestureChange);
     window.addEventListener("gestureend", onGestureEnd, true);
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("keyup", onKey, true);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onModifierChange, true);
+    window.addEventListener("keyup", onModifierChange, true);
+    window.addEventListener("pointermove", onModifierChange, true);
+    window.addEventListener("blur", onGestureEnd);
     return () => {
       svg.removeEventListener("wheel", onWheel);
       svg.removeEventListener("gesturestart", onGestureStart);
       svg.removeEventListener("gesturechange", onGestureChange);
       window.removeEventListener("gestureend", onGestureEnd, true);
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("keyup", onKey, true);
-      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onModifierChange, true);
+      window.removeEventListener("keyup", onModifierChange, true);
+      window.removeEventListener("pointermove", onModifierChange, true);
+      window.removeEventListener("blur", onGestureEnd);
     };
   }, [svgRef, pointers]);
 }

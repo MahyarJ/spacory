@@ -827,10 +827,10 @@ Wall, Door, and Sink. The drawing tools center and wrap as needed on phones.
 Space temporarily enables drag-to-pan, including after a drawing tool gains
 focus. Space by itself can still activate a focused button. Ordinary wheel
 events pan the canvas.
-Modified wheel events and trackpad pinch zoom about the pointer. Chrome and
-Firefox encode trackpad pinches as Ctrl-marked pixel wheel events. Spacory uses
-a rate of 0.01 for these deltas when no Control keypress has been observed, and
-0.001 for ordinary modified wheel zoom. Safari supplies the scale directly.
+Modified wheel events and trackpad pinch zoom about the pointer. On macOS,
+Chrome and Firefox encode pinch as Ctrl-wheel. Spacory tracks the physical
+Control key to preserve ordinary wheel sensitivity. Safari supplies the scale
+directly.
 Touchscreen pinch retains the existing two-pointer path. Canvas controls show Fit and
 history on phones, with zoom buttons and the zoom percentage on desktop.
 
