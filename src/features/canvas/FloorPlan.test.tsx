@@ -5876,6 +5876,36 @@ describe("FloorPlan touch gestures", () => {
       expect(view().scale).toBeCloseTo(Math.exp(ctrlKey ? 0.2 : 1.1));
     });
 
+    it("restores pinch sensitivity after an unmodified wheel pan following refocus", () => {
+      setup();
+      fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+
+      fireEvent.wheel(canvas, { deltaY: 20 });
+      expect(view()).toEqual({ scale: 1, panX: 0, panY: -20 });
+      fireEvent.wheel(canvas, { deltaY: -100 * Math.log(2), ctrlKey: true });
+      expect(view().scale).toBeCloseTo(2);
+    });
+
+    it("resyncs a held Control key on click after refocus without pointer movement", () => {
+      setup();
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+      for (const type of ["pointerdown", "pointerup"] as const) {
+        fireEvent(
+          canvas,
+          pointerEvent(type, 1, 100, 100, {
+            ctrlKey: true,
+            pointerType: "mouse",
+          }),
+        );
+      }
+
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
+    });
+
     it("zooms about the Safari gesture start point using the absolute scale", () => {
       setup();
       const gesture = (type: string, scale = 1) =>

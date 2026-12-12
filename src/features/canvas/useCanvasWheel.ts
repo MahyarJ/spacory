@@ -30,6 +30,8 @@ export function useCanvasWheel(
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      // Pinch can add Ctrl to a wheel event. An unset flag confirms release.
+      if (!event.ctrlKey) controlHeld = false;
       if (trackpadPinch || pointers.current?.size) return;
 
       const { deltaMode, deltaX, deltaY } = event;
@@ -103,7 +105,9 @@ export function useCanvasWheel(
     window.addEventListener("gestureend", onGestureEnd, true);
     window.addEventListener("keydown", onModifierChange, true);
     window.addEventListener("keyup", onModifierChange, true);
+    window.addEventListener("pointerdown", onModifierChange, true);
     window.addEventListener("pointermove", onModifierChange, true);
+    window.addEventListener("pointerup", onModifierChange, true);
     window.addEventListener("blur", onGestureEnd);
     return () => {
       svg.removeEventListener("wheel", onWheel);
@@ -112,7 +116,9 @@ export function useCanvasWheel(
       window.removeEventListener("gestureend", onGestureEnd, true);
       window.removeEventListener("keydown", onModifierChange, true);
       window.removeEventListener("keyup", onModifierChange, true);
+      window.removeEventListener("pointerdown", onModifierChange, true);
       window.removeEventListener("pointermove", onModifierChange, true);
+      window.removeEventListener("pointerup", onModifierChange, true);
       window.removeEventListener("blur", onGestureEnd);
     };
   }, [svgRef, pointers]);
