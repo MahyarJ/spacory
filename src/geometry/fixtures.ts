@@ -27,6 +27,17 @@ export type FixtureFootprint = FixtureMount & Pick<Fixture, "depth">;
 export type FixtureConflict = "door" | "wall" | "width";
 export type FixtureMoveConflict = FixtureConflict | "alignment";
 
+export function fixtureConflictMessage(conflict: FixtureConflict): string {
+  switch (conflict) {
+    case "door":
+      return "Choose a span or dimensions clear of the door swing.";
+    case "wall":
+      return "Choose a side, span or depth that avoids other walls.";
+    case "width":
+      return "Choose an existing host wall and a span that fits on it.";
+  }
+}
+
 export function fitFixtureSpan(
   wall: Wall,
   width: number,

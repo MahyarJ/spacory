@@ -8,7 +8,10 @@ import {
   type Room,
   resolveRoomNames,
 } from "@geometry/rooms";
+import { drawingTools } from "./drawingTools";
+import { fixtureTools } from "./fixtureTools";
 import { openingTools } from "./openingTools";
+import { stairTools } from "./stairTools";
 import {
   coordinateSchema,
   editTool,
@@ -23,7 +26,6 @@ import {
   pointSchema,
   type WebMcpTool,
 } from "./toolContract";
-
 import { wallTools } from "./wallTools";
 
 type WebMcpDocument = Document & {
@@ -126,6 +128,9 @@ const tools: PlanTool[] = [
   },
   ...openingTools,
   ...wallTools,
+  ...fixtureTools,
+  ...drawingTools,
+  ...stairTools,
   {
     name: "get_rooms",
     description:

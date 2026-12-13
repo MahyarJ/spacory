@@ -35,6 +35,17 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
 | `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
 | `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
+| `add_fixture` | `{ wallId, offset, side, width?, planVersion }` | The created wall-backed sink as `object`. Width defaults to 60 cm. |
+| `update_fixture` | `{ fixtureId, width?, depth?, mount?, planVersion }` | The updated sink as `object`. Choose dimensions or a mount `{ wallId, offset, side }` per call. |
+| `set_plan_label` | `{ labelId?, position?, text?, planVersion }` | The saved label as `object`. New labels require position and nonblank single-line text. |
+| `add_cabinet` | `{ a, b, depth, side, upperCabinets?, planVersion }` | The new cabinet run as `object`. The two points define its back edge. |
+| `update_cabinet` | `{ cabinetId, length?, depth?, upperCabinets?, planVersion }` | The resized or restyled cabinet run as `object`. |
+| `add_outline` | `{ points, closed, planVersion }` | The new outdoor outline as `object`. Use at least two points for an open outline or three for a closed one. |
+| `update_outline` | `{ outlineId, points, planVersion }` | The outline as `object` with revised vertices. Keep the point count and order. |
+| `add_stair` | `{ a, target, planVersion }` | The new staircase as `object`, with the endpoint and tread count the editor fitted. |
+| `extend_stair` | `{ stairId, end, target, allowAdjustIncoming?, landingDepth?, landingOffset?, planVersion }` | The extended staircase as `object` under the same ID. |
+| `update_stair` | `{ stairId, kind, value?, end?, index?, dimension?, planVersion }` | The staircase as `object` after the requested Properties edit. |
+| `remove_plan_object` | `{ type, objectId, planVersion }` | The removed `objectId`. Set `type` to `fixture`, `label`, `cabinet`, `stair` or `outline`. |
 
 Coordinates are world-space centimeters from the fixed plan origin, with
 positive X to the right and positive Y down. Wall endpoints sit on the
@@ -96,6 +107,35 @@ room, use its `labelPoint` from `get_rooms`, including for imported rooms outsid
 the wall drawing range. Names can have up to 80 graphemes.
 An empty or whitespace-only name clears the current name. The editor saves
 names by interior anchor and resolves them against the current room geometry.
+
+### Plan objects
+
+Positions, offsets, and dimensions are in cm. Object results include the saved
+entity ID and actual geometry. Plan labels use the baseline start as their
+position. A closed outline closes implicitly, so omit a final vertex equal to
+the first one. Staircases, cabinet runs, and outlines have their own geometry.
+
+A sink uses the continuous host wall for its back edge. An offset runs from
+endpoint `a` toward `b`, and `side: 1` extends toward the directed wall's
+normal `(-dy, dx)`. Use `side: -1` for the other side. The same side convention
+applies to a cabinet's directed back edge. The editor checks a fixture's span
+against the host, other walls and door openings.
+
+For stairs, branch `a` or `b` extends outward from that end of the original
+flight. Use the zero-based `index` within the branch for an attached flight or
+landing. Omit the index to target the original flight. The editor can fit a
+straight continuation, a turn, or a return from the target point. If an
+extension would adjust the incoming flight, supplying `allowAdjustIncoming:
+true` confirms the change. Inspect the returned geometry because stair
+lengths fit whole treads.
+
+| Stair edit `kind` | Extra fields |
+| --- | --- |
+| `reverse` | None. |
+| `width` | `value` in cm. |
+| `run` | `end`, optional `index`, and run length as `value` in cm. |
+| `count` | `end`, optional `index`, and integer tread count as `value`. Use `null` to reset. |
+| `landing` | `end`, `index`, `dimension` (`depth` or `offset`), and `value` in cm. Offset applies to return landings. |
 
 ## Verify a rectangular room
 

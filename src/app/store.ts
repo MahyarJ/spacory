@@ -20,6 +20,7 @@ import {
   type FixtureMoveConflict,
   findFixtureDuplicateSpan,
   fitFixtureSpan,
+  fixtureConflictMessage,
   fixtureMountEquals,
   getFixtureConflict,
   SINK_DEPTH,
@@ -136,6 +137,12 @@ export type Tool =
   | FixtureType;
 
 type FixtureEdit = { width?: number; depth?: number };
+export type PlanObjectCollection =
+  | "fixtures"
+  | "labels"
+  | "cabinets"
+  | "stairs"
+  | "outdoorOutlines";
 type EditResult<T extends object = Record<never, never>> =
   | ({ ok: true } & T)
   | { ok: false; error: string };
@@ -171,8 +178,10 @@ interface AppState {
   selectedOutlines: Set<string>;
   addOutlinePoint: (point: Point) => void;
   finishOutline: (closed: boolean) => void;
+  addOutline: (points: Point[], closed: boolean) => EditResult<{ id: string }>;
   selectOutline: (id: string, additive?: boolean) => void;
   commitOutlinePoints: (outline: Outline, points: Point[]) => void;
+  updateOutline: (outline: Outline, points: Point[]) => EditResult;
   stairDraw: StairDraw | null;
   setStairDraw: (draw: StairDraw | null) => void;
   pointStairDraw: (point: Point | undefined) => void;
@@ -186,14 +195,28 @@ interface AppState {
   selectedStairs: Set<string>;
   selectStair: (id: string, additive?: boolean) => void;
   updateStair: (id: string, edit: StairEdit) => void;
+  drawStair: (
+    draw: StairDraw,
+    target: Point,
+    allowAdjustIncoming?: boolean,
+  ) => EditResult<{ id: string }>;
+  editStair: (id: string, edit: StairEdit) => EditResult;
   selectedCabinets: Set<string>;
   selectCabinet: (id: string, additive?: boolean) => void;
   addCabinet: (run: CabinetFootprint) => void;
+  placeCabinet: (
+    run: CabinetFootprint,
+    select?: boolean,
+  ) => EditResult<{ id: string }>;
   transformCabinet: (original: CabinetRun, run: CabinetFootprint) => void;
   updateCabinet: (
     id: string,
     edit: Parameters<typeof resizeCabinet>[1],
   ) => void;
+  editCabinet: (
+    id: string,
+    edit: Parameters<typeof resizeCabinet>[1],
+  ) => EditResult;
   placeOpening: (
     host: Wall,
     type: Item["type"],
@@ -202,7 +225,17 @@ interface AppState {
   ) => EditResult<{ openingId: string }>;
   updateOpening: (id: string, edit: OpeningEdit) => EditResult;
   removeOpening: (id: string) => EditResult;
+  removePlanObject: (
+    collection: PlanObjectCollection,
+    id: string,
+  ) => EditResult;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
+  addFixture: (
+    mount: FixtureMount,
+    select?: boolean,
+  ) =>
+    | EditResult<{ id: string }>
+    | { ok: false; error: string; conflict: FixtureConflict };
   updateFixture: (id: string, edit: FixtureEdit) => FixtureConflict | undefined;
   fixtureResizePreview: FixtureResizePreview;
   setFixtureResizePreview: (preview: FixtureResizePreview) => void;
@@ -232,6 +265,11 @@ interface AppState {
   selectLabels: (ids: string[], additive?: boolean) => void;
   setLabelEditor: (editor: AppState["labelEditor"]) => void;
   finishLabelEdit: (text?: string) => void;
+  saveLabel: (
+    position: Point,
+    text: string,
+    id?: string,
+  ) => EditResult<{ id: string }>;
   selectedRoomPoint: Point | null;
   selectRoom: (point: Point) => void;
   setRoomName: (point: Point, name: string) => EditResult;
@@ -721,6 +759,21 @@ function commitFixtures(fixtures: Fixture[], state: AppState) {
     {
       ...plan,
       fixtures,
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    },
+    state,
+  );
+}
+
+function commitStair(next: Staircase, state: AppState, source?: Staircase) {
+  const plan = history.present;
+  const stairs = plan.stairs ?? [];
+  return commit(
+    {
+      ...plan,
+      stairs: source
+        ? stairs.map((entry) => (entry === source ? next : entry))
+        : [...stairs, next],
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     },
     state,
@@ -1313,21 +1366,9 @@ export const useApp = create<AppState>((set, get) => ({
       return;
     }
     const next = source ? stair : { ...stair, id: uid("stair") };
-    const stairs = source
-      ? plan.stairs?.map((candidate) =>
-          candidate === source ? next : candidate,
-        )
-      : [...(plan.stairs ?? []), next];
     const end = source ? draw.connection!.end : "b";
     set({
-      ...commit(
-        {
-          ...plan,
-          stairs,
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
+      ...commitStair(next, state, source),
       stairDraw: finish
         ? null
         : {
@@ -1335,6 +1376,28 @@ export const useApp = create<AppState>((set, get) => ({
             connection: { id: next.id, end },
           },
     });
+  },
+  drawStair: (draw, target, allowAdjustIncoming = false) => {
+    const state = get();
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    const result = previewStairDraw(history.present, draw, target);
+    if ("error" in result) return { ok: false, error: result.error };
+    const { stair, source, changedIncoming } = result;
+    if (draw.connection && !source)
+      return {
+        ok: false,
+        error: "Read the plan and use an existing staircase terminal.",
+      };
+    if (changedIncoming && !allowAdjustIncoming)
+      return {
+        ok: false,
+        error:
+          "This extension changes the incoming flight. Choose another target or set allowAdjustIncoming to true.",
+      };
+    const next = source ? stair : { ...stair, id: uid("stair") };
+    set(commitStair(next, state, source));
+    return { ok: true, id: next.id };
   },
   selectStairRun: (selectedStairRun) => set({ selectedStairRun }),
   selectStair: (id, additive) =>
@@ -1362,18 +1425,24 @@ export const useApp = create<AppState>((set, get) => ({
       ),
     })),
   addCabinet: (footprint) => {
+    const { tool, placeCabinet } = get();
+    if (tool === "cabinets") placeCabinet(footprint, true);
+  },
+  placeCabinet: (footprint, select = false) => {
     const state = get();
-    if (
-      state.tool !== "cabinets" ||
-      state.liveDragItems ||
-      !isValidCabinet(footprint)
-    )
-      return;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!isValidCabinet(footprint))
+      return {
+        ok: false,
+        error: "Use distinct cabinet endpoints and a positive depth.",
+      };
     const run = { ...footprint, id: uid("cabinet") };
     set({
       ...commitCabinets([...(state.plan.cabinets ?? []), run], state),
-      selectedCabinets: new Set([run.id]),
+      ...(select ? { selectedCabinets: new Set([run.id]) } : {}),
     });
+    return { ok: true, id: run.id };
   },
   transformCabinet: (original, run) => {
     const state = get();
@@ -1402,51 +1471,60 @@ export const useApp = create<AppState>((set, get) => ({
     );
   },
   updateCabinet: (id, edit) => {
+    const { tool, selectedCabinets, editCabinet } = get();
+    if ((tool === "select" || tool === "cabinets") && selectedCabinets.has(id))
+      editCabinet(id, edit);
+  },
+  editCabinet: (id, edit) => {
     const state = get();
-    const cabinets = state.plan.cabinets;
-    const run = cabinets?.find((entry) => entry.id === id);
-    if (
-      !cabinets ||
-      !run ||
-      state.liveDragItems ||
-      (state.tool !== "select" && state.tool !== "cabinets") ||
-      !state.selectedCabinets.has(id)
-    )
-      return;
+    const cabinets = state.plan.cabinets ?? [];
+    const run = cabinets.find((entry) => entry.id === id);
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!run)
+      return {
+        ok: false,
+        error: "Call get_plan and use an existing cabinet ID.",
+      };
     const next = resizeCabinet(run, edit);
-    if (next !== run)
+    if (next !== run) {
       set(
         commitCabinets(
           cabinets.map((entry) => (entry === run ? next : entry)),
           state,
         ),
       );
+    } else if (
+      (edit.length !== undefined && edit.length !== getWallLength(run)) ||
+      (edit.depth !== undefined && edit.depth !== run.depth) ||
+      (edit.upperCabinets !== undefined &&
+        edit.upperCabinets !== run.upperCabinets)
+    ) {
+      return {
+        ok: false,
+        error: "Use cabinet dimensions that produce a valid footprint.",
+      };
+    }
+    return { ok: true };
   },
   updateStair: (id, edit) => {
+    const { tool, selectedStairs, editStair } = get();
+    if (tool === "select" && selectedStairs.has(id)) editStair(id, edit);
+  },
+  editStair: (id, edit) => {
     const state = get();
-    const plan = history.present;
-    const stair = plan.stairs?.find((stair) => stair.id === id);
-    if (
-      !stair ||
-      !state.selectedStairs.has(id) ||
-      state.tool !== "select" ||
-      state.liveDragItems
-    )
-      return;
+    const stair = history.present.stairs?.find((stair) => stair.id === id);
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!stair)
+      return {
+        ok: false,
+        error: "Call get_plan and use an existing staircase ID.",
+      };
     const result = previewStairEdit(stair, edit);
-    if ("error" in result || result.stair === stair) return;
-    set(
-      commit(
-        {
-          ...plan,
-          stairs: plan.stairs?.map((candidate) =>
-            candidate === stair ? result.stair : candidate,
-          ),
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
-    );
+    if ("error" in result) return { ok: false, error: result.error };
+    if (result.stair !== stair) set(commitStair(result.stair, state, stair));
+    return { ok: true };
   },
   addOutlinePoint: (point) => {
     const { tool, outlineDraft } = get();
@@ -1468,21 +1546,35 @@ export const useApp = create<AppState>((set, get) => ({
       if (!closed) set({ outlineDraft: [] });
       return;
     }
+    const result = state.addOutline(points, closed);
+    if (result.ok) set({ outlineDraft: [] });
+  },
+  addOutline: (points, closed) => {
+    const state = get();
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!isValidOutline(points, closed))
+      return {
+        ok: false,
+        error:
+          "Use distinct neighboring points and at least two points for an open outline or three for a closed outline.",
+      };
     const plan = history.present;
-    set({
-      ...commit(
+    const id = uid("outline");
+    set(
+      commit(
         {
           ...plan,
           outdoorOutlines: [
             ...(plan.outdoorOutlines ?? []),
-            { id: uid("outline"), points, closed },
+            { id, points, closed },
           ],
           meta: { ...plan.meta, updatedAt: new Date().toISOString() },
         },
         state,
       ),
-      outlineDraft: [],
-    });
+    );
+    return { ok: true, id };
   },
   selectOutline: (id, additive) =>
     set((state) => ({
@@ -1498,19 +1590,33 @@ export const useApp = create<AppState>((set, get) => ({
       ),
     })),
   commitOutlinePoints: (outline, points) => {
+    const { tool, selectedOutlines, updateOutline } = get();
+    if (tool === "select" && selectedOutlines.has(outline.id))
+      updateOutline(outline, points);
+  },
+  updateOutline: (outline, points) => {
     const state = get();
     const plan = history.present;
+    if (!plan.outdoorOutlines?.includes(outline))
+      return {
+        ok: false,
+        error: "Call get_plan and use an existing outdoor outline ID.",
+      };
     if (
-      state.tool !== "select" ||
-      !state.selectedOutlines.has(outline.id) ||
-      !plan.outdoorOutlines?.includes(outline) ||
       points.length !== outline.points.length ||
-      points.every((point, index) =>
-        sameOutlinePoint(point, outline.points[index]),
-      ) ||
       !isValidOutline(points, outline.closed)
     )
-      return;
+      return {
+        ok: false,
+        error:
+          "Keep the same number of vertices and use distinct neighboring points.",
+      };
+    if (
+      points.every((point, index) =>
+        sameOutlinePoint(point, outline.points[index]),
+      )
+    )
+      return { ok: true };
     set(
       commit(
         {
@@ -1523,6 +1629,7 @@ export const useApp = create<AppState>((set, get) => ({
         state,
       ),
     );
+    return { ok: true };
   },
   setMeasurementSystem: (measurementSystem) => {
     const state = get();
@@ -1787,14 +1894,54 @@ export const useApp = create<AppState>((set, get) => ({
     set(commit(next, state, undefined, { prepared: change.prepared }));
     return { ok: true };
   },
-  placeFixture: (mount) => {
+  removePlanObject: (collection, id) => {
     const state = get();
-    if (state.liveDragItems) return;
+    const { plan } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    const objects = plan[collection];
+    if (!objects?.some((entry) => entry.id === id))
+      return {
+        ok: false,
+        error:
+          "Call get_plan and use an existing object ID of the specified type.",
+      };
+    set({
+      ...commit(
+        {
+          ...plan,
+          [collection]: objects.filter((entry) => entry.id !== id),
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+      ...(collection === "labels"
+        ? {
+            selectedLabels: prunedIds(
+              state.selectedLabels,
+              (plan.labels ?? []).filter((label) => label.id !== id),
+            ),
+            labelEditor:
+              state.labelEditor?.id === id ? null : state.labelEditor,
+          }
+        : {}),
+    });
+    return { ok: true };
+  },
+  placeFixture: (mount) => {
+    const result = get().addFixture(mount, true);
+    return "conflict" in result ? result.conflict : undefined;
+  },
+  addFixture: (mount, select = false) => {
+    const state = get();
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
     const conflict = fixtureConflict(state.plan, {
       ...mount,
       depth: SINK_DEPTH,
     });
-    if (conflict) return conflict;
+    if (conflict)
+      return { ok: false, error: fixtureConflictMessage(conflict), conflict };
     const fixture: Fixture = {
       ...mount,
       id: uid("fixture"),
@@ -1803,10 +1950,15 @@ export const useApp = create<AppState>((set, get) => ({
     };
     set({
       ...commitFixtures([...(history.present.fixtures ?? []), fixture], state),
-      ...emptySelection(),
-      selectedFixtures: new Set([fixture.id]),
-      tool: "select",
+      ...(select
+        ? {
+            ...emptySelection(),
+            selectedFixtures: new Set([fixture.id]),
+            tool: "select" as const,
+          }
+        : {}),
     });
+    return { ok: true, id: fixture.id };
   },
   fixtureResizePreview: null,
   setFixtureResizePreview: (fixtureResizePreview) =>
@@ -1913,39 +2065,45 @@ export const useApp = create<AppState>((set, get) => ({
     const state = get();
     const { labelEditor, liveDragItems } = state;
     if (!labelEditor || liveDragItems) return;
-    const labels = history.present.labels ?? [];
     if (text === undefined || !isPlanLabelText(text)) {
       if (labelEditor.id && text !== undefined && !text.trim())
         state.deleteSelected();
       else set({ labelEditor: null });
       return;
     }
-    if (labelEditor.id === undefined) {
+    state.saveLabel(labelEditor.position, text, labelEditor.id);
+    set({ labelEditor: null });
+  },
+  saveLabel: (position, text, id) => {
+    const state = get();
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!isPlanLabelText(text))
+      return { ok: false, error: "Use nonempty single-line label text." };
+    const labels = history.present.labels ?? [];
+    if (id === undefined) {
       let id = uid("label");
       while (labels.some((label) => label.id === id)) id = uid("label");
-      set({
-        ...commitLabels(
-          [...labels, { id, position: labelEditor.position, text }],
-          state,
-        ),
-        labelEditor: null,
-      });
-      return;
+      set(commitLabels([...labels, { id, position, text }], state));
+      return { ok: true, id };
     }
-
-    const { id } = labelEditor;
     const label = labels.find((label) => label.id === id);
-    if (label && label.text !== text) {
-      set({
-        ...commitLabels(
-          labels.map((entry) => (entry === label ? { ...label, text } : entry)),
+    if (!label)
+      return {
+        ok: false,
+        error: "Call get_plan and use an existing label ID.",
+      };
+    if (label.text !== text || !sameOutlinePoint(label.position, position)) {
+      set(
+        commitLabels(
+          labels.map((entry) =>
+            entry === label ? { ...label, position, text } : entry,
+          ),
           state,
         ),
-        labelEditor: null,
-      });
-    } else {
-      set({ labelEditor: null });
+      );
     }
+    return { ok: true, id };
   },
   selectRoom: (point) =>
     set({
