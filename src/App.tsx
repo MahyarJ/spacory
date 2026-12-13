@@ -1,3 +1,4 @@
+import { useApp } from "@app/store";
 import { CanvasControls } from "@features/canvas/CanvasControls";
 import { FloorPlan } from "@features/canvas/FloorPlan";
 import { DrawingTools } from "@features/toolbar/DrawingTools";
@@ -8,7 +9,8 @@ import { useEffect } from "react";
 import styles from "./App.module.css";
 
 export default function App() {
-  useEffect(registerPlanTools, []);
+  const projectRevision = useApp((s) => s.projectRevision);
+  useEffect(() => registerPlanTools(projectRevision), [projectRevision]);
 
   return (
     <div className={styles.app}>

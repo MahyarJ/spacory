@@ -80,21 +80,34 @@ it("owns tool registration across mount, plan replacement and unmount", () => {
   expect(staleAdd(wall)).toMatchObject({ ok: false });
 
   const oldPlan = useApp.getState().plan;
+  const oldProjectAdd = registered.get("add_wall")!.execute;
   const newPlan = createInitialPlan();
   newPlan.meta.name = "Imported drawing";
-  act(() => useApp.getState().loadPlan(newPlan));
+  act(() => {
+    useApp.getState().loadPlan(newPlan);
+    // Exercise a callback already dispatched before React can clean up.
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(oldProjectAdd(wall)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Rediscover"),
+    });
+    expect(useApp.getState().plan).toBe(newPlan);
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  });
+  expect([...registered.keys()]).toEqual(["get_plan", "add_wall"]);
+  const activeAdd = registered.get("add_wall")!.execute;
+  expect(activeAdd).not.toBe(oldProjectAdd);
+  expect(oldProjectAdd(wall)).toMatchObject({ ok: false });
   expect(registered.get("get_plan")!.execute({})).toMatchObject({
     plan: { meta: { name: "Imported drawing" } },
   });
-  act(() =>
-    expect(registered.get("add_wall")!.execute(wall)).toMatchObject({
-      ok: true,
-    }),
-  );
+  act(() => expect(activeAdd(wall)).toMatchObject({ ok: true }));
+  act(() => useApp.getState().undo());
+  act(() => useApp.getState().redo());
   expect(oldPlan.walls).toEqual([]);
-  expect(registerTool).toHaveBeenCalledTimes(4);
+  expect(registered.get("add_wall")!.execute).toBe(activeAdd);
+  expect(registerTool).toHaveBeenCalledTimes(6);
 
-  const activeAdd = registered.get("add_wall")!.execute;
   editor.unmount();
   expect(registered.size).toBe(0);
   expect(activeAdd(wall)).toMatchObject({ ok: false });
@@ -149,6 +162,45 @@ it("rejects malformed or cancelled calls and leaves history and the current drag
   expect(useApp.getState().liveDragItems).toBe(plan.items);
   expect(useApp.getState().plan).toBe(plan);
   expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+});
+
+it("rejects out-of-range dimensions and renders minimum thickness at the coordinate limit", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const add = registered.get("add_wall")!;
+  expect(add.inputSchema).toMatchObject({
+    properties: {
+      a: { properties: { y: { minimum: -1_000_000, maximum: 1_000_000 } } },
+      b: { properties: { y: { minimum: -1_000_000, maximum: 1_000_000 } } },
+      thickness: { minimum: 1, maximum: 1_000_000 },
+    },
+  });
+  const atY = (y: number) => ({
+    a: { x: 40, y },
+    b: { x: 440, y },
+    thickness: 1,
+  });
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  for (const input of [
+    atY(Number.MAX_SAFE_INTEGER - 1),
+    atY(1_000_001),
+    atY(-1_000_001),
+    { ...wall, thickness: 1_000_001 },
+  ]) {
+    expect(add.execute(input)).toMatchObject({ ok: false });
+  }
+  expect(useApp.getState().plan.walls).toEqual([]);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+
+  act(() => expect(add.execute(atY(1_000_000))).toMatchObject({ ok: true }));
+  const polygon = screen
+    .getByLabelText("Floor plan canvas")
+    .querySelector('[data-layer="walls"] polygon');
+  const ys = polygon
+    ?.getAttribute("points")
+    ?.split(" ")
+    .map((p) => Number(p.split(",")[1]));
+  expect(ys).toEqual([1_000_000.5, 1_000_000.5, 999_999.5, 999_999.5]);
 });
 
 it("renders, edits, undoes, redoes and persists a room made through the tools", () => {

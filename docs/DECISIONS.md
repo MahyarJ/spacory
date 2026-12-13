@@ -8,9 +8,11 @@ A lightweight log of notable decisions and the reasoning behind them, so the
 ## Use native WebMCP at the editor boundary
 
 The editor registers two imperative tools through `document.modelContext`.
-One registration signal ties both tools to the editor mount. The adapter has a
-local type for the browser API and uses the browser's registration and cleanup
-directly. A framework helper would add a dependency for that lifecycle. A
+One registration signal ties both tools to the current editor project.
+Replacing the project gives the tools new registrations and invalidates
+callbacks from the previous project. The adapter has a local type for the
+browser API and uses the browser's registration and cleanup directly. A
+framework helper would add a dependency for that lifecycle. A
 polyfill could supply a registry but connecting to a browser agent would still
 require native support. [WebMCP Community Group draft](https://webmachinelearning.github.io/webmcp/)
 and [browser implementation status](https://github.com/webmachinelearning/webmcp/blob/main/implementation-status.md).

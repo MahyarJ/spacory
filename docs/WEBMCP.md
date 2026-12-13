@@ -1,9 +1,11 @@
 # Experimental WebMCP
 
 Spacory exposes two tools to compatible browsers while the editor is open.
-They act on the plan currently open in that tab. A successful `add_wall`
-updates the canvas immediately and can be undone through the editor. The browser
-and its client control access and any consent prompts.
+They act on the plan currently open in that tab. Importing a plan replaces
+the tool registrations. After an import, rediscover the tools and call
+`get_plan` before editing the new plan. A successful `add_wall` updates the
+canvas immediately and can be undone through the editor. The browser and its
+client control access and any consent prompts.
 
 ## Set up Chrome
 
@@ -35,11 +37,13 @@ centerline. This applies in both metric and imperial display modes. The tool
 uses the supplied coordinates directly. Normal junction processing may weld
 endpoints or split walls.
 
-`add_wall` requires endpoints at least 1 cm apart and an overall thickness of
-at least 1 cm. Numeric inputs must be finite and within JavaScript's safe
-integer magnitude. Fractional centimeters are accepted. Invalid or cancelled
-calls return `{ ok: false, error }` before any edit. An add during a live drag
-asks the caller to finish the drag and retry.
+`add_wall` requires endpoints at least 1 cm apart. The supported coordinate
+range is −1,000,000 to +1,000,000 cm and thickness must be 1 to 1,000,000 cm.
+Fractional centimeters are accepted. The limit preserves precision for wall
+faces and junctions. Invalid or cancelled calls return `{ ok: false, error }`
+before any edit. An add during a live geometry drag asks the caller to finish
+the drag and retry. If an edit changes the host wall during door or window
+placement, start the placement again on the updated wall.
 
 ## Verify a rectangular room
 

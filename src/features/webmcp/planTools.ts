@@ -23,9 +23,11 @@ type WebMcpDocument = Document & {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// Keep dimensions within the range where numbers can represent whole cm.
+// Keep sub-centimeter precision for SVG wall faces and junction calculations.
+const MAX_WORLD_CM = 1_000_000;
+
 const isWorldNumber = (value: unknown): value is number =>
-  typeof value === "number" && Math.abs(value) <= Number.MAX_SAFE_INTEGER;
+  typeof value === "number" && Math.abs(value) <= MAX_WORLD_CM;
 
 const isPoint = (value: unknown): value is Point =>
   isObject(value) &&
@@ -35,8 +37,8 @@ const isPoint = (value: unknown): value is Point =>
 
 const coordinateSchema = {
   type: "number",
-  minimum: -Number.MAX_SAFE_INTEGER,
-  maximum: Number.MAX_SAFE_INTEGER,
+  minimum: -MAX_WORLD_CM,
+  maximum: MAX_WORLD_CM,
 };
 
 const pointSchema = {
@@ -103,8 +105,7 @@ const tools: WebMcpTool[] = [
       ) {
         return {
           ok: false,
-          error:
-            "Provide a and b as {x, y} and thickness as a number, all in cm within ±Number.MAX_SAFE_INTEGER.",
+          error: `Provide a and b as {x, y} and thickness as a number, all in cm with magnitude at most ${MAX_WORLD_CM}.`,
         };
       }
       const { plan, addWall } = useApp.getState();
@@ -124,7 +125,7 @@ const tools: WebMcpTool[] = [
   },
 ];
 
-export function registerPlanTools() {
+export function registerPlanTools(projectRevision: number) {
   const context = (document as WebMcpDocument).modelContext;
   if (typeof context?.registerTool !== "function") return;
 
@@ -136,6 +137,14 @@ export function registerPlanTools() {
         {
           ...tool,
           execute(input, options) {
+            // A call can arrive after import and before the effect cleans up.
+            if (useApp.getState().projectRevision !== projectRevision) {
+              return {
+                ok: false,
+                error:
+                  "The active plan was replaced. Rediscover the tools and read the new plan.",
+              };
+            }
             if (signal.aborted || options?.signal.aborted) {
               return { ok: false, error: "The tool call was cancelled." };
             }

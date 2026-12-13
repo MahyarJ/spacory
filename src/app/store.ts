@@ -142,6 +142,8 @@ type WallLengthEdit = {
 
 interface AppState {
   plan: Plan;
+  /** Changes only when a project is loaded and replaces the undo timeline. */
+  projectRevision: number;
   tool: Tool;
   view: ViewState;
   /** Canvas size in CSS pixels, mirrored from the SVG element (FloorPlan). */
@@ -1064,6 +1066,7 @@ function translatePlanSelection(
 
 export const useApp = create<AppState>((set, get) => ({
   plan: history.present,
+  projectRevision: 0,
   tool: "wall",
   view: loadPersistedView() ?? DEFAULT_VIEW,
   canvasSize: { width: 800, height: 600 },
@@ -2037,6 +2040,7 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
+      projectRevision: get().projectRevision + 1,
       selectedOutlines: new Set(),
       selectedStairs: new Set(),
       selectedCabinets: new Set(),
