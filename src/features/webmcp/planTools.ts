@@ -27,6 +27,7 @@ import {
   type WebMcpTool,
 } from "./toolContract";
 import { wallTools } from "./wallTools";
+import { workflowTools } from "./workflowTools";
 
 type WebMcpDocument = Document & {
   modelContext?: {
@@ -131,6 +132,7 @@ const tools: PlanTool[] = [
   ...fixtureTools,
   ...drawingTools,
   ...stairTools,
+  ...workflowTools,
   {
     name: "get_rooms",
     description:

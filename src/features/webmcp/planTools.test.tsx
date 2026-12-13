@@ -63,6 +63,10 @@ const toolNames = [
   "add_stair",
   "extend_stair",
   "update_stair",
+  "undo",
+  "redo",
+  "fit_view",
+  "export_plan_data",
   "get_rooms",
   "set_room_name",
 ];
@@ -1155,4 +1159,71 @@ it("places, edits and removes plan objects through their shared editor operation
   });
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   expect(useApp.getState().plan.stairs?.[0].id).toBe(stair.object!.id);
+});
+
+it("shares manual history and viewport behavior and returns export data through tools", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const call = (name: string, input = {}) => {
+    let result: unknown;
+    act(() => {
+      result = registered.get(name)!.execute(input);
+    });
+    return result;
+  };
+  act(() => useApp.getState().addWall(wall));
+  const { planVersion } = call("get_plan") as { planVersion: string };
+  const saved = useApp.getState().plan;
+  const undone = call("undo", { planVersion }) as { planVersion: string };
+  expect(undone).toMatchObject({ ok: true, action: "undo" });
+  expect(useApp.getState().plan.walls).toEqual([]);
+  expect(call("redo", { planVersion })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("planVersion"),
+  });
+  const done = call("redo", { planVersion: undone.planVersion }) as {
+    planVersion: string;
+  };
+  expect(done).toMatchObject({ ok: true, action: "redo" });
+  expect(useApp.getState().plan.walls).toEqual(saved.walls);
+  expect(call("redo", { planVersion: done.planVersion })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("no edit"),
+  });
+
+  act(() =>
+    useApp.getState().setView(() => ({ panX: -1800, panY: 4000, scale: 0.2 })),
+  );
+  const history = localStorage.getItem(HISTORY_STORAGE_KEY);
+  const fitted = call("fit_view", { planVersion: done.planVersion });
+  expect(fitted).toMatchObject({
+    ok: true,
+    planVersion: done.planVersion,
+    view: useApp.getState().view,
+  });
+  expect(useApp.getState().view.panX).not.toBe(-1800);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(history);
+
+  expect(call("export_plan_data", { format: "json" })).toMatchObject({
+    ok: true,
+    filename: "floor-plan.json",
+    mediaType: "application/json",
+    text: serializePlan(useApp.getState().plan),
+  });
+  const svg = call("export_plan_data", { format: "svg" }) as { text: string };
+  expect(svg).toMatchObject({
+    ok: true,
+    filename: "floor-plan.svg",
+    mediaType: "image/svg+xml",
+  });
+  expect(svg.text).toContain("<text");
+  const withoutDimensions = call("export_plan_data", {
+    format: "svg",
+    wallLengths: false,
+  }) as { text: string };
+  expect(withoutDimensions.text).not.toContain("<text");
+  expect(call("export_plan_data", { format: "png" })).toMatchObject({
+    ok: false,
+  });
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(history);
 });
