@@ -50,6 +50,8 @@ const toolNames = [
   "add_opening",
   "update_opening",
   "remove_opening",
+  "move_wall",
+  "remove_wall",
   "get_rooms",
   "set_room_name",
 ];
@@ -874,4 +876,92 @@ it("rejects stale targets, invalid spans and window hinge edits without changes"
       planVersion: current.planVersion,
     }),
   ).toMatchObject({ ok: false, error: expect.stringContaining("planVersion") });
+});
+
+it("reports connected wall moves, vacated seam merges and deleted attachments", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const call = (name: string, input = {}) => {
+    let result: unknown;
+    act(() => {
+      result = registered.get(name)!.execute(input);
+    });
+    return result;
+  };
+  const host = { a: { x: 0, y: 0 }, b: { x: 500, y: 0 }, thickness: 10 };
+  const stem = { a: { x: 250, y: 0 }, b: { x: 250, y: 300 }, thickness: 10 };
+  const { wallId: hostId } = call("add_wall", host) as { wallId: string };
+  const { wallId, planVersion } = call("add_wall", stem) as {
+    wallId: string;
+    planVersion: string;
+  };
+  const door = call("add_opening", {
+    type: "door",
+    wallId,
+    offset: 70,
+    width: 90,
+    planVersion,
+  }) as {
+    opening: { id: string };
+    planVersion: string;
+  };
+  const partId = useApp
+    .getState()
+    .plan.walls.find(({ id }) => id !== wallId && id !== hostId)!.id;
+  const before = useApp.getState().plan;
+  expect(
+    call("move_wall", {
+      wallId,
+      delta: { x: -250, y: 0 },
+      planVersion: door.planVersion,
+    }),
+  ).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("at least 1 cm"),
+  });
+  expect(useApp.getState().plan).toBe(before);
+  const moved = call("move_wall", {
+    wallId,
+    delta: { x: 20, y: 0 },
+    planVersion: door.planVersion,
+  }) as { planVersion: string };
+  expect(moved).toMatchObject({
+    ok: true,
+    wallChanges: {
+      walls: {
+        created: [],
+        updated: expect.arrayContaining([
+          { ...stem, id: wallId, a: { x: 270, y: 0 }, b: { x: 270, y: 300 } },
+          { id: hostId, a: host.a, b: { x: 270, y: 0 }, thickness: 10 },
+          { id: partId, a: { x: 270, y: 0 }, b: host.b, thickness: 10 },
+        ]),
+        removedIds: [],
+      },
+      openings: { created: [], updated: [], removedIds: [] },
+    },
+  });
+  const canvas = screen.getByLabelText("Floor plan canvas");
+  expect(
+    canvas.querySelector('[data-layer="items"] circle')?.getAttribute("cx"),
+  ).toBe("270");
+
+  expect(
+    call("remove_wall", { wallId, planVersion: moved.planVersion }),
+  ).toMatchObject({
+    ok: true,
+    wallChanges: {
+      walls: {
+        created: [],
+        updated: [{ ...host, id: hostId }],
+        removedIds: [partId, wallId],
+      },
+      openings: { removedIds: [door.opening.id] },
+    },
+  });
+  expect(useApp.getState().plan.items).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(useApp.getState().plan.items[0].id).toBe(door.opening.id);
+  expect(
+    canvas.querySelector('[data-layer="items"] circle')?.getAttribute("cx"),
+  ).toBe("270");
 });

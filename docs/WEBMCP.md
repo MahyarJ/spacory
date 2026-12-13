@@ -28,6 +28,8 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | --- | --- | --- |
 | `get_plan` | `{}` | `{ ok: true, units: "cm", coordinates, plan }`. The plan has the same schema and stored entity IDs as Spacory JSON export. Rooms are derived from walls, so the snapshot includes any saved room names and anchors. |
 | `add_wall` | `{ a: { x, y }, b: { x, y }, thickness }` | `{ ok: true, wallId, createdWalls }`. `wallId` identifies the inserted wall or its first segment after a split. `createdWalls` contains every newly assigned wall ID with its final endpoints and thickness, including new segments of existing walls. Call `get_plan` to see the full result of a weld or split. |
+| `move_wall` | `{ wallId, delta: { x, y }, planVersion }` | The targeted `wallId` and `wallChanges` for walls, openings and fixtures. |
+| `remove_wall` | `{ wallId, planVersion }` | The targeted `wallId` and `wallChanges` for walls, openings and fixtures. |
 | `add_opening` | `{ type, wallId, offset, width, planVersion }` | The created `opening` with its ID, type, host attachment and door settings, plus the start and end of its span along the host centerline. |
 | `update_opening` | `{ openingId, planVersion, width?, hingeEdge?, swingSide? }` | The updated `opening` and its actual centerline span after the editor fits the requested width. |
 | `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
@@ -47,12 +49,21 @@ faces and junctions. Invalid or cancelled calls return `{ ok: false, error }`
 before any edit.
 
 Each successful tool call also returns an opaque `planVersion`. Pass the latest
-one to the opening and room-name tools. A manual or tool edit, undo, redo, import,
+one to every mutation except `add_wall`. A manual or tool edit, undo, redo, import,
 or reload can invalidate it. If a call is stale, use `get_plan` or `get_rooms`
 to refresh the geometry and confirm the target. Import replaces tool
 registrations, so rediscover the tools as well. `add_wall` accepts its original
 three fields and acts on the current document. Mutations during live geometry
 drags ask the caller to finish the drag and retry.
+
+A wall move translates both endpoints by the supplied delta in cm. Adjacent
+walls sharing either endpoint follow it, as they do during an editor move.
+Moves that collapse a connected wall or leave the supported range are rejected.
+Removal deletes anything mounted to that wall. At a vacated junction, existing
+wall segments may merge. Both tools return `wallChanges.walls`,
+`wallChanges.openings`, and `wallChanges.fixtures`. Each has `created`,
+`updated`, and `removedIds`, reflecting the committed geometry after any
+weld, split, or merge. Use these resulting IDs for the next edit.
 
 Draw continuous walls and partitions before placing doors or windows. An
 opening attaches to one existing wall segment and preserves the room boundary.

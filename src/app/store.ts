@@ -165,6 +165,8 @@ interface AppState {
   addWall: (
     wall: Omit<Wall, "id"> & { id?: string },
   ) => { ok: true; wallId: string } | { ok: false; error: string };
+  moveWall: (id: string, delta: Point, coordinateLimit: number) => EditResult;
+  removeWall: (id: string) => EditResult;
   outlineDraft: Point[];
   selectedOutlines: Set<string>;
   addOutlinePoint: (point: Point) => void;
@@ -678,6 +680,15 @@ function prepareOpeningCommit(
 
 function withoutIds<T extends { id: string }>(entities: T[], ids: Set<string>) {
   return ids.size ? entities.filter(({ id }) => !ids.has(id)) : entities;
+}
+
+function withoutWalls(plan: Plan, ids: Set<string>) {
+  if (!ids.size) return plan;
+  return {
+    ...plan,
+    walls: withoutIds(plan.walls, ids),
+    items: plan.items.filter(({ wallAttach }) => !ids.has(wallAttach.wallId)),
+  };
 }
 
 function commitLabels(labels: PlanLabel[], state: AppState) {
@@ -1599,6 +1610,83 @@ export const useApp = create<AppState>((set, get) => ({
     set(commit(next, state));
     return { ok: true, wallId };
   },
+  moveWall: (id, delta, coordinateLimit) => {
+    const state = get();
+    const { plan, selectedConnectionPoint } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    const wall = plan.walls.find((wall) => wall.id === id);
+    if (!wall)
+      return { ok: false, error: "Call get_plan and use an existing wall ID." };
+    if (delta.x === 0 && delta.y === 0) return { ok: true };
+
+    const walls = translateSelectedWallsFollowing(
+      plan.walls,
+      new Set([id]),
+      delta.x,
+      delta.y,
+    );
+    for (const [index, wall] of walls.entries()) {
+      if (wall === plan.walls[index]) continue;
+      if (
+        [wall.a, wall.b].some(
+          ({ x, y }) =>
+            !(Math.abs(x) <= coordinateLimit && Math.abs(y) <= coordinateLimit),
+        )
+      ) {
+        return {
+          ok: false,
+          error: `Choose a delta that keeps moved walls within ±${coordinateLimit} cm.`,
+        };
+      }
+      if (getWallLength(wall) < MIN_WALL_LENGTH) {
+        return {
+          ok: false,
+          error: `Choose a delta that keeps each connected wall at least ${MIN_WALL_LENGTH} cm long.`,
+        };
+      }
+    }
+    const heldPoint =
+      selectedConnectionPoint &&
+      [wall.a, wall.b].some((point) =>
+        pointsEqual(point, selectedConnectionPoint),
+      )
+        ? {
+            x: selectedConnectionPoint.x + delta.x,
+            y: selectedConnectionPoint.y + delta.y,
+          }
+        : selectedConnectionPoint;
+    set(
+      commit(
+        {
+          ...plan,
+          walls,
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+        heldPoint,
+      ),
+    );
+    return { ok: true };
+  },
+  removeWall: (id) => {
+    const state = get();
+    const { plan } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!plan.walls.some((wall) => wall.id === id))
+      return { ok: false, error: "Call get_plan and use an existing wall ID." };
+    set(
+      commit(
+        {
+          ...withoutWalls(plan, new Set([id])),
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+    );
+    return { ok: true };
+  },
   placeOpening: (host, type, offset, width) => {
     const state = get();
     const { plan } = state;
@@ -2001,12 +2089,10 @@ export const useApp = create<AppState>((set, get) => ({
         state.liveDragItems)
     )
       return;
+    const remaining = withoutWalls(plan, selectedWalls);
     const next: Plan = {
-      ...plan,
-      walls: selectedWalls.size
-        ? plan.walls.filter((w) => !selectedWalls.has(w.id))
-        : plan.walls,
-      items: withoutIds(plan.items, selectedItems),
+      ...remaining,
+      items: withoutIds(remaining.items, selectedItems),
       ...(selectedFixtures.size && plan.fixtures
         ? {
             fixtures: plan.fixtures.filter(
