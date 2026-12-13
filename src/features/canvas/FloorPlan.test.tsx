@@ -235,6 +235,44 @@ describe("FloorPlan touch gestures", () => {
   });
 
   it.each([
+    "drag",
+    "click-click",
+  ])("discards a door's stale offsets when its host splits during %s placement", (gesture) => {
+    setup({
+      tool: "door",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(40, 100, 440, 100, "host")],
+      },
+    });
+    down(1, 280, 100);
+    if (gesture === "drag") move(1, 380, 100, { buttons: 1 });
+    else up(1, 280, 100);
+
+    act(() => useApp.getState().addWall(wall(200, 100, 200, 200, "stem")));
+    expect(walls()[0]).toMatchObject({ id: "host", b: { x: 200, y: 100 } });
+    if (gesture === "drag") up(1, 380, 100);
+    else {
+      down(2, 380, 100);
+      up(2, 380, 100);
+    }
+    expect(useApp.getState().plan.items).toEqual([]);
+
+    // The next placement uses the new segment and the requested world span.
+    down(3, 280, 100);
+    if (gesture === "drag") {
+      move(3, 380, 100, { buttons: 1 });
+      up(3, 380, 100);
+    } else up(3, 280, 100);
+    expect(useApp.getState().plan.items).toMatchObject([
+      {
+        type: "door",
+        wallAttach: { wallId: walls()[1].id, offset: 80, length: 100 },
+      },
+    ]);
+  });
+
+  it.each([
     "mouse",
     "touch",
   ])("places a snapped kitchen, free island, and angled wardrobe with %s", (pointerType) => {

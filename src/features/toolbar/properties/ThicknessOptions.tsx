@@ -1,5 +1,5 @@
 import { useApp } from "@app/store";
-import { THICKNESS_PRESETS } from "@app/thickness";
+import { MIN_WALL_THICKNESS, THICKNESS_PRESETS } from "@app/thickness";
 import clsx from "clsx";
 import { useId } from "react";
 import segments from "../ThemeSwitch.module.css";
@@ -53,7 +53,7 @@ export function ThicknessOptions() {
           label="Custom thickness"
           hideLabel
           lengthCm={thickness}
-          minCm={1}
+          minCm={MIN_WALL_THICKNESS}
           system={system}
           singleUnit={system === "metric" ? "cm" : "in"}
           onCommit={setThickness}

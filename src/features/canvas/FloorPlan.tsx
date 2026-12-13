@@ -105,7 +105,6 @@ import {
   getPointOnWall,
   getWallAngle,
   getWallLength,
-  MIN_WALL_LENGTH,
 } from "@geometry/wall";
 import { wallDimensions } from "@geometry/wallDimensions";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
@@ -152,7 +151,7 @@ import { WallsLayer } from "./WallsLayer";
 
 type Opening = {
   type: "window" | "door";
-  wallId: string;
+  host: Wall;
   startOffset: number;
   currentOffset: number;
   thickness: number;
@@ -897,12 +896,15 @@ export function FloorPlan() {
   // both creation gestures (click-click and drag) so they produce identical
   // items given the same placement.
   const commitOpening = (o: Opening, offset: number, length: number) => {
+    // A split can keep the host ID while shortening the span under this draft.
+    if (!useApp.getState().plan.walls.includes(o.host)) return;
+    const wallAttach = { wallId: o.host.id, offset, length };
     switch (o.type) {
       case "window":
         addItem({
           id: uid(o.type),
           type: o.type,
-          wallAttach: { wallId: o.wallId, offset, length },
+          wallAttach,
           thickness: o.thickness,
           props: {},
         });
@@ -911,7 +913,7 @@ export function FloorPlan() {
         addItem({
           id: uid(o.type),
           type: o.type,
-          wallAttach: { wallId: o.wallId, offset, length },
+          wallAttach,
           thickness: o.thickness,
           props: { hingeEdge: "start", swingSide: "outside" },
         });
@@ -1471,13 +1473,11 @@ export function FloorPlan() {
     if (tool === "wall") {
       const snapped = snapToGrid(world, plan.meta.gridSize);
       if (drawingWall) {
-        const w: Wall = {
-          id: uid("wall"),
+        addWall({
           a: drawingWall,
           b: snapped,
           thickness: useApp.getState().currentWallThickness,
-        };
-        if (getWallLength(w) >= MIN_WALL_LENGTH) addWall(w);
+        });
       }
       // chain wall drawing
       setDrawingWall(snapped);
@@ -1489,10 +1489,10 @@ export function FloorPlan() {
       if (!near) return; // click ignored if not near any wall
       const startOffset =
         Math.round(near.offset / plan.meta.gridSize) * plan.meta.gridSize;
-      if (!opening) {
+      if (!opening || !plan.walls.includes(opening.host)) {
         setOpening({
           type: tool,
-          wallId: near.wall.id,
+          host: near.wall,
           startOffset,
           currentOffset: startOffset,
           thickness: near.wall.thickness + 8, // +8cm for visual thickness
@@ -1500,7 +1500,7 @@ export function FloorPlan() {
       } else {
         // finalize (click-click): clamp up to the minimum width, so a second
         // click at (or near) the start still produces a real opening.
-        if (opening.wallId !== near.wall.id) return; // force same wall for now
+        if (opening.host !== near.wall) return; // force same wall for now
         const offset = Math.min(opening.startOffset, startOffset);
         const length = Math.max(
           MIN_OPENING_WIDTH,
@@ -1701,7 +1701,7 @@ export function FloorPlan() {
     // update preview for openings
     if (opening && (tool === "window" || tool === "door")) {
       const near = findNearestWall(world, plan.walls, 30);
-      if (!near || near.wall.id !== opening.wallId) return;
+      if (near?.wall !== opening.host) return;
       const next =
         Math.round(near.offset / plan.meta.gridSize) * plan.meta.gridSize;
       setOpening({ ...opening, currentOffset: next });
@@ -1858,13 +1858,11 @@ export function FloorPlan() {
     if (dragging && drawingWall && tool === "wall") {
       const world = toWorld(e.clientX, e.clientY);
       const snapped = snapToGrid(world, plan.meta.gridSize);
-      const w: Wall = {
-        id: uid("wall"),
+      addWall({
         a: drawingWall,
         b: snapped,
         thickness: useApp.getState().currentWallThickness,
-      };
-      if (getWallLength(w) >= MIN_WALL_LENGTH) addWall(w);
+      });
       setDrawingWall(null);
       setDragging(false);
     }
@@ -2129,9 +2127,8 @@ export function FloorPlan() {
       : undefined;
 
   const openingPreview = (() => {
-    if (!opening) return null;
-    const wall = plan.walls.find((w) => w.id === opening.wallId);
-    if (!wall) return null;
+    if (!opening || !plan.walls.includes(opening.host)) return null;
+    const wall = opening.host;
     const a = Math.min(opening.startOffset, opening.currentOffset);
     const b = Math.max(opening.startOffset, opening.currentOffset);
     const mid = (a + b) / 2;
