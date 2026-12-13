@@ -36,7 +36,7 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import { mockPopover } from "../../test/mockPopover";
 import { CanvasControls } from "./CanvasControls";
@@ -96,6 +96,7 @@ function pointerEvent(
     altKey?: boolean;
     button?: number;
     buttons?: number;
+    ctrlKey?: boolean;
     pointerType?: string;
     shiftKey?: boolean;
   } = {},
@@ -108,6 +109,7 @@ function pointerEvent(
     altKey: init.altKey,
     button: init.button ?? 0,
     buttons: init.buttons ?? (type === "pointerup" ? 0 : 1),
+    ctrlKey: init.ctrlKey,
     shiftKey: init.shiftKey,
   });
   Object.defineProperty(event, "pointerId", { value: id });
@@ -5360,7 +5362,7 @@ describe("FloorPlan touch gestures", () => {
       deltaY: -250,
       clientX: 400,
       clientY: 300,
-      ctrlKey: true,
+      metaKey: true,
     });
     expect(view().scale).toBeGreaterThan(scale);
     fireEvent.wheel(canvas, {
@@ -5757,6 +5759,13 @@ describe("FloorPlan touch gestures", () => {
   });
 
   describe("mouse and trackpad navigation", () => {
+    beforeEach(() => {
+      const platform = vi
+        .spyOn(navigator, "platform", "get")
+        .mockReturnValue("MacIntel");
+      return () => platform.mockRestore();
+    });
+
     it("pans with Space after choosing Wall and preserves keyboard button activation", () => {
       setupEditor({ tool: "select" });
       const wallButton = screen.getByRole("button", { name: "Wall" });
@@ -5804,6 +5813,97 @@ describe("FloorPlan touch gestures", () => {
       expect(fireEvent.wheel(canvas, { deltaX: 35, deltaY: -20 })).toBe(false);
       expect(view()).toEqual({ scale: 1, panX: -35, panY: 20 });
       expect(walls()).toHaveLength(0);
+    });
+
+    it("applies the browser pinch scale about the cursor on Ctrl-marked wheel events", () => {
+      setup();
+      const pinch = (deltaY: number) =>
+        fireEvent.wheel(canvas, {
+          deltaY,
+          clientX: 100,
+          clientY: 200,
+          ctrlKey: true,
+        });
+
+      const delta = 100 * Math.log(2);
+      expect(pinch(-delta)).toBe(false);
+      expect(view()).toEqual({ scale: 2, panX: -100, panY: -200 });
+      pinch(delta);
+      expect(view()).toEqual({ scale: 1, panX: 0, panY: 0 });
+    });
+
+    it("uses the regular wheel zoom rate while Control is held", () => {
+      setup();
+      fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
+
+      fireEvent.keyUp(window, { key: "Control" });
+      fireEvent.wheel(canvas, { deltaY: -10, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.2));
+    });
+
+    it("keeps the existing zoom rate for Firefox pinch deltas outside macOS", () => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+      setup();
+      for (const deltaY of [-20, -30, -50]) {
+        fireEvent.wheel(canvas, { deltaY, ctrlKey: true });
+      }
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
+    });
+
+    it.each([
+      true,
+      false,
+    ])("resyncs Control on pointer movement after refocus (held: %s)", (ctrlKey) => {
+      setup();
+      fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
+
+      fireEvent(
+        canvas,
+        pointerEvent("pointermove", 1, 100, 100, {
+          buttons: 0,
+          ctrlKey,
+          pointerType: "mouse",
+        }),
+      );
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(ctrlKey ? 0.2 : 1.1));
+    });
+
+    it("restores pinch sensitivity after an unmodified wheel pan following refocus", () => {
+      setup();
+      fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+
+      fireEvent.wheel(canvas, { deltaY: 20 });
+      expect(view()).toEqual({ scale: 1, panX: 0, panY: -20 });
+      fireEvent.wheel(canvas, { deltaY: -100 * Math.log(2), ctrlKey: true });
+      expect(view().scale).toBeCloseTo(2);
+    });
+
+    it("resyncs a held Control key on click after refocus without pointer movement", () => {
+      setup();
+      fireEvent.blur(window);
+      fireEvent.focus(window);
+      for (const type of ["pointerdown", "pointerup"] as const) {
+        fireEvent(
+          canvas,
+          pointerEvent(type, 1, 100, 100, {
+            ctrlKey: true,
+            pointerType: "mouse",
+          }),
+        );
+      }
+
+      fireEvent.wheel(canvas, { deltaY: -100, ctrlKey: true });
+      expect(view().scale).toBeCloseTo(Math.exp(0.1));
     });
 
     it("zooms about the Safari gesture start point using the absolute scale", () => {
