@@ -43,6 +43,16 @@ function installBrowserContext(rejectName?: string) {
   return { registered, registerTool };
 }
 
+const toolNames = [
+  "get_plan",
+  "add_wall",
+  "add_opening",
+  "update_opening",
+  "remove_opening",
+  "get_rooms",
+  "set_room_name",
+];
+
 const wall = {
   a: { x: 40.5, y: 80.25 },
   b: { x: 440.5, y: 80.25 },
@@ -74,8 +84,8 @@ it("owns tool registration across mount, plan replacement and unmount", () => {
       <App />
     </StrictMode>,
   );
-  expect([...registered.keys()]).toEqual(["get_plan", "add_wall"]);
-  expect(registerTool).toHaveBeenCalledTimes(4);
+  expect([...registered.keys()]).toEqual(toolNames);
+  expect(registerTool).toHaveBeenCalledTimes(toolNames.length * 2);
   const staleAdd = registerTool.mock.calls[1][0].execute;
   expect(staleAdd(wall)).toMatchObject({ ok: false });
 
@@ -94,7 +104,7 @@ it("owns tool registration across mount, plan replacement and unmount", () => {
     expect(useApp.getState().plan).toBe(newPlan);
     expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
   });
-  expect([...registered.keys()]).toEqual(["get_plan", "add_wall"]);
+  expect([...registered.keys()]).toEqual(toolNames);
   const activeAdd = registered.get("add_wall")!.execute;
   expect(activeAdd).not.toBe(oldProjectAdd);
   expect(oldProjectAdd(wall)).toMatchObject({ ok: false });
@@ -106,7 +116,7 @@ it("owns tool registration across mount, plan replacement and unmount", () => {
   act(() => useApp.getState().redo());
   expect(oldPlan.walls).toEqual([]);
   expect(registered.get("add_wall")!.execute).toBe(activeAdd);
-  expect(registerTool).toHaveBeenCalledTimes(6);
+  expect(registerTool).toHaveBeenCalledTimes(toolNames.length * 3);
 
   editor.unmount();
   expect(registered.size).toBe(0);
@@ -293,5 +303,236 @@ it("returns the committed geometry after the normal T-junction split and weld", 
     ok: true,
     wallId: added.id,
     createdWalls: [split, added],
+    planVersion: expect.any(String),
   });
+});
+
+it("creates separately detected rooms with hosted openings that follow manual edits", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const call = (name: string, input = {}) => {
+    let result: unknown;
+    act(() => {
+      result = registered.get(name)!.execute(input);
+    });
+    return result;
+  };
+  const topLeft = { x: 40, y: 80 };
+  const topRight = { x: 640, y: 80 };
+  const bottomRight = { x: 640, y: 480 };
+  const bottomLeft = { x: 40, y: 480 };
+  const start = { x: 340, y: 80 };
+  const end = { x: 340, y: 480 };
+  for (const [a, b] of [
+    [topLeft, topRight],
+    [topRight, bottomRight],
+    [bottomRight, bottomLeft],
+    [bottomLeft, topLeft],
+  ]) {
+    expect(call("add_wall", { a, b, thickness: 10 })).toMatchObject({
+      ok: true,
+    });
+  }
+  const { wallId, planVersion } = call("add_wall", {
+    a: start,
+    b: end,
+    thickness: 10,
+  }) as { wallId: string; planVersion: string };
+
+  const left = { x: 190, y: 280 };
+  const right = { x: 490, y: 280 };
+  expect(call("get_rooms")).toMatchObject({
+    ok: true,
+    planVersion,
+    rooms: expect.arrayContaining([
+      {
+        areaCm2: 120000,
+        holes: [],
+        labelPoint: left,
+        name: null,
+        polygon: expect.any(Array),
+      },
+      {
+        areaCm2: 120000,
+        holes: [],
+        labelPoint: right,
+        name: null,
+        polygon: expect.any(Array),
+      },
+    ]),
+  });
+  const doorInput = {
+    type: "door",
+    wallId,
+    offset: 60,
+    width: 90,
+    planVersion,
+  };
+  const added = call("add_opening", doorInput) as {
+    opening: { id: string };
+    planVersion: string;
+  };
+  expect(added).toMatchObject({
+    ok: true,
+    opening: {
+      type: "door",
+      wallAttach: { wallId, offset: 60, length: 90 },
+      props: { hingeEdge: "start", swingSide: "outside" },
+    },
+    centerline: { start: { x: 340, y: 140 }, end: { x: 340, y: 230 } },
+  });
+  const {
+    opening: { id: openingId },
+  } = added;
+  const canvas = screen.getByLabelText("Floor plan canvas");
+  expect(canvas.querySelectorAll('[data-layer="rooms"] polygon')).toHaveLength(
+    2,
+  );
+  expect(canvas.querySelectorAll('[data-layer="items"] path')).toHaveLength(1);
+  const updated = call("update_opening", {
+    openingId,
+    width: 100,
+    hingeEdge: "end",
+    swingSide: "inside",
+    planVersion: added.planVersion,
+  }) as { planVersion: string };
+  expect(updated).toMatchObject({
+    ok: true,
+    opening: {
+      id: openingId,
+      wallAttach: { wallId, offset: 60, length: 100 },
+      props: { hingeEdge: "end", swingSide: "inside" },
+    },
+  });
+  expect(
+    call("set_room_name", {
+      point: right,
+      name: "Bedroom",
+      planVersion: updated.planVersion,
+    }),
+  ).toMatchObject({ ok: true, room: { name: "Bedroom", labelPoint: right } });
+  expect(canvas.querySelector('[data-layer="rooms"]')?.textContent).toContain(
+    "Bedroom",
+  );
+
+  const before = useApp.getState().plan;
+  const hinge = canvas.querySelector('[data-layer="items"] circle');
+  expect(hinge?.getAttribute("cx")).toBe("340");
+  act(() => {
+    useApp.getState().selectWall(wallId);
+    useApp.getState().translateSelection(20, 0);
+  });
+  expect(
+    canvas.querySelector('[data-layer="items"] circle')?.getAttribute("cx"),
+  ).toBe("360");
+  const after = useApp.getState().plan;
+  expect(after.items).toEqual(before.items);
+  expect(parsePlan(serializePlan(after)).items).toEqual(after.items);
+  expect(loadPersistedHistory()?.present).toMatchObject({
+    walls: after.walls,
+    items: after.items,
+    roomNames: after.roomNames,
+  });
+  expect(canvas.querySelectorAll('[data-layer="rooms"] polygon')).toHaveLength(
+    2,
+  );
+
+  const read = call("get_rooms") as { planVersion: string };
+  expect(
+    call("set_room_name", {
+      point: right,
+      name: " ",
+      planVersion: read.planVersion,
+    }),
+  ).toMatchObject({ ok: true, room: { name: null } });
+  const current = call("get_plan") as { planVersion: string };
+  expect(
+    call("remove_opening", { openingId, planVersion: current.planVersion }),
+  ).toMatchObject({ ok: true });
+  expect(canvas.querySelectorAll('[data-layer="items"] path')).toHaveLength(0);
+  expect(canvas.querySelectorAll('[data-layer="rooms"] polygon')).toHaveLength(
+    2,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(canvas.querySelectorAll('[data-layer="items"] path')).toHaveLength(1);
+});
+
+it("rejects stale targets, invalid spans and window hinge edits without changes", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const add = registered.get("add_opening")!.execute;
+  const edit = registered.get("update_opening")!.execute;
+  const read = () =>
+    registered.get("get_plan")!.execute({}) as { planVersion: string };
+  act(() => useApp.getState().addWall({ ...wall, id: "host" }));
+  const first = read();
+  const window = { type: "window", wallId: "host", offset: 40, width: 100 };
+  for (const input of [
+    window,
+    { ...window, ...first, offset: -1 },
+    { ...window, ...first, width: 4 },
+    { ...window, ...first, offset: 350 },
+    { ...window, ...first, wallId: "missing" },
+  ]) {
+    expect(add(input)).toMatchObject({ ok: false, error: expect.any(String) });
+  }
+  expect(useApp.getState().plan.items).toEqual([]);
+
+  act(() => {
+    expect(add({ ...window, planVersion: first.planVersion })).toMatchObject({
+      ok: true,
+    });
+  });
+  const current = read();
+  const { plan } = useApp.getState();
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  expect(add({ ...window, planVersion: first.planVersion })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("planVersion"),
+  });
+  expect(
+    edit({
+      openingId: plan.items[0].id,
+      width: 50,
+      hingeEdge: "end",
+      planVersion: current.planVersion,
+    }),
+  ).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("only to doors"),
+  });
+  expect(
+    registered.get("set_room_name")!.execute({
+      point: { x: 70, y: 90 },
+      name: "Outside",
+      planVersion: current.planVersion,
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("inside") });
+  expect(useApp.getState().plan).toBe(plan);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  act(() => useApp.getState().beginLiveDrag());
+  expect(
+    edit({
+      openingId: plan.items[0].id,
+      width: 50,
+      planVersion: current.planVersion,
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("drag") });
+  act(() => useApp.getState().cancelLiveDrag());
+
+  act(() => useApp.getState().loadPlan(structuredClone(plan)));
+  expect(
+    edit({
+      openingId: plan.items[0].id,
+      width: 50,
+      planVersion: current.planVersion,
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("replaced") });
+  expect(
+    registered.get("update_opening")!.execute({
+      openingId: plan.items[0].id,
+      width: 50,
+      planVersion: current.planVersion,
+    }),
+  ).toMatchObject({ ok: false, error: expect.stringContaining("planVersion") });
 });

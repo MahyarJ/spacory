@@ -1124,3 +1124,13 @@ checks the selected mounts against the wall topology that would be saved.
 Splitting or merging walls can change a mount's host ID or offset. The move
 is accepted only when every selected mount keeps its proposed span in plan
 coordinates.
+
+## Tie WebMCP geometry edits to the inspected plan
+
+The first WebMCP write, `add_wall`, takes world coordinates. Hosted openings
+and room names also depend on existing geometry, which may change between calls.
+A wall ID can survive a split while its usable attachment span changes, and a
+room's interior point can identify a different room after a partition edit.
+Opening and room-name tools require the plan version returned by the latest
+successful call and reject edits during a live geometry drag. The version is
+local to the registration and isn't written into the plan or its undo history.
