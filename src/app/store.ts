@@ -363,6 +363,25 @@ function normalizeWallEdit<T extends WallMountedObject>(
   });
 }
 
+function prepareWallCommit(next: Plan, fixedPoints?: Point[]) {
+  // Wall edits and opening edits both normalize any pending junctions, such
+  // as mid-span joins in an imported plan.
+  const { walls, items, welds } = normalizeWallEdit(
+    history.present.walls,
+    { walls: next.walls, items: mountedObjects(next) },
+    () => uid("wall"),
+    fixedPoints,
+  );
+  return {
+    plan: {
+      ...next,
+      walls,
+      ...separateMountedObjects(reconcileItemsToWalls(walls, items), next),
+    },
+    welds,
+  };
+}
+
 function previewWallIdAllocator(walls: Wall[]) {
   // Splits need distinct IDs even during a preview. They are local to this
   // calculation and never enter the committed plan.
@@ -431,7 +450,10 @@ function commit(
     | "selectedCabinets"
   >,
   heldPoint: Point | null = selection.selectedConnectionPoint,
-  fixedPoints?: Point[],
+  options: {
+    fixedPoints?: Point[];
+    prepared?: ReturnType<typeof prepareWallCommit>;
+  } = {},
 ): Pick<
   AppState,
   | "plan"
@@ -444,9 +466,12 @@ function commit(
   | "selectedStairs"
   | "selectedCabinets"
 > {
-  // Only edits to walls can change topology. Opening placement and resizing
-  // validate against the current host without welding or splitting the plan.
-  if (next.walls === history.present.walls) {
+  // Metadata edits leave walls and openings alone. Skip normalization so
+  // these edits can also preserve the selection during a live drag.
+  if (
+    next.walls === history.present.walls &&
+    next.items === history.present.items
+  ) {
     history = commitHistory(history, next);
     persist();
     return {
@@ -471,29 +496,12 @@ function commit(
       ),
     };
   }
-  // Merge seams vacated by this edit before splitting any new mid-span joins.
-  // Both changes ride in the same history entry as the edit.
-  const split = normalizeWallEdit(
-    history.present.walls,
-    { walls: next.walls, items: mountedObjects(next) },
-    () => uid("wall"),
-    fixedPoints,
-  );
-  // Reconcile wall-mounted objects against the host's current length here so
-  // every wall-resize path (type-to-length, connection-point drag, auto-follow)
-  // is covered without touching each call site individually.
-  const reconciled: Plan = {
-    ...next,
-    walls: split.walls,
-    ...separateMountedObjects(
-      reconcileItemsToWalls(split.walls, split.items),
-      next,
-    ),
-  };
+  const { plan: reconciled, welds } =
+    options.prepared ?? prepareWallCommit(next, options.fixedPoints);
   history = commitHistory(history, reconciled);
   persist();
   const present = history.present;
-  const moved = heldPoint ? resolveWeldedPoint(split.welds, heldPoint) : null;
+  const moved = heldPoint ? resolveWeldedPoint(welds, heldPoint) : null;
   const endpoints = moved ? findConnectedEndpoints(present.walls, moved) : [];
   return {
     plan: present,
@@ -553,6 +561,32 @@ function emptySelection() {
     selectedConnectionPointEndpoints: [],
   };
 }
+
+function resolveOpening(plan: Plan, id: string): EditResult<{ opening: Item }> {
+  const matches = plan.items.filter((item) => item.id === id);
+  if (matches.length > 1)
+    return {
+      ok: false,
+      error:
+        "This opening ID is ambiguous. Import a plan with unique door and window IDs before retrying.",
+    };
+  const [opening] = matches;
+  return opening
+    ? { ok: true, opening }
+    : {
+        ok: false,
+        error: "Read the plan and use an existing door or window ID.",
+      };
+}
+
+function prepareOpeningCommit(next: Plan, id: string) {
+  const prepared = prepareWallCommit(next);
+  if (!prepared.plan.items.some((opening) => opening.id === id)) return;
+  return prepared;
+}
+
+const OPENING_SPLIT_ERROR =
+  "The opening will not fit after the host wall splits at a junction. Choose a span that fits on one segment.";
 
 function withoutIds<T extends { id: string }>(entities: T[], ids: Set<string>) {
   return ids.size ? entities.filter(({ id }) => !ids.has(id)) : entities;
@@ -1492,7 +1526,8 @@ export const useApp = create<AppState>((set, get) => ({
         error: `Use a nonnegative offset and a width of at least ${MIN_OPENING_WIDTH} cm that fits on the host wall.`,
       };
     }
-    const id = uid(type);
+    let id = uid(type);
+    while (plan.items.some((item) => item.id === id)) id = uid(type);
     const base = {
       id,
       wallAttach: { wallId: host.id, offset, length: width },
@@ -1502,19 +1537,14 @@ export const useApp = create<AppState>((set, get) => ({
       type === "door"
         ? { ...base, type, props: { ...DEFAULT_DOOR_PROPS } }
         : { ...base, type, props: {} };
-    // Click placement can snap past a wall endpoint. Preserve the editor's
-    // existing behavior of bringing that opening fully onto the host.
-    const [opening] = reconcileItemsToWalls([host], [item]);
-    set(
-      commit(
-        {
-          ...plan,
-          items: [...plan.items, opening],
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
-    );
+    const next = {
+      ...plan,
+      items: [...plan.items, item],
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const prepared = prepareOpeningCommit(next, id);
+    if (!prepared) return { ok: false, error: OPENING_SPLIT_ERROR };
+    set(commit(next, state, undefined, { prepared }));
     return { ok: true, openingId: id };
   },
   updateOpening: (id, edit) => {
@@ -1522,12 +1552,9 @@ export const useApp = create<AppState>((set, get) => ({
     const { plan } = state;
     if (state.liveDragItems)
       return { ok: false, error: "Finish the current drag and try again." };
-    const item = plan.items.find((i) => i.id === id);
-    if (!item)
-      return {
-        ok: false,
-        error: "Read the plan and use an existing door or window ID.",
-      };
+    const result = resolveOpening(plan, id);
+    if (!result.ok) return result;
+    const { opening: item } = result;
     if (!isDoor(item) && (edit.hingeEdge || edit.swingSide))
       return {
         ok: false,
@@ -1548,18 +1575,14 @@ export const useApp = create<AppState>((set, get) => ({
     }
     const updated = editOpening(item, edit, wallLength);
     if (updated !== item) {
-      set(
-        commit(
-          {
-            ...plan,
-            items: plan.items.map((entry) =>
-              entry === item ? updated : entry,
-            ),
-            meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-          },
-          state,
-        ),
-      );
+      const next = {
+        ...plan,
+        items: plan.items.map((entry) => (entry === item ? updated : entry)),
+        meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+      };
+      const prepared = prepareOpeningCommit(next, id);
+      if (!prepared) return { ok: false, error: OPENING_SPLIT_ERROR };
+      set(commit(next, state, undefined, { prepared }));
     }
     return { ok: true };
   },
@@ -1568,16 +1591,13 @@ export const useApp = create<AppState>((set, get) => ({
     const { plan } = state;
     if (state.liveDragItems)
       return { ok: false, error: "Finish the current drag and try again." };
-    if (!plan.items.some((item) => item.id === id))
-      return {
-        ok: false,
-        error: "Read the plan and use an existing door or window ID.",
-      };
+    const result = resolveOpening(plan, id);
+    if (!result.ok) return result;
     set(
       commit(
         {
           ...plan,
-          items: withoutIds(plan.items, new Set([id])),
+          items: plan.items.filter((item) => item !== result.opening),
           meta: { ...plan.meta, updatedAt: new Date().toISOString() },
         },
         state,
@@ -1996,10 +2016,9 @@ export const useApp = create<AppState>((set, get) => ({
     // A nearby wall can split at an exact touch, but snapping to its
     // centreline must not change the entered length or the wall's angle.
     set(
-      commit(next, state, resize.followPoint(selectedConnectionPoint), [
-        resize.resized.a,
-        resize.resized.b,
-      ]),
+      commit(next, state, resize.followPoint(selectedConnectionPoint), {
+        fixedPoints: [resize.resized.a, resize.resized.b],
+      }),
     );
   },
   setSelectedOpeningWidth: (width) => {

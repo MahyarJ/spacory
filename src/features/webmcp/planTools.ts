@@ -12,7 +12,9 @@ import { openingTools } from "./openingTools";
 import {
   coordinateSchema,
   editTool,
+  finitePointSchema,
   hasOnlyKeys,
+  isFinitePoint,
   isObject,
   isPoint,
   isWorldNumber,
@@ -148,7 +150,7 @@ const tools: PlanTool[] = [
         if (
           !isObject(input) ||
           !hasOnlyKeys(input, ["point", "name"]) ||
-          !isPoint(input.point) ||
+          !isFinitePoint(input.point) ||
           typeof input.name !== "string"
         ) {
           return {
@@ -166,7 +168,7 @@ const tools: PlanTool[] = [
     },
     {
       point: {
-        ...pointSchema,
+        ...finitePointSchema,
         description:
           "Interior labelPoint from get_rooms, in cm. Positive x is right and positive y is down.",
       },

@@ -15,6 +15,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../../App";
 import { mockPopover } from "../../test/mockPopover";
+import { registerPlanTools } from "./planTools";
 
 type TestTool = {
   name: string;
@@ -455,6 +456,155 @@ it("creates separately detected rooms with hosted openings that follow manual ed
   );
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   expect(canvas.querySelectorAll('[data-layer="items"] path')).toHaveLength(1);
+});
+
+it("rejects opening edits with ambiguous imported IDs and leaves history intact", () => {
+  const { registered } = installBrowserContext();
+  const plan = createInitialPlan();
+  plan.walls = [
+    { ...wall, id: "host" },
+    { ...wall, id: "other", a: { x: 40, y: 380 }, b: { x: 440, y: 380 } },
+  ];
+  plan.items = [
+    {
+      id: "duplicate",
+      type: "door",
+      wallAttach: { wallId: "host", offset: 60, length: 90 },
+      thickness: 18,
+      props: { hingeEdge: "start", swingSide: "outside" },
+    },
+    {
+      id: "duplicate",
+      type: "window",
+      wallAttach: { wallId: "other", offset: 20, length: 80 },
+      thickness: 18,
+      props: {},
+    },
+  ];
+  const imported = parsePlan(serializePlan(plan));
+  useApp.getState().loadPlan(imported);
+  const unregister = registerPlanTools(useApp.getState().projectRevision);
+  try {
+    const { planVersion } = registered.get("get_plan")!.execute({}) as {
+      planVersion: string;
+    };
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+    act(() => {
+      expect(
+        registered.get("update_opening")!.execute({
+          openingId: "duplicate",
+          width: 100,
+          planVersion,
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("ambiguous"),
+      });
+      expect(
+        registered.get("remove_opening")!.execute({
+          openingId: "duplicate",
+          planVersion,
+        }),
+      ).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("ambiguous"),
+      });
+    });
+    expect(useApp.getState().plan).toBe(imported);
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  } finally {
+    unregister?.();
+  }
+});
+
+it("names an imported room at the returned interior point beyond the wall creation limit", () => {
+  const { registered } = installBrowserContext();
+  const plan = createInitialPlan();
+  const points = [
+    { x: 1000140, y: 80 },
+    { x: 1000540, y: 80 },
+    { x: 1000540, y: 380 },
+    { x: 1000140, y: 380 },
+  ];
+  plan.walls = points.map((a, i) => ({
+    id: `wall-${i}`,
+    a,
+    b: points[(i + 1) % points.length],
+    thickness: 10,
+  }));
+  useApp.getState().loadPlan(parsePlan(serializePlan(plan)));
+  render(<App />);
+  const { planVersion, rooms } = registered.get("get_rooms")!.execute({}) as {
+    planVersion: string;
+    rooms: Array<{ labelPoint: { x: number; y: number } }>;
+  };
+  const { labelPoint } = rooms[0];
+  expect(labelPoint).toEqual({ x: 1000340, y: 230 });
+  const name = registered.get("set_room_name")!.execute;
+  expect(
+    name({
+      point: { x: Infinity, y: 230 },
+      name: "Invalid",
+      planVersion,
+    }),
+  ).toMatchObject({ ok: false });
+  act(() => {
+    expect(
+      name({ point: labelPoint, name: "Imported room", planVersion }),
+    ).toMatchObject({
+      ok: true,
+      room: { name: "Imported room", labelPoint },
+    });
+  });
+  expect(loadPersistedHistory()?.present.roomNames).toEqual([
+    { anchor: labelPoint, name: "Imported room" },
+  ]);
+});
+
+it("commits an imported junction split only when the new opening still fits", () => {
+  const { registered } = installBrowserContext();
+  const plan = createInitialPlan();
+  plan.walls = [
+    { ...wall, id: "host" },
+    {
+      id: "stem",
+      a: { x: 240.5, y: 80.25 },
+      b: { x: 240.5, y: 300 },
+      thickness: 10,
+    },
+  ];
+  const imported = parsePlan(serializePlan(plan));
+  useApp.getState().loadPlan(imported);
+  render(<App />);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  const add = registered.get("add_opening")!.execute;
+  const input = { wallId: "host", planVersion, type: "door" };
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  act(() => {
+    expect(add({ ...input, offset: 75, width: 250 })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("splits at a junction"),
+    });
+  });
+  expect(useApp.getState().plan).toBe(imported);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+
+  act(() => {
+    expect(add({ ...input, offset: 250, width: 90 })).toMatchObject({
+      ok: true,
+      opening: { wallAttach: { offset: 50, length: 90 } },
+      centerline: {
+        start: { x: 290.5, y: 80.25 },
+        end: { x: 380.5, y: 80.25 },
+      },
+    });
+  });
+  const result = useApp.getState().plan;
+  expect(result.walls).toHaveLength(3);
+  expect(result.items[0].wallAttach.wallId).not.toBe("host");
+  expect(loadPersistedHistory()?.past).toHaveLength(1);
 });
 
 it("rejects stale targets, invalid spans and window hinge edits without changes", () => {

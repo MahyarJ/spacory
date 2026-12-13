@@ -201,6 +201,34 @@ describe("FloorPlan touch gestures", () => {
     fireEvent(canvas, pointerEvent("pointerup", id, x, y, { pointerType }));
   const cancel = (id: number, x: number, y: number) =>
     fireEvent(canvas, pointerEvent("pointercancel", id, x, y));
+  it("normalizes imported partition junctions when the user places a door", () => {
+    const plan = enclosedPlan();
+    plan.walls.push(wall(200, 0, 200, 300, "partition"));
+    setup({ tool: "door", plan: parsePlan(serializePlan(plan)) });
+    const roomFills = () =>
+      canvas.querySelectorAll('[data-layer="rooms"] polygon');
+    expect(roomFills()).toHaveLength(1);
+
+    down(1, 200, 80);
+    up(1, 200, 80);
+    down(1, 200, 180);
+    up(1, 200, 180);
+
+    expect(roomFills()).toHaveLength(2);
+    expect(walls()).toHaveLength(7);
+    expect(useApp.getState().plan.items).toMatchObject([
+      {
+        type: "door",
+        wallAttach: { wallId: "partition", offset: 80, length: 100 },
+      },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    act(() => useApp.getState().undo());
+    expect(roomFills()).toHaveLength(1);
+    expect(walls()).toEqual(plan.walls);
+    expect(useApp.getState().plan.items).toEqual([]);
+  });
+
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
   beforeEach(() => {

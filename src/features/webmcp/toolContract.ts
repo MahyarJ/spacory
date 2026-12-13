@@ -24,11 +24,17 @@ export const MAX_WORLD_CM = 1_000_000;
 export const isWorldNumber = (value: unknown): value is number =>
   typeof value === "number" && Math.abs(value) <= MAX_WORLD_CM;
 
-export const isPoint = (value: unknown): value is Point =>
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+export const isFinitePoint = (value: unknown): value is Point =>
   isObject(value) &&
   Object.keys(value).length === 2 &&
-  isWorldNumber(value.x) &&
-  isWorldNumber(value.y);
+  isFiniteNumber(value.x) &&
+  isFiniteNumber(value.y);
+
+export const isPoint = (value: unknown): value is Point =>
+  isFinitePoint(value) && isWorldNumber(value.x) && isWorldNumber(value.y);
 
 export const coordinateSchema = {
   type: "number",
@@ -36,11 +42,16 @@ export const coordinateSchema = {
   maximum: MAX_WORLD_CM,
 };
 
-export const pointSchema = {
+export const finitePointSchema = {
   type: "object",
-  properties: { x: coordinateSchema, y: coordinateSchema },
+  properties: { x: { type: "number" }, y: { type: "number" } },
   required: ["x", "y"],
   additionalProperties: false,
+};
+
+export const pointSchema = {
+  ...finitePointSchema,
+  properties: { x: coordinateSchema, y: coordinateSchema },
 };
 
 export const idSchema = { type: "string", minLength: 1 };

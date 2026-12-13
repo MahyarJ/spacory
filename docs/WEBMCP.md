@@ -59,6 +59,10 @@ opening attaches to one existing wall segment and preserves the room boundary.
 After walls split at a junction, use the resulting segment ID and measure the
 offset from that segment's endpoint `a` toward `b`. Both the offset and width
 are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
+Opening edits normalize any pending junctions in imported plans. Inspect the
+returned host ID and span if the edit splits a wall. If the opening would no
+longer fit, the tool rejects the edit. The update and remove tools require an
+opening ID that identifies exactly one opening in the active plan.
 If a later wall edit changes the host, the editor uses its normal attachment
 rules to keep the opening in bounds or remove it when it no longer fits.
 
@@ -69,7 +73,8 @@ directed wall's normal `(-dy, dx)` or `outside` toward the opposite side.
 The default is `start` and `outside`.
 
 Rooms are derived from wall geometry and have no persistent ID. To name a
-room, use its `labelPoint` from `get_rooms`. Names can have up to 80 graphemes.
+room, use its `labelPoint` from `get_rooms`, including for imported rooms outside
+the wall drawing range. Names can have up to 80 graphemes.
 An empty or whitespace-only name clears the current name. The editor saves
 names by interior anchor and resolves them against the current room geometry.
 
