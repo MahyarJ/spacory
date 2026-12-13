@@ -31,7 +31,7 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `add_opening` | `{ type, wallId, offset, width, planVersion }` | The created `opening` with its ID, type, host attachment and door settings, plus the start and end of its span along the host centerline. |
 | `update_opening` | `{ openingId, planVersion, width?, hingeEdge?, swingSide? }` | The updated `opening` and its actual centerline span after the editor fits the requested width. |
 | `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
-| `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area excludes nested holes. |
+| `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
 | `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
 
 Coordinates are world-space centimeters from the fixed plan origin, with
