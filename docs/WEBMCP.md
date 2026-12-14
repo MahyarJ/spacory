@@ -145,8 +145,10 @@ lengths fit whole treads.
 
 Use the latest plan version for undo and redo. These tools step through the
 editor's shared history, including manual edits. Read the resulting state
-with `get_plan`. Fit view uses the same content bounds and label measurements as
-the toolbar action and adds no undo step.
+with `get_plan`. Finish or cancel an outline or label edit before using either
+history tool. Undo, redo, and Fit view reject calls during canvas pointer
+gestures such as a wall drag or touch pinch. Fit view uses the same content
+bounds and label measurements as the toolbar action and adds no undo step.
 
 `export_plan_data` returns JSON or SVG file content to the client. JSON uses
 the same document format as **Export → JSON** and can be reimported into

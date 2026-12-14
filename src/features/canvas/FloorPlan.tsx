@@ -228,6 +228,7 @@ export function FloorPlan() {
   const tool = useApp((s) => s.tool);
   const view = useApp((s) => s.view);
   const setView = useApp((s) => s.setView);
+  const setHasCanvasPointer = useApp((s) => s.setHasCanvasPointer);
   const isPanning = useApp((s) => s.isPanning);
   const setIsPanning = useApp((s) => s.setIsPanning);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -455,6 +456,8 @@ export function FloorPlan() {
   // second finger abandoned.
   const multiTouch = useRef(false);
 
+  useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
+
   // Tool and viewport changes invalidate the press's world-space origin, even
   // if Fit or a toolbar zoom happens before the pointer moves again.
   useEffect(
@@ -666,6 +669,7 @@ export function FloorPlan() {
         const surface = svgRef.current;
         const activePointers = [...pointers.current.keys()];
         pointers.current.clear();
+        setHasCanvasPointer(false);
         pinch.current = null;
         multiTouch.current = false;
         panPointer.current = null;
@@ -698,6 +702,7 @@ export function FloorPlan() {
     clearOutlinePress,
     clearStairGesture,
     clearStairPress,
+    setHasCanvasPointer,
   ]);
 
   const toWorld = (clientX: number, clientY: number) => {
@@ -965,6 +970,7 @@ export function FloorPlan() {
     // child (e.g. a wall <polygon>) can re-render mid-drag and drop the capture.
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    if (pointers.current.size === 1) setHasCanvasPointer(true);
 
     // Two or more contacts means pan/pinch, whatever the tool is — so you never
     // have to switch to the Pan tool to move around. The one-finger gesture the
@@ -1692,7 +1698,10 @@ export function FloorPlan() {
     if (pointers.current.size >= 2) anchorPinch();
     else pinch.current = null;
     const wasMultiTouch = multiTouch.current;
-    if (pointers.current.size === 0) multiTouch.current = false;
+    if (pointers.current.size === 0) {
+      multiTouch.current = false;
+      setHasCanvasPointer(false);
+    }
     return wasMultiTouch;
   };
 

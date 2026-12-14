@@ -3,6 +3,7 @@ import { parsePlan, serializePlan } from "@app/io";
 import { HISTORY_STORAGE_KEY, loadPersistedHistory } from "@app/persistence";
 import { createInitialPlan } from "@app/schema";
 import { useApp } from "@app/store";
+import { DEFAULT_VIEW, VIEW_STORAGE_KEY } from "@app/viewport";
 import {
   act,
   cleanup,
@@ -41,6 +42,36 @@ function installBrowserContext(rejectName?: string) {
     configurable: true,
   });
   return { registered, registerTool };
+}
+
+function gestureCanvas() {
+  const canvas = screen.getByLabelText(
+    "Floor plan canvas",
+  ) as unknown as SVGSVGElement;
+  canvas.setPointerCapture = vi.fn();
+  canvas.hasPointerCapture = vi.fn(() => false);
+  return canvas;
+}
+
+function canvasPointer(
+  canvas: SVGSVGElement,
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
+  pointerId: number,
+  clientX: number,
+  clientY: number,
+  pointerType = "mouse",
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    clientX,
+    clientY,
+    buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
+  });
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    pointerType: { value: pointerType },
+  });
+  fireEvent(canvas, event);
 }
 
 const toolNames = [
@@ -1136,6 +1167,115 @@ it("shares manual history and viewport behavior and returns export data through 
     ok: false,
   });
   expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(history);
+});
+
+it.each([
+  "undo",
+  "redo",
+])("%s preserves an unfinished outline and its history", (tool) => {
+  const state = useApp.getState();
+  state.addWall(wall);
+  if (tool === "redo") state.undo();
+  state.setTool("outline");
+  state.setView(() => DEFAULT_VIEW);
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = gestureCanvas();
+  canvasPointer(canvas, "pointerdown", 1, 100, 100);
+  canvasPointer(canvas, "pointerup", 1, 100, 100);
+  canvasPointer(canvas, "pointerdown", 1, 300, 100);
+  canvasPointer(canvas, "pointerup", 1, 300, 100);
+  const { plan, outlineDraft } = useApp.getState();
+  expect(outlineDraft).toHaveLength(2);
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  const execute = registered.get(tool)!.execute;
+
+  act(() =>
+    expect(execute({ planVersion })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("outline"),
+    }),
+  );
+  expect(useApp.getState().outlineDraft).toBe(outlineDraft);
+  expect(useApp.getState().plan).toBe(plan);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+
+  act(() => useApp.getState().setTool("select"));
+  act(() =>
+    expect(execute({ planVersion })).toMatchObject({ ok: true, action: tool }),
+  );
+});
+
+it("preserves the view and wall preview when Fit is called during a wall drag", () => {
+  const state = useApp.getState();
+  state.setTool("wall");
+  state.setView(() => ({ ...DEFAULT_VIEW, scale: 0.5 }));
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = gestureCanvas();
+  canvasPointer(canvas, "pointerdown", 1, 100, 100);
+  canvasPointer(canvas, "pointermove", 1, 300, 100);
+  const preview = canvas.querySelector('line[stroke-dasharray="6 4"]');
+  expect(preview?.getAttribute("y2")).toBe("200");
+  const { view } = useApp.getState();
+  const savedView = localStorage.getItem(VIEW_STORAGE_KEY);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+
+  act(() =>
+    expect(registered.get("fit_view")!.execute({ planVersion })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("gesture"),
+    }),
+  );
+  expect(useApp.getState().view).toBe(view);
+  expect(localStorage.getItem(VIEW_STORAGE_KEY)).toBe(savedView);
+  expect(canvas.querySelector('line[stroke-dasharray="6 4"]')).toBe(preview);
+
+  canvasPointer(canvas, "pointerup", 1, 300, 100);
+  expect(useApp.getState().plan.walls).toMatchObject([
+    { a: { x: 200, y: 200 }, b: { x: 600, y: 200 } },
+  ]);
+});
+
+it("rejects Fit until all touches from a canvas pinch have ended", () => {
+  useApp.getState().setView(() => ({ ...DEFAULT_VIEW, scale: 0.5 }));
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = gestureCanvas();
+  canvasPointer(canvas, "pointerdown", 1, 200, 200, "touch");
+  canvasPointer(canvas, "pointerdown", 2, 400, 200, "touch");
+  canvasPointer(canvas, "pointermove", 2, 500, 200, "touch");
+  const { view } = useApp.getState();
+  expect(view.scale).toBe(0.75);
+  const savedView = localStorage.getItem(VIEW_STORAGE_KEY);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  const callFitView = registered.get("fit_view")!.execute;
+
+  act(() =>
+    expect(callFitView({ planVersion })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("gesture"),
+    }),
+  );
+  expect(useApp.getState().view).toBe(view);
+  expect(localStorage.getItem(VIEW_STORAGE_KEY)).toBe(savedView);
+
+  canvasPointer(canvas, "pointerup", 2, 500, 200, "touch");
+  act(() => expect(callFitView({ planVersion })).toMatchObject({ ok: false }));
+  canvasPointer(canvas, "pointercancel", 1, 200, 200, "touch");
+  act(() =>
+    expect(callFitView({ planVersion })).toMatchObject({
+      ok: true,
+      view: DEFAULT_VIEW,
+    }),
+  );
 });
 
 it.each([

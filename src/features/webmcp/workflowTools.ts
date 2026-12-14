@@ -21,6 +21,16 @@ function historyTool(name: "undo" | "redo") {
             ok: false,
             error: "Finish editing the label and try again.",
           };
+        if (before.outlineDraft.length)
+          return {
+            ok: false,
+            error: "Finish or cancel the current outline and try again.",
+          };
+        if (before.hasCanvasPointer)
+          return {
+            ok: false,
+            error: "Finish the current canvas gesture and try again.",
+          };
         before[name]();
         if (useApp.getState().plan === before.plan)
           return { ok: false, error: `There is no edit to ${name}.` };
@@ -43,11 +53,11 @@ export const workflowTools: PlanTool[] = [
       execute(input) {
         if (!isObject(input) || Object.keys(input).length !== 0)
           return { ok: false, error: "Provide only the current planVersion." };
-        const { isPanning, fitView } = useApp.getState();
-        if (isPanning)
+        const { hasCanvasPointer, isPanning, fitView } = useApp.getState();
+        if (hasCanvasPointer || isPanning)
           return {
             ok: false,
-            error: "Finish panning or zooming and try again.",
+            error: "Finish the current canvas gesture and try again.",
           };
         fitView(createPlanLabelMeasurer());
         return { ok: true, view: { ...useApp.getState().view } };
