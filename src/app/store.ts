@@ -579,14 +579,56 @@ function resolveOpening(plan: Plan, id: string): EditResult<{ opening: Item }> {
       };
 }
 
-function prepareOpeningCommit(next: Plan, id: string) {
-  const prepared = prepareWallCommit(next);
-  if (!prepared.plan.items.some((opening) => opening.id === id)) return;
-  return prepared;
+const AMBIGUOUS_OPENING_HOST = {
+  ok: false,
+  error:
+    "The plan contains an ambiguous host wall ID. Import a plan with unique wall IDs before retrying.",
+} as const;
+
+export function resolveOpeningHost(
+  plan: Plan,
+  id: string,
+): EditResult<{ host: Wall }> {
+  const matches = plan.walls.filter((wall) => wall.id === id);
+  if (matches.length > 1) return AMBIGUOUS_OPENING_HOST;
+  const [host] = matches;
+  return host
+    ? { ok: true, host }
+    : {
+        ok: false,
+        error:
+          "Call get_plan and choose an existing continuous host wall by ID.",
+      };
 }
 
-const OPENING_SPLIT_ERROR =
-  "The opening will not fit after the host wall splits at a junction. Choose a span that fits on one segment.";
+function prepareOpeningCommit(
+  next: Plan,
+  openingId?: string,
+): EditResult<{ prepared: ReturnType<typeof prepareWallCommit> }> {
+  // Junction normalization and attachment reconciliation look up walls by ID
+  // across the entire plan, including walls other than the edited host.
+  if (new Set(next.walls.map(({ id }) => id)).size !== next.walls.length)
+    return AMBIGUOUS_OPENING_HOST;
+  const prepared = prepareWallCommit(next);
+  if (openingId && !prepared.plan.items.some(({ id }) => id === openingId))
+    return {
+      ok: false,
+      error:
+        "The opening will not fit after the host wall splits at a junction. Choose a span that fits on one segment.",
+    };
+  // Normalization can move or rebase a mount and can discard mounts that no
+  // longer fit. It never creates mounts, so compare against the intended edit.
+  if (
+    prepared.plan.items.length !== next.items.length ||
+    (prepared.plan.fixtures?.length ?? 0) !== (next.fixtures?.length ?? 0)
+  )
+    return {
+      ok: false,
+      error:
+        "This edit would remove another door, window or fixture when wall junctions normalize. Adjust the conflicting span or junction in the editor and retry.",
+    };
+  return { ok: true, prepared };
+}
 
 function withoutIds<T extends { id: string }>(entities: T[], ids: Set<string>) {
   return ids.size ? entities.filter(({ id }) => !ids.has(id)) : entities;
@@ -1542,9 +1584,9 @@ export const useApp = create<AppState>((set, get) => ({
       items: [...plan.items, item],
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     };
-    const prepared = prepareOpeningCommit(next, id);
-    if (!prepared) return { ok: false, error: OPENING_SPLIT_ERROR };
-    set(commit(next, state, undefined, { prepared }));
+    const result = prepareOpeningCommit(next, id);
+    if (!result.ok) return result;
+    set(commit(next, state, undefined, { prepared: result.prepared }));
     return { ok: true, openingId: id };
   },
   updateOpening: (id, edit) => {
@@ -1560,8 +1602,9 @@ export const useApp = create<AppState>((set, get) => ({
         ok: false,
         error: "Hinge edge and swing side apply only to doors.",
       };
-    const host = plan.walls.find(({ id }) => id === item.wallAttach.wallId);
-    const wallLength = host ? getWallLength(host) : 0;
+    const target = resolveOpeningHost(plan, item.wallAttach.wallId);
+    if (!target.ok) return target;
+    const wallLength = getWallLength(target.host);
     if (
       edit.width !== undefined &&
       (!Number.isFinite(edit.width) ||
@@ -1580,9 +1623,9 @@ export const useApp = create<AppState>((set, get) => ({
         items: plan.items.map((entry) => (entry === item ? updated : entry)),
         meta: { ...plan.meta, updatedAt: new Date().toISOString() },
       };
-      const prepared = prepareOpeningCommit(next, id);
-      if (!prepared) return { ok: false, error: OPENING_SPLIT_ERROR };
-      set(commit(next, state, undefined, { prepared }));
+      const change = prepareOpeningCommit(next, id);
+      if (!change.ok) return change;
+      set(commit(next, state, undefined, { prepared: change.prepared }));
     }
     return { ok: true };
   },
@@ -1593,16 +1636,14 @@ export const useApp = create<AppState>((set, get) => ({
       return { ok: false, error: "Finish the current drag and try again." };
     const result = resolveOpening(plan, id);
     if (!result.ok) return result;
-    set(
-      commit(
-        {
-          ...plan,
-          items: plan.items.filter((item) => item !== result.opening),
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
-    );
+    const next = {
+      ...plan,
+      items: plan.items.filter((item) => item !== result.opening),
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const change = prepareOpeningCommit(next);
+    if (!change.ok) return change;
+    set(commit(next, state, undefined, { prepared: change.prepared }));
     return { ok: true };
   },
   placeFixture: (mount) => {

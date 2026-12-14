@@ -1134,3 +1134,9 @@ room's interior point can identify a different room after a partition edit.
 Opening and room-name tools require the plan version returned by the latest
 successful call and reject edits during a live geometry drag. The version is
 local to the registration and isn't written into the plan or its undo history.
+
+Opening edits preflight the editor's full junction normalization. Every
+attachment in the proposed edit must survive that pass. This keeps imported
+junctions editable and prevents a change to one opening from discarding a
+different opening or fixture. The tool result reports the committed wall and
+attachment changes together.

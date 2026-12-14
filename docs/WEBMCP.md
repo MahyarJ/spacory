@@ -59,10 +59,16 @@ opening attaches to one existing wall segment and preserves the room boundary.
 After walls split at a junction, use the resulting segment ID and measure the
 offset from that segment's endpoint `a` toward `b`. Both the offset and width
 are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
-Opening edits normalize any pending junctions in imported plans. Inspect the
-returned host ID and span if the edit splits a wall. If the opening would no
-longer fit, the tool rejects the edit. The update and remove tools require an
-opening ID that identifies exactly one opening in the active plan.
+WebMCP opening edits normalize pending junctions in imported plans. An edit fails
+before committing if normalization would discard any opening or wall-mounted
+fixture beyond the requested removal. Imports must have unique wall IDs for
+opening edits. The update and remove tools also require an ID that identifies
+exactly one opening.
+
+Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
+`fixtures`. Each group contains `created` and `updated` entity records and
+`removedIds`. Inspect the resulting host IDs and offsets after a junction
+changes.
 If a later wall edit changes the host, the editor uses its normal attachment
 rules to keep the opening in bounds or remove it when it no longer fits.
 

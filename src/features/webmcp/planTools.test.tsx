@@ -607,6 +607,195 @@ it("commits an imported junction split only when the new opening still fits", ()
   expect(loadPersistedHistory()?.past).toHaveLength(1);
 });
 
+function importedJunctionPlan(doorLength: number) {
+  const plan = createInitialPlan();
+  plan.walls = [
+    { ...wall, id: "host" },
+    {
+      id: "stem",
+      a: { x: 240.5, y: 80.25 },
+      b: { x: 240.5, y: 300 },
+      thickness: 10,
+    },
+    { id: "other", a: { x: 40, y: 380 }, b: { x: 440, y: 380 }, thickness: 10 },
+  ];
+  plan.items = [
+    {
+      id: "door",
+      type: "door",
+      wallAttach: {
+        wallId: "host",
+        offset: doorLength > 200 ? 75 : 220,
+        length: doorLength,
+      },
+      thickness: 18,
+      props: { hingeEdge: "start", swingSide: "outside" },
+    },
+    {
+      id: "window",
+      type: "window",
+      wallAttach: { wallId: "other", offset: 20, length: 80 },
+      thickness: 18,
+      props: {},
+    },
+  ];
+  return plan;
+}
+
+const openingCommands = [
+  ["add_opening", { type: "window", wallId: "other", offset: 180, width: 70 }],
+  ["update_opening", { openingId: "window", width: 110 }],
+  ["remove_opening", { openingId: "window" }],
+] as const;
+
+it.each(
+  openingCommands,
+)("%s rejects loss of an unrelated door before committing", (tool, input) => {
+  const { registered } = installBrowserContext();
+  const imported = parsePlan(serializePlan(importedJunctionPlan(250)));
+  useApp.getState().loadPlan(imported);
+  render(<App />);
+  const read = registered.get("get_plan")!.execute;
+  const { planVersion } = read({}) as { planVersion: string };
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  act(() => {
+    expect(
+      registered.get(tool)!.execute({ ...input, planVersion }),
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("remove another"),
+    });
+  });
+  expect(useApp.getState().plan).toBe(imported);
+  expect(read({})).toMatchObject({ planVersion });
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+});
+
+it("rejects opening removal that would discard an unrelated hosted fixture", () => {
+  const { registered } = installBrowserContext();
+  const plan = importedJunctionPlan(60);
+  plan.fixtures = [
+    {
+      id: "sink",
+      type: "sink",
+      side: -1,
+      depth: 60,
+      wallAttach: { wallId: "host", offset: 70, length: 250 },
+    },
+  ];
+  const imported = parsePlan(serializePlan(plan));
+  expect(imported.fixtures).toHaveLength(1);
+  useApp.getState().loadPlan(imported);
+  render(<App />);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  act(() => {
+    expect(
+      registered
+        .get("remove_opening")!
+        .execute({ openingId: "window", planVersion }),
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("fixture"),
+    });
+  });
+  expect(useApp.getState().plan).toBe(imported);
+  expect(loadPersistedHistory()?.past).toHaveLength(0);
+});
+
+it.each(
+  openingCommands,
+)("%s reports the committed wall and attachment changes", (tool, input) => {
+  const { registered } = installBrowserContext();
+  const plan = importedJunctionPlan(60);
+  plan.fixtures = [
+    {
+      id: "sink",
+      type: "sink",
+      side: -1,
+      depth: 60,
+      wallAttach: { wallId: "host", offset: 300, length: 60 },
+    },
+  ];
+  const imported = parsePlan(serializePlan(plan));
+  useApp.getState().loadPlan(imported);
+  render(<App />);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  let result: unknown;
+  act(() => {
+    result = registered.get(tool)!.execute({ ...input, planVersion });
+  });
+  const after = useApp.getState().plan;
+  const { walls, items, fixtures } = after;
+  const newSegment = walls.find(
+    ({ id }) => !imported.walls.some((wall) => wall.id === id),
+  )!;
+  const door = items.find(({ id }) => id === "door")!;
+  expect(newSegment).toMatchObject({ a: { x: 240.5, y: 80.25 }, b: wall.b });
+  expect(door.wallAttach).toEqual({
+    wallId: newSegment.id,
+    offset: 20,
+    length: 60,
+  });
+  expect(fixtures?.[0].wallAttach).toEqual({
+    wallId: newSegment.id,
+    offset: 100,
+    length: 60,
+  });
+  expect(result).toMatchObject({
+    ok: true,
+    wallChanges: {
+      walls: {
+        created: [newSegment],
+        updated: [{ ...plan.walls[0], b: newSegment.a }],
+        removedIds: [],
+      },
+      openings: {
+        created: tool === "add_opening" ? [items.at(-1)] : [],
+        updated: tool === "update_opening" ? [door, items[1]] : [door],
+        removedIds: tool === "remove_opening" ? ["window"] : [],
+      },
+      fixtures: { created: [], updated: fixtures, removedIds: [] },
+    },
+  });
+  expect(loadPersistedHistory()?.past).toHaveLength(1);
+  act(() => useApp.getState().undo());
+  expect(useApp.getState().plan).toEqual(imported);
+});
+
+it("rejects an ambiguous imported host before placing or resizing an opening", () => {
+  const { registered } = installBrowserContext();
+  const plan = importedJunctionPlan(60);
+  const [, , other] = plan.walls;
+  plan.walls = [{ ...wall, id: "other" }, other];
+  plan.items = [plan.items[1]];
+  const imported = parsePlan(serializePlan(plan));
+  expect(imported.walls.map(({ id }) => id)).toEqual(["other", "other"]);
+  useApp.getState().loadPlan(imported);
+  const unregister = registerPlanTools(useApp.getState().projectRevision);
+  try {
+    const { planVersion } = registered.get("get_plan")!.execute({}) as {
+      planVersion: string;
+    };
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+    for (const [tool, input] of openingCommands.slice(0, 2)) {
+      expect(
+        registered.get(tool)!.execute({ ...input, planVersion }),
+      ).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("ambiguous host wall ID"),
+      });
+    }
+    expect(useApp.getState().plan).toBe(imported);
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  } finally {
+    unregister?.();
+  }
+});
+
 it("rejects stale targets, invalid spans and window hinge edits without changes", () => {
   const { registered } = installBrowserContext();
   render(<App />);

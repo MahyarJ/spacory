@@ -1,4 +1,5 @@
-import { useApp } from "@app/store";
+import type { Plan } from "@app/schema";
+import { resolveOpeningHost, useApp } from "@app/store";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
 import { getPointOnWall, getWallLength } from "@geometry/wall";
 import {
@@ -20,7 +21,38 @@ const isWidth = (value: unknown): value is number =>
   Number.isFinite(value) &&
   value >= MIN_OPENING_WIDTH;
 
-function openingResult(id: string) {
+function entityChanges<T extends { id: string }>(before: T[], after: T[]) {
+  // Imported attachments can share IDs unrelated to the requested edit.
+  // Normalization preserves their order, so match each occurrence in order.
+  const previous = new Map<string, T[]>();
+  for (const entity of [...before].reverse()) {
+    const matches = previous.get(entity.id);
+    if (matches) matches.push(entity);
+    else previous.set(entity.id, [entity]);
+  }
+  const created: T[] = [];
+  const updated: T[] = [];
+  for (const entity of after) {
+    const old = previous.get(entity.id)?.pop();
+    if (!old) created.push(entity);
+    else if (old !== entity && JSON.stringify(old) !== JSON.stringify(entity))
+      updated.push(entity);
+  }
+  const removedIds = [...previous.values()].flatMap((entities) =>
+    entities.map(({ id }) => id),
+  );
+  return { created, updated, removedIds };
+}
+
+function wallChanges(before: Plan, after: Plan) {
+  return structuredClone({
+    walls: entityChanges(before.walls, after.walls),
+    openings: entityChanges(before.items, after.items),
+    fixtures: entityChanges(before.fixtures ?? [], after.fixtures ?? []),
+  });
+}
+
+function openingResult(before: Plan, id: string) {
   const { plan } = useApp.getState();
   const opening = plan.items.find((item) => item.id === id);
   const host = plan.walls.find(({ id }) => id === opening?.wallAttach.wallId);
@@ -29,6 +61,7 @@ function openingResult(id: string) {
     ok: true as const,
     units: "cm",
     opening: structuredClone(opening),
+    wallChanges: wallChanges(before, plan),
     centerline:
       host && span
         ? {
@@ -44,7 +77,7 @@ export const openingTools = [
     {
       name: "add_opening",
       description:
-        "Insert a door or window on an existing continuous host wall. Draw the complete wall first and use its current wall ID. Never leave a gap between disconnected wall segments for an opening. Offset (cm) is measured from the selected wall segment's a endpoint toward b. The opening must fit on that segment. This preserves logical room boundaries.",
+        "Insert a door or window on an existing continuous host wall. Draw the complete wall first and use its current wall ID. Never leave a gap between disconnected wall segments for an opening. Offset (cm) is measured from the selected wall segment's a endpoint toward b. The opening must fit on that segment. This preserves logical room boundaries. Inspect wallChanges for any normalized junctions or attachments.",
       execute(input) {
         if (
           !isObject(input) ||
@@ -62,14 +95,9 @@ export const openingTools = [
           };
         }
         const { plan, placeOpening } = useApp.getState();
-        const host = plan.walls.find(({ id }) => id === input.wallId);
-        if (!host) {
-          return {
-            ok: false,
-            error:
-              "Call get_plan and choose an existing continuous host wall by ID.",
-          };
-        }
+        const target = resolveOpeningHost(plan, input.wallId);
+        if (!target.ok) return target;
+        const { host } = target;
         const length = getWallLength(host);
         if (input.offset + input.width > length) {
           return {
@@ -83,7 +111,7 @@ export const openingTools = [
           input.offset,
           input.width,
         );
-        return result.ok ? openingResult(result.openingId) : result;
+        return result.ok ? openingResult(plan, result.openingId) : result;
       },
     },
     {
@@ -105,7 +133,7 @@ export const openingTools = [
     {
       name: "update_opening",
       description:
-        "Resize a wall-hosted door or window, or set a door's hinge edge or swing side. Width is in cm along the existing continuous host; the editor clamps an oversized width and moves its offset only as needed to fit. Hinge start is nearer wall endpoint a. Inside swings toward the normal (-dy, dx) of the directed wall a to b.",
+        "Resize a wall-hosted door or window, or set a door's hinge edge or swing side. Width is in cm along the existing continuous host; the editor clamps an oversized width and moves its offset only as needed to fit. Hinge start is nearer wall endpoint a. Inside swings toward the normal (-dy, dx) of the directed wall a to b. Inspect wallChanges for any normalized junctions or attachments.",
       execute(input) {
         if (
           !isObject(input) ||
@@ -132,12 +160,13 @@ export const openingTools = [
             error: `Provide an openingId and at least one of width (at least ${MIN_OPENING_WIDTH} cm), hingeEdge (start/end), or swingSide (inside/outside).`,
           };
         }
-        const result = useApp.getState().updateOpening(input.openingId, {
+        const { plan, updateOpening } = useApp.getState();
+        const result = updateOpening(input.openingId, {
           width: input.width,
           hingeEdge: input.hingeEdge,
           swingSide: input.swingSide,
         });
-        return result.ok ? openingResult(input.openingId) : result;
+        return result.ok ? openingResult(plan, input.openingId) : result;
       },
     },
     {
@@ -152,7 +181,7 @@ export const openingTools = [
     {
       name: "remove_opening",
       description:
-        "Remove a wall-hosted door or window by its opening ID. The continuous host wall and its room boundaries remain.",
+        "Remove a wall-hosted door or window by its opening ID. The continuous host wall and its room boundaries remain. Inspect wallChanges for any normalized junctions or attachments.",
       execute(input) {
         if (
           !isObject(input) ||
@@ -164,8 +193,16 @@ export const openingTools = [
             error: "Provide the openingId of an existing door or window.",
           };
         }
-        const result = useApp.getState().removeOpening(input.openingId);
-        return result.ok ? { ...result, openingId: input.openingId } : result;
+        const { plan, removeOpening } = useApp.getState();
+        const result = removeOpening(input.openingId);
+        return result.ok
+          ? {
+              ...result,
+              units: "cm",
+              openingId: input.openingId,
+              wallChanges: wallChanges(plan, useApp.getState().plan),
+            }
+          : result;
       },
     },
     { openingId: idSchema },
