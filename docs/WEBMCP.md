@@ -76,9 +76,9 @@ are in cm. Use a minimum opening width of 5 cm and keep the full span on the hos
 WebMCP opening edits normalize pending junctions in imported plans. An edit fails
 before committing if normalization would discard any opening or wall-mounted
 fixture beyond the requested removal. Entity IDs are unique across the plan.
-JSON import reports a duplicate before replacing the current plan. An autosave
-with duplicate IDs stays available through **Export → Previous autosave**,
-and new work autosaves separately.
+JSON import rejects plans with duplicate IDs before replacing the current
+plan. If duplicate IDs block autosave restoration, download a JSON copy for
+repair through **Export → Previous autosave**. New work autosaves separately.
 
 Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
 `fixtures`. Each group contains `created` and `updated` entity records and
