@@ -1,5 +1,5 @@
 import { applyPatch, compare, type Operation } from "fast-json-patch";
-import { coerceCabinets, coerceStairs } from "./io";
+import { assertUniquePlanIds, coerceCabinets, coerceStairs } from "./io";
 import type { Plan } from "./schema";
 
 /**
@@ -36,6 +36,8 @@ export const canRedo = (h: History): boolean => h.future.length > 0;
 function patched(plan: Plan, ops: Operation[]): Plan {
   // mutateDocument=false → fast-json-patch clones internally and returns a new doc.
   const next = applyPatch(plan, ops, false, false).newDocument;
+  // Autosave patches are validated when they are applied.
+  assertUniquePlanIds(next);
   // Persisted history may contain stale or corrupt stair edits.
   if (
     ops.some(

@@ -28,6 +28,8 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | --- | --- | --- |
 | `get_plan` | `{}` | `{ ok: true, units: "cm", coordinates, plan }`. The plan has the same schema and stored entity IDs as Spacory JSON export. Rooms are derived from walls, so the snapshot includes any saved room names and anchors. |
 | `add_wall` | `{ a: { x, y }, b: { x, y }, thickness }` | `{ ok: true, wallId, createdWalls }`. `wallId` identifies the inserted wall or its first segment after a split. `createdWalls` contains every newly assigned wall ID with its final endpoints and thickness, including new segments of existing walls. Call `get_plan` to see the full result of a weld or split. |
+| `move_wall` | `{ wallId, delta: { x, y }, planVersion }` | The targeted `wallId` and `wallChanges` for walls, openings and fixtures. |
+| `remove_wall` | `{ wallId, planVersion }` | The targeted `wallId` and `wallChanges` for walls, openings and fixtures. |
 | `add_opening` | `{ type, wallId, offset, width, planVersion }` | The created `opening` with its ID, type, host attachment and door settings, plus the start and end of its span along the host centerline. |
 | `update_opening` | `{ openingId, planVersion, width?, hingeEdge?, swingSide? }` | The updated `opening` and its actual centerline span after the editor fits the requested width. |
 | `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
@@ -47,12 +49,24 @@ faces and junctions. Invalid or cancelled calls return `{ ok: false, error }`
 before any edit.
 
 Each successful tool call also returns an opaque `planVersion`. Pass the latest
-one to the opening and room-name tools. A manual or tool edit, undo, redo, import,
+one to every mutation except `add_wall`. A manual or tool edit, undo, redo, import,
 or reload can invalidate it. If a call is stale, use `get_plan` or `get_rooms`
 to refresh the geometry and confirm the target. Import replaces tool
 registrations, so rediscover the tools as well. `add_wall` accepts its original
 three fields and acts on the current document. Mutations during live geometry
 drags ask the caller to finish the drag and retry.
+
+A wall move translates both endpoints by the supplied delta in cm. Adjacent
+walls sharing either endpoint follow it, as they do during an editor move.
+Both tools validate geometry after junction processing. A move can remove an
+attachment when it directly shortens the host below the attachment's width.
+Removal deletes the requested wall's attachments. An edit is rejected if
+a pending junction would discard another attachment, or if changed wall
+geometry falls outside the supported range. At a vacated junction, existing
+wall segments may merge. Both tools return `wallChanges.walls`,
+`wallChanges.openings`, and `wallChanges.fixtures`. Each has `created`,
+`updated`, and `removedIds`, reflecting the committed geometry after any
+weld, split, or merge. Use these resulting IDs for the next edit.
 
 Draw continuous walls and partitions before placing doors or windows. An
 opening attaches to one existing wall segment and preserves the room boundary.
@@ -61,11 +75,10 @@ offset from that segment's endpoint `a` toward `b`. Both the offset and width
 are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
 WebMCP opening edits normalize pending junctions in imported plans. An edit fails
 before committing if normalization would discard any opening or wall-mounted
-fixture beyond the requested removal. JSON import rejects duplicate wall IDs
-before replacing the plan. Legacy autosaves with duplicate wall IDs can still
-be opened for recovery, and opening edits report ambiguous wall IDs in those
-plans. The update and remove tools also require an ID that identifies exactly
-one opening.
+fixture beyond the requested removal. Entity IDs are unique across the plan.
+JSON import rejects plans with duplicate IDs before replacing the current
+plan. If duplicate IDs block autosave restoration, download a JSON copy for
+repair through **Export → Previous autosave**. New work autosaves separately.
 
 Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
 `fixtures`. Each group contains `created` and `updated` entity records and
@@ -140,8 +153,23 @@ Use the partition's returned `wallId` and `planVersion` in the next call.
 
 Call `get_rooms` and check for two 60,000 cm² rooms. Use either room's returned
 `labelPoint` in `set_room_name`, together with the latest `planVersion`.
-Move the partition using the editor and check that the door follows the host
-and that both rooms remain enclosed.
+Run `move_wall` with the partition ID and the latest version.
+
+```json
+{"wallId":"<partition ID>","delta":{"x":20,"y":0},"planVersion":"<latest version>"}
+```
+
+Check that the door moved with the partition. `get_rooms` should report two
+rooms with areas of 66,000 and 54,000 cm². Run `remove_wall` with the partition
+ID and the latest version.
+
+```json
+{"wallId":"<partition ID>","planVersion":"<latest version>"}
+```
+
+The removal lists the door ID in `wallChanges.openings.removedIds`.
+`get_rooms` now reports one 120,000 cm² room. Use **Undo** to restore the
+partition and its door in one step.
 
 ## Hosted opening verification
 

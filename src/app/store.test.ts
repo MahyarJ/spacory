@@ -92,6 +92,31 @@ describe("basin attachments during wall edits", () => {
       (candidate) => candidate.id === fixture().wallAttach.wallId,
     )!;
 
+  it("allocates fixture IDs distinct from imported wall IDs and other fixtures", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    try {
+      const wallId = uid("fixture");
+      state().loadPlan(planWith([wall(wallId, 0, 0, 500, 0)]));
+      for (const offset of [60, 300]) {
+        state().placeFixture({
+          wallAttach: { wallId, offset, length: 60 },
+          side: 1,
+        });
+      }
+      const { walls, fixtures } = state().plan;
+      expect(fixtures).toHaveLength(2);
+      expect(
+        new Set([walls[0].id, ...fixtures!.map(({ id }) => id)]).size,
+      ).toBe(3);
+      expect(fixtures?.map(({ wallAttach }) => wallAttach.wallId)).toEqual([
+        wallId,
+        wallId,
+      ]);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it("keeps the basin on its face as the host moves, splits, and merges", () => {
     state().loadPlan({
       ...planWith([wall("divider", 0, 100, 500, 100)]),

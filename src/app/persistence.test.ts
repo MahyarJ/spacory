@@ -5,6 +5,7 @@ import {
   clearPersistedHistory,
   HISTORY_STORAGE_KEY,
   loadPersistedHistory,
+  openAutosave,
   savePersistedHistory,
 } from "./persistence";
 import {
@@ -78,27 +79,74 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.future).toEqual([redoPatch]);
   });
 
-  it("keeps a legacy autosave with duplicate walls recoverable", () => {
+  it.each([
+    "walls",
+    "openings",
+    "multiple entity kinds",
+  ])("protects an autosave with duplicate IDs in %s", (fixture) => {
     const saved = sampleHistory();
-    saved.present.walls.push({
-      ...saved.present.walls[0],
-      a: { x: 0, y: 300 },
-      b: { x: 200, y: 300 },
-    });
-    saved.present.items = [
-      {
-        id: "window",
-        type: "window",
-        wallAttach: { wallId: "w1", offset: 30, length: 80 },
-        thickness: 18,
-        props: {},
+    const [host] = saved.present.walls;
+    const window = {
+      id: "window",
+      type: "window" as const,
+      wallAttach: { wallId: host.id, offset: 30, length: 80 },
+      thickness: 18,
+      props: {},
+    };
+    if (fixture === "walls") {
+      saved.present.walls.push({
+        ...host,
+        a: { x: 0, y: 300 },
+        b: { x: 200, y: 300 },
+      });
+    } else if (fixture === "openings") {
+      saved.present.items = [window, { ...window }];
+    } else {
+      saved.present.items = [{ ...window, id: host.id }];
+    }
+    savePersistedHistory(saved);
+    const original = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const opened = openAutosave();
+    expect(opened.history).toBeNull();
+    expect(JSON.parse(opened.recoveryPlanJson!)).toEqual(saved.present);
+
+    const newWork = sampleHistory();
+    savePersistedHistory(newWork, opened.storageKey);
+
+    expect(openAutosave()).toMatchObject({
+      ...opened,
+      history: {
+        past: newWork.past,
+        future: newWork.future,
+        present: { walls: newWork.present.walls },
       },
+    });
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(original);
+  });
+
+  it("keeps the separate work active if an older build updates the original", () => {
+    const saved = sampleHistory();
+    saved.present.labels = [
+      { id: "w1", text: "Shared ID", position: { x: 100, y: 120 } },
     ];
     savePersistedHistory(saved);
-    expect(loadPersistedHistory()).toMatchObject({
-      present: { walls: saved.present.walls, items: saved.present.items },
-      past: saved.past,
-      future: saved.future,
+    const active = openAutosave();
+    const newWork = createHistory(planNamed("new work", 400));
+    savePersistedHistory(newWork, active.storageKey);
+
+    savePersistedHistory(
+      createHistory(planNamed("repaired in older build", 100)),
+    );
+
+    expect(openAutosave()).toMatchObject({
+      storageKey: active.storageKey,
+      recoveryPlanJson: null,
+      history: {
+        present: {
+          meta: { name: newWork.present.meta.name },
+          walls: newWork.present.walls,
+        },
+      },
     });
   });
 
@@ -305,6 +353,30 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
 });
 
 describe("graceful degradation", () => {
+  it("keeps the previous autosave if storage is full when saving new work", () => {
+    const storage = makeStorage();
+    vi.stubGlobal("localStorage", storage);
+    const saved = sampleHistory();
+    saved.present.labels = [
+      { id: "w1", text: "Shared ID", position: { x: 100, y: 120 } },
+    ];
+    savePersistedHistory(saved);
+    const original = storage.getItem(HISTORY_STORAGE_KEY);
+    vi.spyOn(storage, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+    const opened = openAutosave();
+    savePersistedHistory(sampleHistory(), opened.storageKey);
+
+    expect(storage.setItem).not.toHaveBeenCalledWith(
+      HISTORY_STORAGE_KEY,
+      expect.any(String),
+    );
+    expect(storage.getItem(HISTORY_STORAGE_KEY)).toBe(original);
+    expect(openAutosave()).toEqual(opened);
+  });
+
   it("does nothing and returns null when localStorage is unavailable", () => {
     vi.stubGlobal("localStorage", undefined);
     expect(() => savePersistedHistory(sampleHistory())).not.toThrow();
