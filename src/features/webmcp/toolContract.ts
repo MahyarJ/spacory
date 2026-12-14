@@ -90,3 +90,13 @@ export function editTool(
     requiresPlanVersion: true,
   };
 }
+
+export function isDimension(value: unknown, minimum = 0): value is number {
+  return isWorldNumber(value) && value >= minimum;
+}
+
+export const dimensionSchema = {
+  type: "number",
+  minimum: 0,
+  maximum: MAX_WORLD_CM,
+};

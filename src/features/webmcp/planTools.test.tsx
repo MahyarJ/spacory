@@ -51,6 +51,17 @@ const toolNames = [
   "remove_opening",
   "move_wall",
   "remove_wall",
+  "add_fixture",
+  "update_fixture",
+  "set_plan_label",
+  "add_cabinet",
+  "update_cabinet",
+  "add_outline",
+  "update_outline",
+  "remove_plan_object",
+  "add_stair",
+  "extend_stair",
+  "update_stair",
   "get_rooms",
   "set_room_name",
 ];
@@ -874,6 +885,186 @@ it("reports connected wall moves, vacated seam merges and deleted attachments", 
   expect(
     canvas.querySelector('[data-layer="items"] circle')?.getAttribute("cx"),
   ).toBe("270");
+});
+
+it("places, edits and removes plan objects through their shared editor operations", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = screen.getByLabelText("Floor plan canvas");
+  let version: string | undefined;
+  const call = (name: string, input: object = {}) => {
+    let result: {
+      ok: boolean;
+      planVersion?: string;
+      object?: { id: string };
+      wallId?: string;
+    };
+    act(() => {
+      result = registered
+        .get(name)!
+        .execute(
+          name === "add_wall" ? input : { ...input, planVersion: version },
+        ) as typeof result;
+    });
+    if (result!.ok) version = result!.planVersion;
+    return result!;
+  };
+  const host = call("add_wall", {
+    a: { x: 40, y: 80 },
+    b: { x: 440, y: 80 },
+    thickness: 10,
+  });
+  const door = call("add_opening", {
+    type: "door",
+    wallId: host.wallId,
+    offset: 230,
+    width: 90,
+  });
+  expect(door.ok).toBe(true);
+  const old = useApp.getState().plan;
+  expect(
+    call("add_fixture", { wallId: host.wallId, offset: 250, side: 1 }),
+  ).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("door"),
+  });
+  expect(useApp.getState().plan).toBe(old);
+
+  const fixture = call("add_fixture", {
+    wallId: host.wallId,
+    offset: 80,
+    side: 1,
+  });
+  expect(fixture).toMatchObject({
+    ok: true,
+    object: { side: 1, type: "sink", wallAttach: { offset: 80, length: 60 } },
+  });
+  expect(
+    call("update_fixture", {
+      fixtureId: fixture.object!.id,
+      width: 80,
+      depth: 45,
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { depth: 45, wallAttach: { offset: 70, length: 80 } },
+  });
+  expect(
+    call("update_fixture", {
+      fixtureId: fixture.object!.id,
+      mount: { wallId: host.wallId, offset: 50, side: -1 },
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { side: -1, wallAttach: { offset: 50, length: 80 } },
+  });
+  expect(
+    canvas.querySelector('[data-layer="fixtures"]')?.children.length,
+  ).toBeGreaterThan(0);
+
+  const label = call("set_plan_label", {
+    position: { x: 40, y: 140 },
+    text: "Kitchen",
+  });
+  expect(
+    call("set_plan_label", { labelId: label.object!.id, text: "Kitchen sink" }),
+  ).toMatchObject({ ok: true, object: { text: "Kitchen sink" } });
+  expect(
+    canvas.querySelector('[data-layer="plan-labels"]')?.textContent,
+  ).toContain("Kitchen sink");
+
+  const cabinet = call("add_cabinet", {
+    a: { x: 40, y: 220 },
+    b: { x: 190, y: 220 },
+    depth: 60,
+    side: 1,
+  });
+  expect(
+    call("update_cabinet", {
+      cabinetId: cabinet.object!.id,
+      length: 180,
+      upperCabinets: true,
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { b: { x: 220, y: 220 }, upperCabinets: true },
+  });
+  expect(
+    canvas.querySelector('[data-layer="cabinets"]')?.children.length,
+  ).toBeGreaterThan(0);
+
+  const points = [
+    { x: 40, y: 420 },
+    { x: 190, y: 420 },
+    { x: 40, y: 520 },
+  ];
+  const outline = call("add_outline", { points, closed: true });
+  const editedPoints = [...points.slice(0, 2), { x: 40, y: 560 }];
+  expect(
+    call("update_outline", {
+      outlineId: outline.object!.id,
+      points: editedPoints,
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { points: editedPoints, closed: true },
+  });
+  expect(
+    canvas.querySelector('[data-layer="outlines"]')?.children.length,
+  ).toBeGreaterThan(0);
+
+  const stair = call("add_stair", {
+    a: { x: 500, y: 100 },
+    target: { x: 500, y: 390 },
+  });
+  expect(stair).toMatchObject({
+    ok: true,
+    object: { b: { x: 500, y: 380 }, treadCount: 10 },
+  });
+  expect(
+    call("extend_stair", {
+      stairId: stair.object!.id,
+      end: "b",
+      target: { x: 500, y: 530 },
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { after: [{ treadCount: 5 }] },
+  });
+  expect(
+    call("update_stair", {
+      stairId: stair.object!.id,
+      kind: "width",
+      value: 110,
+    }),
+  ).toMatchObject({
+    ok: true,
+    object: { width: 110 },
+  });
+  expect(
+    canvas.querySelector('[data-layer="stairs"]')?.children.length,
+  ).toBeGreaterThan(0);
+
+  for (const [type, result] of [
+    ["fixture", fixture],
+    ["label", label],
+    ["cabinet", cabinet],
+    ["outline", outline],
+    ["stair", stair],
+  ] as const) {
+    expect(
+      call("remove_plan_object", { type, objectId: result.object!.id }),
+    ).toMatchObject({ ok: true });
+  }
+  expect(useApp.getState().plan).toMatchObject({
+    fixtures: [],
+    labels: [],
+    cabinets: [],
+    outdoorOutlines: [],
+    stairs: [],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(useApp.getState().plan.stairs?.[0].id).toBe(stair.object!.id);
 });
 
 it.each([

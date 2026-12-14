@@ -1,13 +1,9 @@
 import type { Operation } from "fast-json-patch";
 import type { History } from "./history";
-import { coercePlan, DuplicatePlanIdError } from "./io";
+import { coercePlan } from "./io";
 
 /** localStorage key under which the undo history is autosaved. */
 export const HISTORY_STORAGE_KEY = "spacory.history";
-const REPLACEMENT_HISTORY_KEY = "spacory.history.after-recovery";
-type HistoryStorageKey =
-  | typeof HISTORY_STORAGE_KEY
-  | typeof REPLACEMENT_HISTORY_KEY;
 
 /** Bump if the persisted envelope shape changes incompatibly. */
 const HISTORY_FORMAT = 3;
@@ -29,34 +25,25 @@ function asPatchList(value: unknown): Operation[][] {
     : [];
 }
 
-const emptyAutosave = { history: null, recoveryPlanJson: null };
-type LoadedAutosave = {
-  history: History | null;
-  recoveryPlanJson: string | null;
-};
-
-function readAutosave(
-  storage: Storage,
-  key: HistoryStorageKey,
-): LoadedAutosave {
+/**
+ * Load the autosaved undo history from localStorage, or null if there is none
+ * or it fails validation. `present` is validated via coercePlan, so a corrupt
+ * or outdated payload is safely ignored (the app starts fresh). The patch
+ * stacks are kept lazily — they're only applied (and thus checked) on undo/redo.
+ */
+export function loadPersistedHistory(): History | null {
+  const storage = getStorage();
+  if (!storage) return null;
+  let text: string | null;
   try {
-    const text = storage.getItem(key);
-    if (!text) return emptyAutosave;
+    text = storage.getItem(HISTORY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!text) return null;
+  try {
     const raw = JSON.parse(text);
-    if (raw?.format !== HISTORY_FORMAT && raw?.format !== 2)
-      return emptyAutosave;
-    let present: History["present"];
-    try {
-      present = coercePlan(raw.present);
-    } catch (error) {
-      if (error instanceof DuplicatePlanIdError) {
-        return {
-          history: null,
-          recoveryPlanJson: JSON.stringify(raw.present, null, 2),
-        };
-      }
-      return emptyAutosave;
-    }
+    if (raw?.format !== HISTORY_FORMAT && raw?.format !== 2) return null;
     const past = asPatchList(raw.past);
     const future = asPatchList(raw.future);
     // An old draft's fixture patches refer to free-standing geometry. Loading
@@ -73,41 +60,13 @@ function readAutosave(
           ),
         ));
     return {
-      history: {
-        present,
-        past: draftTimeline ? [] : past,
-        future: draftTimeline ? [] : future,
-      },
-      recoveryPlanJson: null,
+      present: coercePlan(raw.present),
+      past: draftTimeline ? [] : past,
+      future: draftTimeline ? [] : future,
     };
   } catch {
-    return emptyAutosave;
+    return null;
   }
-}
-
-/** Preserve the original storage entry whenever its IDs prevent restoration. */
-export function openAutosave(): LoadedAutosave & {
-  storageKey: HistoryStorageKey;
-} {
-  const storage = getStorage();
-  if (!storage) return { ...emptyAutosave, storageKey: HISTORY_STORAGE_KEY };
-  const original = readAutosave(storage, HISTORY_STORAGE_KEY);
-  const replacement = readAutosave(storage, REPLACEMENT_HISTORY_KEY);
-  // An older build can still edit the original entry after a downgrade.
-  // Once separate work has been saved, keep using it on the next upgrade.
-  if (original.recoveryPlanJson || replacement.history) {
-    return {
-      history: replacement.history,
-      recoveryPlanJson: original.recoveryPlanJson,
-      storageKey: REPLACEMENT_HISTORY_KEY,
-    };
-  }
-  return { ...original, storageKey: HISTORY_STORAGE_KEY };
-}
-
-/** Read the active history. Undo and redo patches are checked when applied. */
-export function loadPersistedHistory(): History | null {
-  return openAutosave().history;
 }
 
 /**
@@ -115,15 +74,12 @@ export function loadPersistedHistory(): History | null {
  * If the full history exceeds the storage quota, falls back to persisting just
  * the current plan so basic autosave still works.
  */
-export function savePersistedHistory(
-  history: History,
-  storageKey: HistoryStorageKey = HISTORY_STORAGE_KEY,
-): void {
+export function savePersistedHistory(history: History): void {
   const storage = getStorage();
   if (!storage) return;
   const write = (h: History) =>
     storage.setItem(
-      storageKey,
+      HISTORY_STORAGE_KEY,
       JSON.stringify({ format: HISTORY_FORMAT, ...h }),
     );
   try {
@@ -143,7 +99,6 @@ export function clearPersistedHistory(): void {
   const storage = getStorage();
   if (!storage) return;
   try {
-    storage.removeItem(REPLACEMENT_HISTORY_KEY);
     storage.removeItem(HISTORY_STORAGE_KEY);
   } catch {
     // ignore
