@@ -233,6 +233,33 @@ describe("ProjectActions — Export menu", () => {
     expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
   });
 
+  it("keeps the previous autosave download available after dismissing its notice", async () => {
+    const legacy = roomPlan();
+    legacy.labels![0].id = legacy.walls[0].id;
+    const recoveryPlanJson = serializePlan(legacy);
+    useApp.setState({ recoveryPlanJson });
+    try {
+      render(<ProjectActions />);
+      expect(screen.getByRole("alert").textContent).toContain("duplicate IDs");
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Dismiss autosave recovery notice",
+        }),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      openExportMenu();
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Previous autosave" }),
+      );
+      expect(downloads).toHaveLength(1);
+      expect(downloads[0].filename).toBe("previous-autosave.json");
+      expect(await readBlobText(downloads[0].blob)).toBe(recoveryPlanJson);
+    } finally {
+      act(() => useApp.setState({ recoveryPlanJson: null }));
+    }
+  });
+
   it("round-trips drawn and split walls with their attachments after generated ID collisions", async () => {
     const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
     const plan = roomPlan();

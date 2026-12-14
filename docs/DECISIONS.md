@@ -1143,9 +1143,11 @@ attachment changes together.
 
 Entity IDs are unique across all plan collections. Import and autosave
 recovery validate IDs before migration or attachment cleanup, which could
-otherwise conceal a duplicate. The editor uses the blank-plan fallback for
-invalid autosaves and validates undo and redo patches before restoring a
-snapshot. Creation and splitting reserve existing and newly assigned IDs.
+otherwise conceal a duplicate. A saved plan with duplicate IDs stays at its
+original storage key, and the editor opens a separate working autosave. The
+project toolbar flags the saved plan and offers its JSON through Export.
+Undo and redo validate persisted patches before restoring a snapshot.
+Creation and splitting reserve existing and newly assigned IDs.
 
 WebMCP wall moves and removals validate their proposed geometry before and
 after junction processing. Direct host shortening can remove an attachment

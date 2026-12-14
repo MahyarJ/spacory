@@ -10,6 +10,10 @@
   }
 }
 
+.projectActions:has(.recoveryNotice) {
+  z-index: 7;
+}
+
 .trigger svg:first-child {
   width: 16px;
   height: 16px;
@@ -19,4 +23,26 @@
   @media (width < 768px) {
     display: none;
   }
+}
+
+.recoveryNotice {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 0.5rem);
+  inline-size: min(22rem, calc(100vw - 2 * var(--sp-toolbar-padding-x)));
+
+  @media (width < 768px) {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + 0.5rem);
+  }
+}
+
+.recoveryNotice .recoveryMessage:not(:empty) {
+  padding-inline-end: calc(var(--sp-touch-target) + 0.5rem);
+}
+
+.dismissRecoveryNotice {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
 }

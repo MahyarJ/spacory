@@ -38,13 +38,15 @@ export class PlanParseError extends Error {
   }
 }
 
+export class DuplicatePlanIdError extends PlanParseError {}
+
 export function assertUniquePlanIds(
   plan: Parameters<typeof findDuplicatePlanId>[0],
 ) {
   const duplicate = findDuplicatePlanId(plan);
   if (duplicate) {
     const { id, kind, location, previous } = duplicate;
-    throw new PlanParseError(
+    throw new DuplicatePlanIdError(
       `Duplicate ${kind} ID ${JSON.stringify(id)} at ${location}. It is already used by ${previous}.`,
     );
   }
