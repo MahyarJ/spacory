@@ -3,13 +3,11 @@ import {
   isWallOnlySelection,
   selectionCount,
 } from "@app/selection";
-import { useApp } from "@app/store";
+import { selectOpeningForProperties, useApp } from "@app/store";
 import { isValidOutline } from "@geometry/outlines";
-import { Button, IconButton } from "@ui/Button";
-import { ICON_SIZE } from "@ui/constants";
-import { ErrorNotice } from "@ui/ErrorNotice";
-import { X } from "lucide-react";
+import { Button } from "@ui/Button";
 import styles from "./HintBar.module.css";
+import { OpeningEditNotice } from "./OpeningEditNotice";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
@@ -27,23 +25,13 @@ export function HintBar() {
   const plan = useApp((s) => s.plan);
 
   const openingEditError = useApp((s) => s.openingEditError);
-  const setOpeningEditError = useApp((s) => s.setOpeningEditError);
-  if (openingEditError)
-    return (
-      <div className={styles.openingEditError}>
-        <ErrorNotice
-          message={openingEditError}
-          className={styles.openingEditMessage}
-        />
-        <IconButton
-          className={styles.dismissOpeningEditError}
-          label="Dismiss opening edit error"
-          onClick={() => setOpeningEditError(null)}
-        >
-          <X size={ICON_SIZE} aria-hidden="true" />
-        </IconButton>
-      </div>
-    );
+  const widthTargetId = useApp((s) => selectOpeningForProperties(s)?.id);
+  const toolbarError =
+    openingEditError &&
+    (openingEditError.openingId === undefined ||
+      openingEditError.openingId !== widthTargetId)
+      ? openingEditError
+      : null;
 
   const count = selectionCount(
     selW,
@@ -186,5 +174,10 @@ export function HintBar() {
     text = <span>Click start and end along a wall to add a {tool}.</span>;
   }
 
-  return text ? <div className={styles.hintbar}>{text}</div> : null;
+  return (
+    <>
+      {text && <div className={styles.hintbar}>{text}</div>}
+      {toolbarError && <OpeningEditNotice message={toolbarError.message} />}
+    </>
+  );
 }

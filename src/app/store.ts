@@ -140,6 +140,8 @@ type EditResult<T extends object = Record<never, never>> =
   | ({ ok: true } & T)
   | { ok: false; error: string };
 
+type OpeningEditError = { message: string; openingId?: string };
+
 type FixtureResizePreview = ReturnType<typeof previewFixtureResize>;
 
 type WallLengthEdit = {
@@ -252,8 +254,8 @@ interface AppState {
   wallLengthEdit: WallLengthEdit | null;
   setWallLengthEdit: (edit: WallLengthEdit | null) => void;
   setSelectedWallLength: (length: number, anchor?: WallResizeAnchor) => void;
-  openingEditError: string | null;
-  setOpeningEditError: (message: string | null) => void;
+  openingEditError: OpeningEditError | null;
+  setOpeningEditError: (error: OpeningEditError | null) => void;
   setSelectedOpeningWidth: (width: number) => void;
   toggleSelectedDoorHingeEdge: () => void;
   toggleSelectedDoorSwingSide: () => void;
@@ -322,6 +324,36 @@ interface AppState {
   cancelLiveDrag: () => void;
   /** Push the current plan onto the undo stack as a single history entry. */
   commitPlan: () => void;
+}
+
+export function selectOpeningForProperties(state: AppState): Item | undefined {
+  const {
+    tool,
+    labelEditor,
+    selectedWalls,
+    selectedItems,
+    selectedLabels,
+    selectedFixtures,
+    selectedOutlines,
+    selectedStairs,
+    selectedCabinets,
+  } = state;
+  if (
+    tool !== "select" ||
+    labelEditor ||
+    selectedItems.size !== 1 ||
+    selectionCount(
+      selectedWalls,
+      selectedItems,
+      selectedLabels,
+      selectedFixtures,
+      selectedOutlines,
+      selectedStairs,
+      selectedCabinets,
+    ) !== 1
+  )
+    return;
+  return state.plan.items.find(({ id }) => selectedItems.has(id));
 }
 
 // Diff-based undo history (see history.ts). Rehydrate the autosaved history on
@@ -2084,13 +2116,15 @@ export const useApp = create<AppState>((set, get) => ({
     );
   },
   openingEditError: null,
-  setOpeningEditError: (message) => set({ openingEditError: message }),
+  setOpeningEditError: (openingEditError) => set({ openingEditError }),
   setSelectedOpeningWidth: (width) => {
     const { selectedItems, updateOpening, setOpeningEditError } = get();
     if (selectedItems.size !== 1) return;
     const [id] = selectedItems;
     const result = updateOpening(id, { width });
-    setOpeningEditError(result.ok ? null : result.error);
+    setOpeningEditError(
+      result.ok ? null : { message: result.error, openingId: id },
+    );
   },
   toggleSelectedDoorHingeEdge: () => {
     const state = get();

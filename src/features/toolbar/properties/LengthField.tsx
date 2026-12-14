@@ -40,6 +40,7 @@ export function LengthField({
   minCm,
   system,
   onCommit,
+  describedBy,
   singleUnit,
   precise = false,
   hideLabel = false,
@@ -53,6 +54,7 @@ export function LengthField({
   minCm: number;
   system: MeasurementSystem;
   onCommit: (cm: number) => void;
+  describedBy?: string;
   singleUnit?: LengthUnit;
   precise?: boolean;
   hideLabel?: boolean;
@@ -179,6 +181,7 @@ export function LengthField({
           <input
             id={id}
             aria-label={imperial ? `${label} feet` : label}
+            aria-describedby={describedBy}
             type="number"
             inputMode={imperial ? "numeric" : "decimal"}
             min={imperial ? 0 : minCm / lengthToCm(1, singleUnit ?? "cm")}
@@ -200,6 +203,7 @@ export function LengthField({
           <div className={styles.measurement}>
             <input
               aria-label={`${label} inches`}
+              aria-describedby={describedBy}
               type="number"
               inputMode="decimal"
               min={0}

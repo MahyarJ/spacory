@@ -284,9 +284,43 @@ describe("FloorPlan touch gestures", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps the outline closing action while an opening notice is visible", () => {
+    const plan = openingConflictPlan();
+    setupEditor({ tool: "window", plan });
+    const tap = (x: number, y: number) => {
+      down(1, x, y);
+      up(1, x, y);
+    };
+    tap(120, 380);
+    tap(220, 380);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "remove another door",
+    );
+
+    fireEvent.click(openToolMenu("Structure", "Outline"));
+    tap(100, 100);
+    tap(300, 100);
+    tap(300, 300);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close outline" }));
+
+    expect(useApp.getState().plan.outdoorOutlines?.[0]).toMatchObject({
+      closed: true,
+      points: [
+        { x: 100, y: 100 },
+        { x: 300, y: 100 },
+        { x: 300, y: 300 },
+      ],
+    });
+    expect(useApp.getState().plan.items).toEqual(plan.items);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it.each([
     "Enter",
+    "blur",
     "click away",
+    "select another opening",
   ])("explains a blocked opening width edit on %s and lets the user retry", (gesture) => {
     const plan = openingConflictPlan(true);
     setupEditor({ tool: "select", plan });
@@ -296,19 +330,37 @@ describe("FloorPlan touch gestures", () => {
     }) as HTMLInputElement;
     act(() => width.focus());
     fireEvent.change(width, { target: { value: "110" } });
-    if (gesture === "Enter") {
-      fireEvent.keyDown(width, { key: "Enter" });
+    const propertiesRemainOpen = gesture === "Enter" || gesture === "blur";
+    if (propertiesRemainOpen) {
+      if (gesture === "Enter") fireEvent.keyDown(width, { key: "Enter" });
+      else act(() => width.blur());
       expect(width.value).toBe("80");
-    } else {
+    } else if (gesture === "click away") {
       down(1, 500, 300);
       up(1, 500, 300);
       expect(screen.queryByRole("spinbutton", { name: "Width" })).toBeNull();
+    } else {
+      down(1, 170, 80);
+      up(1, 170, 80);
+      const doorWidth = screen.getByRole("spinbutton", {
+        name: "Width",
+      }) as HTMLInputElement;
+      expect(doorWidth.value).toBe("250");
+      expect(doorWidth.hasAttribute("aria-describedby")).toBe(false);
     }
 
-    expect(screen.getByRole("alert").textContent).toContain(
-      "remove another door",
-    );
-    expect(screen.getByRole("alert").textContent).toContain("Shorten");
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toContain("remove another door");
+    expect(notice.textContent).toContain("Shorten");
+    if (propertiesRemainOpen) {
+      expect(
+        screen.getByRole("group", { name: "Properties" }).contains(notice),
+      ).toBe(true);
+      expect(width.getAttribute("aria-describedby")).toBe(notice.id);
+      expect(notice.id).not.toBe("");
+    } else {
+      expect(notice.closest("fieldset")).toBeNull();
+    }
     expect(useApp.getState().plan).toBe(plan);
     expect(loadPersistedHistory()?.past).toHaveLength(0);
 

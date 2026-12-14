@@ -78,8 +78,8 @@ connected room structures.
   into one
 - 🚪 **Openings** — place doors and windows along a wall by click-click or by
   dragging; toggle a door's hinge edge and swing side. Openings follow their
-  wall as it moves and resizes. If a placement or width edit is blocked, the
-  notice below the drawing tools explains how to retry.
+  wall as it moves and resizes. Blocked edits show recovery steps by **Width**
+  or below the drawing tools if the field is closed or placement was blocked.
 - 🚰 **Fixtures** — choose **Sink** to preview a 60 × 60 cm basin against a
   wall face. Click or tap to place it, or touch and slide before releasing.
   Drag a basin or a selected group along the wall or to another face. Set

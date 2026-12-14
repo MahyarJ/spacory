@@ -1147,7 +1147,8 @@ newly allocated IDs within the edit. The autosave loader still reads legacy
 snapshots with duplicate IDs so the drawing can be recovered or exported.
 A duplicate ID alone gives the loader no way to recover the intended host.
 
-Manual opening placement and width edits display the same validation errors
-in the drawing toolbar. A width draft can commit when the user clicks away
-and the Properties field unmounts. The notice stays available until the user
-dismisses it, completes a placement or width edit, or loads a different plan.
+Manual placement errors appear alongside the drawing tools. A rejected width
+edit is linked to its Width field while that opening is selected. If clicking
+away commits the draft and closes the field, the notice moves below the
+drawing tools. It stays there alongside the active tool's controls. The notice
+clears on dismissal, successful placement or resize, or project replacement.
