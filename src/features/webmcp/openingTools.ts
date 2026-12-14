@@ -10,6 +10,8 @@ import {
   isObject,
 } from "./toolContract";
 
+import { describeWallChanges } from "./wallChanges";
+
 const widthSchema = {
   type: "number",
   minimum: MIN_OPENING_WIDTH,
@@ -21,37 +23,6 @@ const isWidth = (value: unknown): value is number =>
   Number.isFinite(value) &&
   value >= MIN_OPENING_WIDTH;
 
-function entityChanges<T extends { id: string }>(before: T[], after: T[]) {
-  // Imported attachments can share IDs unrelated to the requested edit.
-  // Normalization preserves their order, so match each occurrence in order.
-  const previous = new Map<string, T[]>();
-  for (const entity of [...before].reverse()) {
-    const matches = previous.get(entity.id);
-    if (matches) matches.push(entity);
-    else previous.set(entity.id, [entity]);
-  }
-  const created: T[] = [];
-  const updated: T[] = [];
-  for (const entity of after) {
-    const old = previous.get(entity.id)?.pop();
-    if (!old) created.push(entity);
-    else if (old !== entity && JSON.stringify(old) !== JSON.stringify(entity))
-      updated.push(entity);
-  }
-  const removedIds = [...previous.values()].flatMap((entities) =>
-    entities.map(({ id }) => id),
-  );
-  return { created, updated, removedIds };
-}
-
-function wallChanges(before: Plan, after: Plan) {
-  return structuredClone({
-    walls: entityChanges(before.walls, after.walls),
-    openings: entityChanges(before.items, after.items),
-    fixtures: entityChanges(before.fixtures ?? [], after.fixtures ?? []),
-  });
-}
-
 function openingResult(before: Plan, id: string) {
   const { plan } = useApp.getState();
   const opening = plan.items.find((item) => item.id === id);
@@ -61,7 +32,7 @@ function openingResult(before: Plan, id: string) {
     ok: true as const,
     units: "cm",
     opening: structuredClone(opening),
-    wallChanges: wallChanges(before, plan),
+    wallChanges: describeWallChanges(before, plan),
     centerline:
       host && span
         ? {
@@ -200,7 +171,7 @@ export const openingTools = [
               ...result,
               units: "cm",
               openingId: input.openingId,
-              wallChanges: wallChanges(plan, useApp.getState().plan),
+              wallChanges: describeWallChanges(plan, useApp.getState().plan),
             }
           : result;
       },
