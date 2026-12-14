@@ -363,13 +363,26 @@ function normalizeWallEdit<T extends WallMountedObject>(
   });
 }
 
+function wallIdAllocator(walls: readonly Wall[]) {
+  const used = new Set(walls.map(({ id }) => id));
+  let suffix = 0;
+  return () => {
+    const base = uid("wall");
+    let id = base;
+    // Keep progress even if the random candidate repeats.
+    while (used.has(id)) id = `${base}_${++suffix}`;
+    used.add(id);
+    return id;
+  };
+}
+
 function prepareWallCommit(next: Plan, fixedPoints?: Point[]) {
   // Wall edits and opening edits both normalize any pending junctions, such
   // as mid-span joins in an imported plan.
   const { walls, items, welds } = normalizeWallEdit(
     history.present.walls,
     { walls: next.walls, items: mountedObjects(next) },
-    () => uid("wall"),
+    wallIdAllocator([...history.present.walls, ...next.walls]),
     fixedPoints,
   );
   return {
@@ -1516,7 +1529,7 @@ export const useApp = create<AppState>((set, get) => ({
     });
   },
   ...emptySelection(),
-  addWall: ({ a, b, thickness, id = uid("wall") }) => {
+  addWall: ({ a, b, thickness, id }) => {
     const state = get();
     if (state.liveDragItems) {
       return { ok: false, error: "Finish the current drag and try again." };
@@ -1534,9 +1547,16 @@ export const useApp = create<AppState>((set, get) => ({
         error: `Use a finite thickness of at least ${MIN_WALL_THICKNESS} cm.`,
       };
     }
+    if (id === "") return { ok: false, error: "Use a non-empty wall ID." };
+    if (id !== undefined && state.plan.walls.some((wall) => wall.id === id))
+      return {
+        ok: false,
+        error: `Wall ID ${JSON.stringify(id)} is already in this plan.`,
+      };
+    const wallId = id ?? wallIdAllocator(state.plan.walls)();
     const next: Plan = {
       ...state.plan,
-      walls: [...state.plan.walls, { id, a, b, thickness }],
+      walls: [...state.plan.walls, { id: wallId, a, b, thickness }],
       meta: { ...state.plan.meta, updatedAt: new Date().toISOString() },
     };
     // A drawn wall passing within `thickness / 2` of a selected junction welds
@@ -1544,7 +1564,7 @@ export const useApp = create<AppState>((set, get) => ({
     // follow it. Neither switching to the wall tool nor drawing clears a
     // connection-point selection, so this is reachable.
     set(commit(next, state));
-    return { ok: true, wallId: id };
+    return { ok: true, wallId };
   },
   placeOpening: (host, type, offset, width) => {
     const state = get();
@@ -2044,7 +2064,7 @@ export const useApp = create<AppState>((set, get) => ({
       mountedObjects(plan),
       wall,
       length,
-      () => uid("wall"),
+      wallIdAllocator(plan.walls),
       anchor,
     );
     if (!resize || resize === "blocked-junction") return;

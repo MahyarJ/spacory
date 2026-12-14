@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { parsePlan, serializePlan } from "@app/io";
+import { coercePlan, parsePlan, serializePlan } from "@app/io";
 import { HISTORY_STORAGE_KEY, loadPersistedHistory } from "@app/persistence";
 import { createInitialPlan } from "@app/schema";
 import { useApp } from "@app/store";
@@ -766,15 +766,15 @@ it.each(
   expect(useApp.getState().plan).toEqual(imported);
 });
 
-it("rejects an ambiguous imported host before placing or resizing an opening", () => {
+it("rejects an ambiguous host in a legacy autosave before placing or resizing an opening", () => {
   const { registered } = installBrowserContext();
   const plan = importedJunctionPlan(60);
   const [, , other] = plan.walls;
   plan.walls = [{ ...wall, id: "other" }, other];
   plan.items = [plan.items[1]];
-  const imported = parsePlan(serializePlan(plan));
-  expect(imported.walls.map(({ id }) => id)).toEqual(["other", "other"]);
-  useApp.getState().loadPlan(imported);
+  const restored = coercePlan(plan);
+  expect(restored.walls.map(({ id }) => id)).toEqual(["other", "other"]);
+  useApp.getState().loadPlan(restored);
   const unregister = registerPlanTools(useApp.getState().projectRevision);
   try {
     const { planVersion } = registered.get("get_plan")!.execute({}) as {
@@ -789,7 +789,7 @@ it("rejects an ambiguous imported host before placing or resizing an opening", (
         error: expect.stringContaining("ambiguous host wall ID"),
       });
     }
-    expect(useApp.getState().plan).toBe(imported);
+    expect(useApp.getState().plan).toBe(restored);
     expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
   } finally {
     unregister?.();

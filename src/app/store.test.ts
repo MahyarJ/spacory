@@ -4,6 +4,7 @@ import { findConnectedEndpoints } from "@geometry/connectivity";
 import { getFixtureGeometry } from "@geometry/fixtures";
 import { getPointOnWall, getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { uid } from "../util/uid";
 import { HISTORY_STORAGE_KEY, loadPersistedHistory } from "./persistence";
 import { previewWallResize, useApp } from "./store";
 import { MIN_SCALE } from "./viewport";
@@ -215,6 +216,41 @@ describe("translateSelection", () => {
 });
 
 describe("setSelectedWallLength", () => {
+  it("keeps split wall IDs distinct from existing IDs when resizing an unsplit T stem", () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const hostId = uid("wall");
+    const state = useApp.getState();
+    state.loadPlan(
+      planWith(
+        [wall(hostId, 0, 0, 400, 0), wall("stem", 200, 0, 200, 200)],
+        [
+          {
+            id: "window",
+            type: "window",
+            wallAttach: { wallId: hostId, offset: 250, length: 80 },
+            thickness: 18,
+            props: {},
+          },
+        ],
+      ),
+    );
+    state.selectWall("stem");
+    try {
+      state.setSelectedWallLength(150, "b");
+    } finally {
+      random.mockRestore();
+    }
+    const { walls, items } = useApp.getState().plan;
+    expect(walls).toHaveLength(3);
+    expect(new Set(walls.map(({ id }) => id)).size).toBe(3);
+    const splitHost = walls.find(({ id }) => id === items[0].wallAttach.wallId);
+    expect(splitHost).toMatchObject({
+      a: { x: 200, y: 50 },
+      b: { x: 400, y: 0 },
+    });
+    expect(items[0].wallAttach).toMatchObject({ offset: 50, length: 80 });
+  });
+
   it("blocks shortening an unsplit host past an existing T contact", () => {
     const host = wall("host", 0, 0, 400, 0);
     const stem = wall("stem", 350, 0, 350, 200);
@@ -794,6 +830,19 @@ describe("connection-point drag snapping onto unrelated junctions", () => {
 });
 
 describe("mid-span wall splitting on commit", () => {
+  it("rejects an explicitly supplied wall ID that is already in the plan", () => {
+    const state = useApp.getState();
+    const before = planWith([wall("same", 0, 0, 100, 0)]);
+    state.loadPlan(before);
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(state.addWall(wall("same", 0, 120, 100, 120))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("same"),
+    });
+    expect(useApp.getState().plan).toBe(before);
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  });
+
   it("splits the host and welds the endpoint when a wall is drawn onto its span", () => {
     // The headline case: an existing wall along y=0, then a new wall drawn down
     // from a point 3cm off its centreline (inside its 10cm-thick body).

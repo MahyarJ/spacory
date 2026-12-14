@@ -61,9 +61,11 @@ offset from that segment's endpoint `a` toward `b`. Both the offset and width
 are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
 WebMCP opening edits normalize pending junctions in imported plans. An edit fails
 before committing if normalization would discard any opening or wall-mounted
-fixture beyond the requested removal. Imports must have unique wall IDs for
-opening edits. The update and remove tools also require an ID that identifies
-exactly one opening.
+fixture beyond the requested removal. JSON import rejects duplicate wall IDs
+before replacing the plan. Legacy autosaves with duplicate wall IDs can still
+be opened for recovery, and opening edits report ambiguous wall IDs in those
+plans. The update and remove tools also require an ID that identifies exactly
+one opening.
 
 Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
 `fixtures`. Each group contains `created` and `updated` entity records and

@@ -1140,3 +1140,9 @@ attachment in the proposed edit must survive that pass. This keeps imported
 junctions editable and prevents a change to one opening from discarding a
 different opening or fixture. The tool result reports the committed wall and
 attachment changes together.
+
+Wall IDs identify attachment hosts, so JSON import rejects duplicate wall IDs
+before processing attachments. Drawing and splitting reserve existing and
+newly allocated IDs within the edit. The autosave loader still reads legacy
+snapshots with duplicate IDs so the drawing can be recovered or exported.
+A duplicate ID alone gives the loader no way to recover the intended host.

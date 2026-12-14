@@ -16,6 +16,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockPopover } from "../../test/mockPopover";
+import { uid } from "../../util/uid";
 import { ProjectActions } from "./ProjectActions";
 
 const wall = (
@@ -85,6 +86,13 @@ function readBlobText(blob: Blob): Promise<string> {
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(reader.error);
     reader.readAsText(blob);
+  });
+}
+
+function importJson(container: HTMLElement, file: File) {
+  Object.defineProperty(file, "text", { value: () => readBlobText(file) });
+  fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: { files: [file] },
   });
 }
 
@@ -202,6 +210,96 @@ describe("ProjectActions — Export menu", () => {
     expect(await readBlobText(downloads[0].blob)).toBe(
       serializePlan(useApp.getState().plan),
     );
+  });
+
+  it("rejects duplicate wall IDs before replacing the active project", async () => {
+    const { plan, projectRevision } = useApp.getState();
+    const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const invalid = roomPlan();
+    invalid.walls[2].id = invalid.walls[0].id;
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { container } = render(<ProjectActions />);
+    importJson(
+      container,
+      new File([serializePlan(invalid)], "duplicates.json"),
+    );
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        expect.stringContaining('Duplicate wall ID "w1"'),
+      ),
+    );
+    expect(useApp.getState().plan).toBe(plan);
+    expect(useApp.getState().projectRevision).toBe(projectRevision);
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  });
+
+  it("round-trips drawn and split walls with their attachments after generated ID collisions", async () => {
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const plan = roomPlan();
+    const hostId = uid("wall");
+    plan.walls[0].id = hostId;
+    plan.items[0].wallAttach = { wallId: hostId, offset: 250, length: 80 };
+    plan.fixtures = [
+      {
+        id: "basin",
+        type: "sink",
+        wallAttach: { wallId: "w3", offset: 235, length: 60 },
+        side: 1,
+        depth: 60,
+      },
+    ];
+    try {
+      const state = useApp.getState();
+      state.loadPlan(plan);
+      expect(
+        state.addWall({
+          a: { x: 200, y: 0 },
+          b: { x: 200, y: 300 },
+          thickness: 10,
+        }),
+      ).toMatchObject({ ok: true });
+    } finally {
+      random.mockRestore();
+    }
+
+    const drawn = useApp.getState().plan;
+    expect(drawn.walls).toHaveLength(7);
+    expect(new Set(drawn.walls.map(({ id }) => id)).size).toBe(7);
+    const doorHost = drawn.walls.find(
+      ({ id }) => id === drawn.items[0].wallAttach.wallId,
+    );
+    expect(doorHost).toMatchObject({
+      a: { x: 200, y: 0 },
+      b: { x: 400, y: 0 },
+    });
+    expect(drawn.items[0].wallAttach).toMatchObject({ offset: 50, length: 80 });
+    const fixtureHost = drawn.walls.find(
+      ({ id }) => id === drawn.fixtures?.[0].wallAttach.wallId,
+    );
+    expect(fixtureHost).toMatchObject({
+      a: { x: 200, y: 300 },
+      b: { x: 0, y: 300 },
+    });
+    expect(drawn.fixtures?.[0].wallAttach).toMatchObject({
+      offset: 35,
+      length: 60,
+    });
+
+    const { container } = render(<ProjectActions />);
+    openExportMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "JSON" }));
+    expect(downloads).toHaveLength(1);
+    act(() => useApp.getState().loadPlan(createInitialPlan()));
+    const revision = useApp.getState().projectRevision;
+    importJson(container, new File([downloads[0].blob], downloads[0].filename));
+    await waitFor(() =>
+      expect(useApp.getState().projectRevision).toBe(revision + 1),
+    );
+    expect(useApp.getState().plan).toMatchObject({
+      walls: drawn.walls,
+      items: drawn.items,
+      fixtures: drawn.fixtures,
+    });
   });
 
   it("keeps roving focus and dismisses on Escape or focus leaving the menu", () => {

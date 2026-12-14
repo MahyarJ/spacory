@@ -316,7 +316,8 @@ function asItem(v: unknown, i: number): Item {
  *
  * Validation is structural rather than version-strict: a different `version`
  * string is accepted (and normalized) as long as the shape is sound, so older
- * exports keep importing. Items referencing a missing wall are dropped.
+ * exports keep importing. Wall IDs must be unique. Items referencing a
+ * missing wall are dropped.
  */
 export function parsePlan(text: string): Plan {
   let raw: unknown;
@@ -325,15 +326,19 @@ export function parsePlan(text: string): Plan {
   } catch {
     throw new PlanParseError("File is not valid JSON.");
   }
-  return coercePlan(raw);
+  return coercePlan(raw, { requireUniqueWallIds: true });
 }
 
 /**
- * Validate an already-parsed value into a Plan. Same rules as parsePlan but
- * operates on a JS value rather than JSON text — used when a plan is nested in
- * a larger payload (e.g. the persisted undo history). Throws PlanParseError.
+ * Validate an already-parsed plan. Autosaves can contain duplicate wall IDs
+ * from older editor versions. Allow those snapshots to load for recovery
+ * because an attachment's wall ID alone cannot identify its intended host.
+ * JSON import requires unique wall IDs. Throws PlanParseError.
  */
-export function coercePlan(raw: unknown): Plan {
+export function coercePlan(
+  raw: unknown,
+  { requireUniqueWallIds = false } = {},
+): Plan {
   if (!isObject(raw)) throw new PlanParseError("Plan must be a JSON object.");
   if (!Array.isArray(raw.walls)) {
     throw new PlanParseError('Plan is missing a "walls" array.');
@@ -347,6 +352,15 @@ export function coercePlan(raw: unknown): Plan {
   }
 
   const walls = raw.walls.map(asWall);
+  const wallIds = new Set<string>();
+  for (const { id } of walls) {
+    if (requireUniqueWallIds && wallIds.has(id)) {
+      throw new PlanParseError(
+        `Duplicate wall ID ${JSON.stringify(id)}. Each wall must have a unique ID.`,
+      );
+    }
+    wallIds.add(id);
+  }
   const items = raw.items.map(asItem);
   const labels = raw.labels;
   if (labels !== undefined && !Array.isArray(labels)) {
@@ -389,7 +403,6 @@ export function coercePlan(raw: unknown): Plan {
   }
 
   // Drop items whose wall no longer exists to keep the renderer safe.
-  const wallIds = new Set(walls.map((w) => w.id));
   const validItems = items.filter((it) => wallIds.has(it.wallAttach.wallId));
 
   const defaults = createInitialPlan();
