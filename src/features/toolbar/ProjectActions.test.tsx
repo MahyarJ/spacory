@@ -366,7 +366,7 @@ describe("ProjectActions — Export menu", () => {
           ],
         },
         {
-          id: "terrace",
+          id: "terrace-outline",
           closed: true,
           points: [
             { x: 400, y: 300 },

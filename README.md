@@ -113,7 +113,7 @@ connected room structures.
 - ♻️ **Autosave** — the working plan and the viewport (pan/zoom) are persisted to
   `localStorage` and restored on reload
 - 💾 **Import / export** — load a plan from JSON or download it from **Export → JSON**.
-  JSON import reports duplicate wall IDs before replacing the current plan.
+  JSON import reports duplicate entity IDs before replacing the current plan.
   Choose **Export → Image…** for a light plan preview in every editor theme.
   Show or hide **Wall lengths** and **Room areas** independently, then download
   PNG or SVG, or select **Copy image** to paste a PNG in supported browsers.

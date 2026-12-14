@@ -45,6 +45,101 @@ const plan: Plan = {
   items: [door, win],
 };
 
+it.each([
+  ["walls", { ...plan.walls[0], id: "shared" }, "wall"],
+  ["items", { ...door, id: "shared" }, "opening"],
+  [
+    "fixtures",
+    {
+      id: "shared",
+      type: "sink",
+      depth: 45,
+      side: -1,
+      wallAttach: { wallId: "wall_1", offset: 110, length: 80 },
+    },
+    "fixture",
+  ],
+  [
+    "labels",
+    { id: "shared", text: "Kitchen", position: { x: 60, y: 120 } },
+    "label",
+  ],
+  [
+    "outdoorOutlines",
+    {
+      id: "shared",
+      closed: false,
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+    },
+    "outline",
+  ],
+  [
+    "stairs",
+    {
+      id: "shared",
+      a: { x: 10, y: 20 },
+      b: { x: 200, y: 130 },
+      width: 90.5,
+      treadCount: 7,
+      upTo: "a",
+    },
+    "stair",
+  ],
+  [
+    "cabinets",
+    {
+      id: "shared",
+      a: { x: 0, y: 0 },
+      b: { x: 100, y: 0 },
+      depth: 60,
+      side: 1,
+      upperCabinets: false,
+    },
+    "cabinet",
+  ],
+])("rejects duplicate IDs in %s during JSON import", (collection, entity, kind) => {
+  const text = JSON.stringify({ ...plan, [collection]: [entity, entity] });
+  expect(() => parsePlan(text)).toThrow(`Duplicate ${kind} ID "shared"`);
+});
+
+it("rejects an ID shared by a wall and an opening with a missing host", () => {
+  const text = JSON.stringify({
+    ...plan,
+    items: [
+      {
+        ...door,
+        id: plan.walls[0].id,
+        wallAttach: { ...door.wallAttach, wallId: "missing" },
+      },
+    ],
+  });
+  expect(() => parsePlan(text)).toThrow('Duplicate opening ID "wall_1"');
+});
+
+it("rejects an ID shared by a legacy sink with no host and another fixture", () => {
+  const legacy = {
+    id: "sink",
+    type: "sink",
+    position: { x: 9999, y: 9999 },
+    rotation: 0,
+    width: 60,
+    depth: 60,
+  };
+  const attached = {
+    id: "sink",
+    type: "sink",
+    side: 1,
+    depth: 60,
+    wallAttach: { wallId: "wall_1", offset: 100, length: 60 },
+  };
+  expect(() =>
+    parsePlan(JSON.stringify({ ...plan, fixtures: [legacy, attached] })),
+  ).toThrow('Duplicate fixture ID "sink"');
+});
+
 describe("stored stairs", () => {
   const flight: StairFlight = {
     id: "flight",
@@ -114,7 +209,7 @@ describe("stored stairs", () => {
   it("rejects a non-array and duplicate ids", () => {
     expect(() => coercePlan({ ...plan, stairs: null })).toThrow(/array/);
     expect(() => coercePlan({ ...plan, stairs: [flight, flight] })).toThrow(
-      /unique/,
+      /Duplicate stair ID/,
     );
   });
 });
@@ -153,7 +248,7 @@ describe("stored fixtures", () => {
     expect(() => coercePlan({ ...plan, fixtures: {} })).toThrow(/array/);
     expect(() =>
       coercePlan({ ...plan, fixtures: [sink, { ...sink }] }),
-    ).toThrow(/unique/);
+    ).toThrow(/Duplicate fixture ID/);
   });
 
   it("drops a missing host and migrates draft sinks that are near a wall", () => {
@@ -381,7 +476,7 @@ describe("plan labels", () => {
     [[{ ...terrace, text: " " }], /labels\[0\]\.text/],
     [[{ ...terrace, text: "First\nsecond" }], /labels\[0\]\.text/],
     [[{ ...terrace, position: { x: 0, y: "100" } }], /labels\[0\]\.position/],
-    [[terrace, terrace], /Label ids must be unique/],
+    [[terrace, terrace], /Duplicate label ID/],
   ])("validates imported labels (%j)", (labels, match) => {
     expect(() => parsePlan(JSON.stringify({ ...plan, labels }))).toThrow(match);
   });

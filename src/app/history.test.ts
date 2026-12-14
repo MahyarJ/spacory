@@ -93,6 +93,30 @@ describe("history commit / undo / redo", () => {
 });
 
 describe("history resilience", () => {
+  it.each([
+    { step: undo, stack: "past" },
+    { step: redo, stack: "future" },
+  ] as const)("discards a $stack patch that would restore a duplicate ID", ({
+    step,
+    stack,
+  }) => {
+    const h: History = {
+      ...createHistory(B),
+      [stack]: [
+        [
+          {
+            op: "add",
+            path: "/labels",
+            value: [{ id: "w1", text: "Duplicate", position: { x: 0, y: 0 } }],
+          },
+        ],
+      ],
+    };
+    const result = step(h);
+    expect(result.present).toBe(B);
+    expect(result[stack]).toEqual([]);
+  });
+
   it("drops the undo stack if a patch is corrupt rather than throwing", () => {
     let h = createHistory(A);
     h = commit(h, B);
