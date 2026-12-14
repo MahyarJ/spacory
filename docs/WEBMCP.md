@@ -88,8 +88,7 @@ WebMCP opening edits normalize pending junctions in imported plans. An edit fail
 before committing if normalization would discard any opening or wall-mounted
 fixture beyond the requested removal. Entity IDs are unique across the plan.
 JSON import rejects plans with duplicate IDs before replacing the current
-plan. If duplicate IDs block autosave restoration, download a JSON copy for
-repair through **Export → Previous autosave**. New work autosaves separately.
+plan.
 
 Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
 `fixtures`. Each group contains `created` and `updated` entity records and

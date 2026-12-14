@@ -77,7 +77,7 @@ import {
   redo as redoHistory,
   undo as undoHistory,
 } from "./history";
-import { openAutosave, savePersistedHistory } from "./persistence";
+import { loadPersistedHistory, savePersistedHistory } from "./persistence";
 import { newPlanId, planEntityIds, planIdAllocator } from "./planIds";
 import { isPlanLabelText } from "./planLabel";
 import { isRoomNameTooLong, MAX_ROOM_NAME_LENGTH } from "./roomName";
@@ -160,7 +160,6 @@ type WallLengthEdit = {
 
 interface AppState {
   plan: Plan;
-  recoveryPlanJson: string | null;
   /** Changes only when a project is loaded and replaces the undo timeline. */
   projectRevision: number;
   tool: Tool;
@@ -399,12 +398,12 @@ export function selectOpeningForProperties(state: AppState): Item | undefined {
 
 // Diff-based undo history (see history.ts). Rehydrate the autosaved history on
 // startup; else start fresh. Reassigned wholesale on each mutation.
-const autosave = openAutosave();
-let history: History = autosave.history ?? createHistory(createInitialPlan());
+let history: History =
+  loadPersistedHistory() ?? createHistory(createInitialPlan());
 
 /** Autosave the whole undo/redo history after every history mutation. */
 function persist() {
-  savePersistedHistory(history, autosave.storageKey);
+  savePersistedHistory(history);
 }
 
 function mountedObjects(plan: Plan): WallMountedObject[] {
@@ -1323,7 +1322,6 @@ function translatePlanSelection(
 
 export const useApp = create<AppState>((set, get) => ({
   plan: history.present,
-  recoveryPlanJson: autosave.recoveryPlanJson,
   projectRevision: 0,
   tool: "wall",
   view: loadPersistedView() ?? DEFAULT_VIEW,

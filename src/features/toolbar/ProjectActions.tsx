@@ -6,7 +6,7 @@ import {
   EXPORT_MARGIN,
   type ExportSvgResult,
 } from "@geometry/exportSvg";
-import { Button, IconButton } from "@ui/Button";
+import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { ErrorNotice } from "@ui/ErrorNotice";
 import { FloatingBar } from "@ui/FloatingBar";
@@ -23,7 +23,6 @@ import {
   Image as ImageIcon,
   LoaderCircle,
   Upload,
-  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorSettings } from "./EditorSettings";
@@ -290,8 +289,6 @@ function ExportImageDialog({
 }
 
 export function ProjectActions() {
-  const recoveryPlanJson = useApp((s) => s.recoveryPlanJson);
-  const [showRecoveryNotice, setShowRecoveryNotice] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [imagePlan, setImagePlan] = useState<Plan | null>(null);
   const [exportError, setExportError] = useState("");
@@ -394,39 +391,8 @@ export function ProjectActions() {
             icon: <FileJson size={ICON_SIZE} />,
             onSelect: onExport,
           },
-          ...(recoveryPlanJson
-            ? [
-                {
-                  key: "previous-autosave",
-                  label: "Previous autosave",
-                  icon: <FileJson size={ICON_SIZE} />,
-                  onSelect: () =>
-                    downloadBlob(
-                      new Blob([recoveryPlanJson], {
-                        type: "application/json",
-                      }),
-                      "previous-autosave.json",
-                    ),
-                },
-              ]
-            : []),
         ]}
       />
-      {recoveryPlanJson && showRecoveryNotice && (
-        <div className={styles.recoveryNotice}>
-          <ErrorNotice
-            className={styles.recoveryMessage}
-            message="Your previous autosave was kept because it has duplicate IDs. Download it from Export → Previous autosave and fix the IDs before importing."
-          />
-          <IconButton
-            className={styles.dismissRecoveryNotice}
-            label="Dismiss autosave recovery notice"
-            onClick={() => setShowRecoveryNotice(false)}
-          >
-            <X size={ICON_SIZE} aria-hidden="true" />
-          </IconButton>
-        </div>
-      )}
       {imagePlan && (
         <ExportImageDialog
           plan={imagePlan}

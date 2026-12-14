@@ -38,15 +38,13 @@ export class PlanParseError extends Error {
   }
 }
 
-export class DuplicatePlanIdError extends PlanParseError {}
-
 export function assertUniquePlanIds(
   plan: Parameters<typeof findDuplicatePlanId>[0],
 ) {
   const duplicate = findDuplicatePlanId(plan);
   if (duplicate) {
     const { id, kind, location, previous } = duplicate;
-    throw new DuplicatePlanIdError(
+    throw new PlanParseError(
       `Duplicate ${kind} ID ${JSON.stringify(id)} at ${location}. It is already used by ${previous}.`,
     );
   }
@@ -338,7 +336,7 @@ export function parsePlan(text: string): Plan {
   return coercePlan(raw);
 }
 
-/** Validate an already-parsed plan for import or autosave recovery. */
+/** Validate an already-parsed plan for import or autosave restoration. */
 export function coercePlan(raw: unknown): Plan {
   if (!isObject(raw)) throw new PlanParseError("Plan must be a JSON object.");
   if (!Array.isArray(raw.walls)) {

@@ -5,7 +5,6 @@ import {
   clearPersistedHistory,
   HISTORY_STORAGE_KEY,
   loadPersistedHistory,
-  openAutosave,
   savePersistedHistory,
 } from "./persistence";
 import {
@@ -83,7 +82,7 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     "walls",
     "openings",
     "multiple entity kinds",
-  ])("protects an autosave with duplicate IDs in %s", (fixture) => {
+  ])("replaces an invalid autosave with the next valid edit when IDs repeat in %s", (fixture) => {
     const saved = sampleHistory();
     const [host] = saved.present.walls;
     const window = {
@@ -105,49 +104,14 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
       saved.present.items = [{ ...window, id: host.id }];
     }
     savePersistedHistory(saved);
-    const original = localStorage.getItem(HISTORY_STORAGE_KEY);
-    const opened = openAutosave();
-    expect(opened.history).toBeNull();
-    expect(JSON.parse(opened.recoveryPlanJson!)).toEqual(saved.present);
+    expect(loadPersistedHistory()).toBeNull();
 
-    const newWork = sampleHistory();
-    savePersistedHistory(newWork, opened.storageKey);
-
-    expect(openAutosave()).toMatchObject({
-      ...opened,
-      history: {
-        past: newWork.past,
-        future: newWork.future,
-        present: { walls: newWork.present.walls },
-      },
-    });
-    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(original);
-  });
-
-  it("keeps the separate work active if an older build updates the original", () => {
-    const saved = sampleHistory();
-    saved.present.labels = [
-      { id: "w1", text: "Shared ID", position: { x: 100, y: 120 } },
-    ];
-    savePersistedHistory(saved);
-    const active = openAutosave();
     const newWork = createHistory(planNamed("new work", 400));
-    savePersistedHistory(newWork, active.storageKey);
-
-    savePersistedHistory(
-      createHistory(planNamed("repaired in older build", 100)),
+    savePersistedHistory(newWork);
+    expect(localStorage.length).toBe(1);
+    expect(loadPersistedHistory()?.present.walls).toEqual(
+      newWork.present.walls,
     );
-
-    expect(openAutosave()).toMatchObject({
-      storageKey: active.storageKey,
-      recoveryPlanJson: null,
-      history: {
-        present: {
-          meta: { name: newWork.present.meta.name },
-          walls: newWork.present.walls,
-        },
-      },
-    });
   });
 
   it("restores stairs and reapplies creation and direction patches across reloads", () => {
@@ -353,30 +317,6 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
 });
 
 describe("graceful degradation", () => {
-  it("keeps the previous autosave if storage is full when saving new work", () => {
-    const storage = makeStorage();
-    vi.stubGlobal("localStorage", storage);
-    const saved = sampleHistory();
-    saved.present.labels = [
-      { id: "w1", text: "Shared ID", position: { x: 100, y: 120 } },
-    ];
-    savePersistedHistory(saved);
-    const original = storage.getItem(HISTORY_STORAGE_KEY);
-    vi.spyOn(storage, "setItem").mockImplementation(() => {
-      throw new Error("QuotaExceededError");
-    });
-
-    const opened = openAutosave();
-    savePersistedHistory(sampleHistory(), opened.storageKey);
-
-    expect(storage.setItem).not.toHaveBeenCalledWith(
-      HISTORY_STORAGE_KEY,
-      expect.any(String),
-    );
-    expect(storage.getItem(HISTORY_STORAGE_KEY)).toBe(original);
-    expect(openAutosave()).toEqual(opened);
-  });
-
   it("does nothing and returns null when localStorage is unavailable", () => {
     vi.stubGlobal("localStorage", undefined);
     expect(() => savePersistedHistory(sampleHistory())).not.toThrow();

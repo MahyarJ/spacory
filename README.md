@@ -111,11 +111,11 @@ connected room structures.
   wall meeting there, or pull a single wall's endpoint back out of a junction
 - 🔄 **Undo / redo** — diff-based history that also **survives a page refresh**
 - ♻️ **Autosave** — the working plan and the viewport (pan/zoom) are persisted to
-  `localStorage` and restored on reload. If a previous autosave has duplicate
-  IDs, the editor keeps it for recovery and autosaves new work separately.
-  **Export → Previous autosave** downloads a JSON copy for repair.
+  `localStorage` and restored on reload. An invalid saved plan opens a blank
+  editor, and new edits autosave as usual.
 - 💾 **Import / export** — load a plan from JSON or download it from **Export → JSON**.
-  JSON import reports duplicate entity IDs before replacing the current plan.
+  If a JSON import is invalid, the editor shows the error and keeps the current
+  plan. Entity IDs must be unique across the plan.
   Choose **Export → Image…** for a light plan preview in every editor theme.
   Show or hide **Wall lengths** and **Room areas** independently, then download
   PNG or SVG, or select **Copy image** to paste a PNG in supported browsers.
