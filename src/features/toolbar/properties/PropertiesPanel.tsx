@@ -4,7 +4,11 @@ import {
   selectionActions,
   selectionCount,
 } from "@app/selection";
-import { previewFixtureResize, useApp } from "@app/store";
+import {
+  previewFixtureResize,
+  selectOpeningForProperties,
+  useApp,
+} from "@app/store";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
@@ -21,6 +25,7 @@ import {
 } from "lucide-react";
 import { Fragment, useLayoutEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
+import { OpeningEditNotice } from "../OpeningEditNotice";
 import { CabinetOptions } from "./CabinetOptions";
 import { LengthField } from "./LengthField";
 import styles from "./PropertiesPanel.module.css";
@@ -44,7 +49,7 @@ export function PropertiesPanel() {
   const setLabelEditor = useApp((s) => s.setLabelEditor);
   const selectedFixtures = useApp((s) => s.selectedFixtures);
   const plan = useApp((s) => s.plan);
-  const { walls, items } = plan;
+  const { walls } = plan;
   const system = plan.meta.measurementSystem;
   const setWallLength = useApp((s) => s.setSelectedWallLength);
   const setOpeningWidth = useApp((s) => s.setSelectedOpeningWidth);
@@ -72,10 +77,12 @@ export function PropertiesPanel() {
     canEditSelection && selectedWalls.size === 1
       ? walls.find((w) => selectedWalls.has(w.id))
       : undefined;
-  const selectedOpening =
-    canEditSelection && selectedItems.size === 1
-      ? items.find((i) => selectedItems.has(i.id))
-      : undefined;
+  const selectedOpening = useApp(selectOpeningForProperties);
+  const openingEditError = useApp((s) => s.openingEditError);
+  const widthError =
+    selectedOpening && openingEditError?.openingId === selectedOpening.id
+      ? openingEditError.message
+      : null;
   const selectedFixture =
     canEditSelection && selectedFixtures.size === 1
       ? plan.fixtures?.find((fixture) => selectedFixtures.has(fixture.id))
@@ -181,15 +188,23 @@ export function PropertiesPanel() {
 
           {selectedOpening && (
             // Key by id so switching selection resets the field's local draft.
-            <LengthField
-              key={selectedOpening.id}
-              id="opening-width-input"
-              label="Width"
-              lengthCm={selectedOpening.wallAttach.length}
-              minCm={MIN_OPENING_WIDTH}
-              system={system}
-              onCommit={setOpeningWidth}
-            />
+            <Fragment key={selectedOpening.id}>
+              <LengthField
+                id="opening-width-input"
+                label="Width"
+                lengthCm={selectedOpening.wallAttach.length}
+                minCm={MIN_OPENING_WIDTH}
+                system={system}
+                onCommit={setOpeningWidth}
+                describedBy={widthError ? "opening-width-error" : undefined}
+              />
+              {widthError && (
+                <OpeningEditNotice
+                  id="opening-width-error"
+                  message={widthError}
+                />
+              )}
+            </Fragment>
           )}
 
           {selectedFixture && (

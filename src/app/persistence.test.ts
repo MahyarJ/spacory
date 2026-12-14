@@ -78,6 +78,30 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.future).toEqual([redoPatch]);
   });
 
+  it("keeps a legacy autosave with duplicate walls recoverable", () => {
+    const saved = sampleHistory();
+    saved.present.walls.push({
+      ...saved.present.walls[0],
+      a: { x: 0, y: 300 },
+      b: { x: 200, y: 300 },
+    });
+    saved.present.items = [
+      {
+        id: "window",
+        type: "window",
+        wallAttach: { wallId: "w1", offset: 30, length: 80 },
+        thickness: 18,
+        props: {},
+      },
+    ];
+    savePersistedHistory(saved);
+    expect(loadPersistedHistory()).toMatchObject({
+      present: { walls: saved.present.walls, items: saved.present.items },
+      past: saved.past,
+      future: saved.future,
+    });
+  });
+
   it("restores stairs and reapplies creation and direction patches across reloads", () => {
     const plan = createInitialPlan();
     const flight: StairFlight = {

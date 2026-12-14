@@ -1124,3 +1124,31 @@ checks the selected mounts against the wall topology that would be saved.
 Splitting or merging walls can change a mount's host ID or offset. The move
 is accepted only when every selected mount keeps its proposed span in plan
 coordinates.
+
+## Tie WebMCP geometry edits to the inspected plan
+
+The first WebMCP write, `add_wall`, takes world coordinates. Hosted openings
+and room names also depend on existing geometry, which may change between calls.
+A wall ID can survive a split while its usable attachment span changes, and a
+room's interior point can identify a different room after a partition edit.
+Opening and room-name tools require the plan version returned by the latest
+successful call and reject edits during a live geometry drag. The version is
+local to the registration and isn't written into the plan or its undo history.
+
+Opening edits preflight the editor's full junction normalization. Every
+attachment in the proposed edit must survive that pass. This keeps imported
+junctions editable and prevents a change to one opening from discarding a
+different opening or fixture. The tool result reports the committed wall and
+attachment changes together.
+
+Wall IDs identify attachment hosts, so JSON import rejects duplicate wall IDs
+before processing attachments. Drawing and splitting reserve existing and
+newly allocated IDs within the edit. The autosave loader still reads legacy
+snapshots with duplicate IDs so the drawing can be recovered or exported.
+A duplicate ID alone gives the loader no way to recover the intended host.
+
+Manual placement errors appear alongside the drawing tools. A rejected width
+edit is linked to its Width field while that opening is selected. If clicking
+away commits the draft and closes the field, the notice moves below the
+drawing tools. It stays there alongside the active tool's controls. The notice
+clears on dismissal, successful placement or resize, or project replacement.

@@ -1,11 +1,9 @@
 # Experimental WebMCP
 
-Spacory exposes two tools to compatible browsers while the editor is open.
-They act on the plan currently open in that tab. Importing a plan replaces
-the tool registrations. After an import, rediscover the tools and call
-`get_plan` before editing the new plan. A successful `add_wall` updates the
-canvas immediately and can be undone through the editor. The browser and its
-client control access and any consent prompts.
+Spacory exposes experimental tools to compatible browsers while the editor is
+open. They act on the plan currently open in that tab and share the editor's undo
+history and autosave. The browser and its client control access and any consent
+prompts. The editor works normally in browsers without WebMCP.
 
 ## Set up Chrome
 
@@ -15,7 +13,7 @@ client control access and any consent prompts.
    context. HTTPS and localhost qualify.
 3. Open **DevTools → Application → WebMCP**. If the panel is missing, enable
    `chrome://flags/#devtools-webmcp-support` if your build offers it. In
-   **Available Tools**, check for `get_plan` and `add_wall`. Select a tool and
+   **Available Tools**, check for the tools below. Select a tool and
    click **Run tool** to call it with your own inputs.
 
 The API is a Community Group draft and Chrome availability is experimental.
@@ -30,6 +28,11 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | --- | --- | --- |
 | `get_plan` | `{}` | `{ ok: true, units: "cm", coordinates, plan }`. The plan has the same schema and stored entity IDs as Spacory JSON export. Rooms are derived from walls, so the snapshot includes any saved room names and anchors. |
 | `add_wall` | `{ a: { x, y }, b: { x, y }, thickness }` | `{ ok: true, wallId, createdWalls }`. `wallId` identifies the inserted wall or its first segment after a split. `createdWalls` contains every newly assigned wall ID with its final endpoints and thickness, including new segments of existing walls. Call `get_plan` to see the full result of a weld or split. |
+| `add_opening` | `{ type, wallId, offset, width, planVersion }` | The created `opening` with its ID, type, host attachment and door settings, plus the start and end of its span along the host centerline. |
+| `update_opening` | `{ openingId, planVersion, width?, hingeEdge?, swingSide? }` | The updated `opening` and its actual centerline span after the editor fits the requested width. |
+| `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
+| `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
+| `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
 
 Coordinates are world-space centimeters from the fixed plan origin, with
 positive X to the right and positive Y down. Wall endpoints sit on the
@@ -41,9 +44,47 @@ endpoints or split walls.
 range is −1,000,000 to +1,000,000 cm and thickness must be 1 to 1,000,000 cm.
 Fractional centimeters are accepted. The limit preserves precision for wall
 faces and junctions. Invalid or cancelled calls return `{ ok: false, error }`
-before any edit. An add during a live geometry drag asks the caller to finish
-the drag and retry. If an edit changes the host wall during door or window
-placement, start the placement again on the updated wall.
+before any edit.
+
+Each successful tool call also returns an opaque `planVersion`. Pass the latest
+one to the opening and room-name tools. A manual or tool edit, undo, redo, import,
+or reload can invalidate it. If a call is stale, use `get_plan` or `get_rooms`
+to refresh the geometry and confirm the target. Import replaces tool
+registrations, so rediscover the tools as well. `add_wall` accepts its original
+three fields and acts on the current document. Mutations during live geometry
+drags ask the caller to finish the drag and retry.
+
+Draw continuous walls and partitions before placing doors or windows. An
+opening attaches to one existing wall segment and preserves the room boundary.
+After walls split at a junction, use the resulting segment ID and measure the
+offset from that segment's endpoint `a` toward `b`. Both the offset and width
+are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
+WebMCP opening edits normalize pending junctions in imported plans. An edit fails
+before committing if normalization would discard any opening or wall-mounted
+fixture beyond the requested removal. JSON import rejects duplicate wall IDs
+before replacing the plan. Legacy autosaves with duplicate wall IDs can still
+be opened for recovery, and opening edits report ambiguous wall IDs in those
+plans. The update and remove tools also require an ID that identifies exactly
+one opening.
+
+Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
+`fixtures`. Each group contains `created` and `updated` entity records and
+`removedIds`. Inspect the resulting host IDs and offsets after a junction
+changes.
+If a later wall edit changes the host, the editor uses its normal attachment
+rules to keep the opening in bounds or remove it when it no longer fits.
+
+`update_opening` accepts at least one editable field. Width edits use the same
+clamping as the Width field in Properties. A door's `hingeEdge` is `start`
+(the edge nearer `a`) or `end`. Its `swingSide` is `inside` toward the
+directed wall's normal `(-dy, dx)` or `outside` toward the opposite side.
+The default is `start` and `outside`.
+
+Rooms are derived from wall geometry and have no persistent ID. To name a
+room, use its `labelPoint` from `get_rooms`, including for imported rooms outside
+the wall drawing range. Names can have up to 80 graphemes.
+An empty or whitespace-only name clears the current name. The editor saves
+names by interior anchor and resolves them against the current room geometry.
 
 ## Verify a rectangular room
 
@@ -81,3 +122,49 @@ the editor. A separate launch with WebMCP disabled verified normal canvas
 drawing. These were scripted browser checks. Agent tool selection and
 browser-agent consent prompts were outside the run.
 [DevTools Protocol WebMCP domain](https://github.com/ChromeDevTools/devtools-protocol/blob/master/pdl/domains/WebMCP.pdl).
+
+
+## Create two rooms with a shared door
+
+After drawing the rectangle above, call `add_wall` to partition it.
+
+```json
+{"a":{"x":240,"y":80},"b":{"x":240,"y":380},"thickness":10}
+```
+
+Use the partition's returned `wallId` and `planVersion` in the next call.
+
+```json
+{"type":"door","wallId":"<partition ID>","offset":75,"width":90,"planVersion":"<latest version>"}
+```
+
+Call `get_rooms` and check for two 60,000 cm² rooms. Use either room's returned
+`labelPoint` in `set_room_name`, together with the latest `planVersion`.
+Move the partition using the editor and check that the door follows the host
+and that both rooms remain enclosed.
+
+## Hosted opening verification
+
+On December 13, 2026, a scripted Playwright check used Chromium Headless Shell
+160.0.8195.19 through the native DevTools Protocol WebMCP domain. It created a
+continuous partition, inserted and edited a door, inserted and removed a window,
+named a room, and confirmed that invalid spans and stale versions left the plan
+intact. A keyboard nudge in the editor moved the partition and its door while
+preserving both rooms. Reload and JSON download/import preserved the opening
+IDs, wall attachments and room names.
+
+In a separate live run, Codex selected calls as results arrived from the same
+browser build through an interactive DevTools Protocol client. The prompt was:
+
+> Create a compact 8 m by 6 m apartment with a living room, bedroom, bathroom,
+> and an entry hall. Give each room a door from the hall, add an exterior entry
+> door and a bedroom window, and report detected room areas. Use continuous
+> partitions with hosted doors.
+
+The run drew seven complete walls and partitions. After the editor's junction
+splits, it used the resulting segment IDs to place four doors and one window.
+It adjusted two door swings and named four separately detected rooms. Centerline
+areas were 20.10 m² for the living room, 12.395 m² for the bedroom, 7.705 m² for
+the bathroom, and 7.80 m² for the entry hall. The live run used native tool
+discovery and invocation through a headless client. Browser consent prompts
+and the tool-selection behavior of other agent clients remain unverified.

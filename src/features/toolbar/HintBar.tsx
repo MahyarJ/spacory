@@ -3,10 +3,11 @@ import {
   isWallOnlySelection,
   selectionCount,
 } from "@app/selection";
-import { useApp } from "@app/store";
+import { selectOpeningForProperties, useApp } from "@app/store";
 import { isValidOutline } from "@geometry/outlines";
 import { Button } from "@ui/Button";
 import styles from "./HintBar.module.css";
+import { OpeningEditNotice } from "./OpeningEditNotice";
 
 export function HintBar() {
   const tool = useApp((s) => s.tool);
@@ -22,6 +23,15 @@ export function HintBar() {
   const selectedFixtures = useApp((s) => s.selectedFixtures);
   const labelEditor = useApp((s) => s.labelEditor);
   const plan = useApp((s) => s.plan);
+
+  const openingEditError = useApp((s) => s.openingEditError);
+  const widthTargetId = useApp((s) => selectOpeningForProperties(s)?.id);
+  const toolbarError =
+    openingEditError &&
+    (openingEditError.openingId === undefined ||
+      openingEditError.openingId !== widthTargetId)
+      ? openingEditError
+      : null;
 
   const count = selectionCount(
     selW,
@@ -164,5 +174,10 @@ export function HintBar() {
     text = <span>Click start and end along a wall to add a {tool}.</span>;
   }
 
-  return text ? <div className={styles.hintbar}>{text}</div> : null;
+  return (
+    <>
+      {text && <div className={styles.hintbar}>{text}</div>}
+      {toolbarError && <OpeningEditNotice message={toolbarError.message} />}
+    </>
+  );
 }

@@ -78,7 +78,8 @@ connected room structures.
   into one
 - 🚪 **Openings** — place doors and windows along a wall by click-click or by
   dragging; toggle a door's hinge edge and swing side. Openings follow their
-  wall as it moves and resizes
+  wall as it moves and resizes. Blocked edits show recovery steps by **Width**
+  or below the drawing tools if the field is closed or placement was blocked.
 - 🚰 **Fixtures** — choose **Sink** to preview a 60 × 60 cm basin against a
   wall face. Click or tap to place it, or touch and slide before releasing.
   Drag a basin or a selected group along the wall or to another face. Set
@@ -112,6 +113,7 @@ connected room structures.
 - ♻️ **Autosave** — the working plan and the viewport (pan/zoom) are persisted to
   `localStorage` and restored on reload
 - 💾 **Import / export** — load a plan from JSON or download it from **Export → JSON**.
+  JSON import reports duplicate wall IDs before replacing the current plan.
   Choose **Export → Image…** for a light plan preview in every editor theme.
   Show or hide **Wall lengths** and **Room areas** independently, then download
   PNG or SVG, or select **Copy image** to paste a PNG in supported browsers.
@@ -189,7 +191,7 @@ Then open the printed local URL.
 
 ## 📚 Documentation
 
-- [Experimental WebMCP](docs/WEBMCP.md) — inspect the active plan and add walls
+- [Experimental WebMCP](docs/WEBMCP.md) — inspect the active plan, draw walls, place and edit wall-hosted openings, and name detected rooms
   through a compatible browser. Includes tool contracts and a room walkthrough.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the app is structured, the
   data model, and how the geometry / history / persistence work.

@@ -1,11 +1,10 @@
-import {
-  assertNever,
-  type Fixture,
-  type Outline,
-  type PlanLabel,
-  type Point,
-  type Staircase,
-  type Wall,
+import type {
+  Fixture,
+  Outline,
+  PlanLabel,
+  Point,
+  Staircase,
+  Wall,
 } from "@app/schema";
 import {
   getFixtureLabelSelection,
@@ -59,6 +58,7 @@ import {
 } from "@geometry/junction";
 import {
   MIN_OPENING_WIDTH,
+  OPENING_PAINT_PADDING,
   openingPlacementFromOffsets,
 } from "@geometry/opening";
 import {
@@ -113,7 +113,6 @@ import clsx from "clsx";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { uid } from "../../util/uid";
 import { CabinetHandles, CabinetsLayer } from "./CabinetsLayer";
 import {
   CONNECTION_POINT_RADIUS,
@@ -220,7 +219,7 @@ export function FloorPlan() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const labelDraftLayer = useRef<SVGGElement>(null);
   const addWall = useApp((s) => s.addWall);
-  const addItem = useApp((s) => s.addItem);
+  const placeOpening = useApp((s) => s.placeOpening);
   const plan = useApp((s) => s.plan);
   const wallsById = useMemo(
     () => new Map(plan.walls.map((wall) => [wall.id, wall])),
@@ -892,35 +891,11 @@ export function FloorPlan() {
     };
   };
 
-  // Build and commit an opening item from a resolved offset/length. Shared by
-  // both creation gestures (click-click and drag) so they produce identical
-  // items given the same placement.
-  const commitOpening = (o: Opening, offset: number, length: number) => {
-    // A split can keep the host ID while shortening the span under this draft.
-    if (!useApp.getState().plan.walls.includes(o.host)) return;
-    const wallAttach = { wallId: o.host.id, offset, length };
-    switch (o.type) {
-      case "window":
-        addItem({
-          id: uid(o.type),
-          type: o.type,
-          wallAttach,
-          thickness: o.thickness,
-          props: {},
-        });
-        break;
-      case "door":
-        addItem({
-          id: uid(o.type),
-          type: o.type,
-          wallAttach,
-          thickness: o.thickness,
-          props: { hingeEdge: "start", swingSide: "outside" },
-        });
-        break;
-      default:
-        assertNever(o as never); // TS forces to handle new kinds later
-    }
+  const commitOpening = (draft: Opening, offset: number, length: number) => {
+    const result = placeOpening(draft.host, draft.type, offset, length);
+    useApp
+      .getState()
+      .setOpeningEditError(result.ok ? null : { message: result.error });
   };
 
   // Arm a single-wall-endpoint drag (detach). Shared by the select-first
@@ -1495,7 +1470,7 @@ export function FloorPlan() {
           host: near.wall,
           startOffset,
           currentOffset: startOffset,
-          thickness: near.wall.thickness + 8, // +8cm for visual thickness
+          thickness: near.wall.thickness + OPENING_PAINT_PADDING,
         });
       } else {
         // finalize (click-click): clamp up to the minimum width, so a second

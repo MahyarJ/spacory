@@ -30,7 +30,13 @@ import {
   translateWallAttachment,
 } from "@geometry/itemGeometry";
 import { computeWallGeometry, paintedWallPolygons } from "@geometry/junction";
-import { MIN_OPENING_WIDTH, resizeOpeningWidth } from "@geometry/opening";
+import {
+  DEFAULT_DOOR_PROPS,
+  editOpening,
+  MIN_OPENING_WIDTH,
+  OPENING_PAINT_PADDING,
+  type OpeningEdit,
+} from "@geometry/opening";
 import {
   isValidOutline,
   sameOutlinePoint,
@@ -73,7 +79,7 @@ import {
 } from "./history";
 import { loadPersistedHistory, savePersistedHistory } from "./persistence";
 import { isPlanLabelText } from "./planLabel";
-import { isRoomNameTooLong } from "./roomName";
+import { isRoomNameTooLong, MAX_ROOM_NAME_LENGTH } from "./roomName";
 import {
   type CabinetRun,
   createInitialPlan,
@@ -92,7 +98,6 @@ import {
   type WallMountedObject,
 } from "./schema";
 import {
-  hasSelectedDoor,
   isWallOnlySelection,
   type LabelMove,
   selectionCount,
@@ -131,6 +136,12 @@ export type Tool =
   | FixtureType;
 
 type FixtureEdit = { width?: number; depth?: number };
+type EditResult<T extends object = Record<never, never>> =
+  | ({ ok: true } & T)
+  | { ok: false; error: string };
+
+type OpeningEditError = { message: string; openingId?: string };
+
 type FixtureResizePreview = ReturnType<typeof previewFixtureResize>;
 
 type WallLengthEdit = {
@@ -181,7 +192,14 @@ interface AppState {
     id: string,
     edit: Parameters<typeof resizeCabinet>[1],
   ) => void;
-  addItem: (i: Item) => void;
+  placeOpening: (
+    host: Wall,
+    type: Item["type"],
+    offset: number,
+    width: number,
+  ) => EditResult<{ openingId: string }>;
+  updateOpening: (id: string, edit: OpeningEdit) => EditResult;
+  removeOpening: (id: string) => EditResult;
   placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
   updateFixture: (id: string, edit: FixtureEdit) => FixtureConflict | undefined;
   fixtureResizePreview: FixtureResizePreview;
@@ -214,6 +232,7 @@ interface AppState {
   finishLabelEdit: (text?: string) => void;
   selectedRoomPoint: Point | null;
   selectRoom: (point: Point) => void;
+  setRoomName: (point: Point, name: string) => EditResult;
   setSelectedRoomName: (name: string) => void;
   /** The single connection point (shared wall-endpoint coordinate) currently selected. */
   selectedConnectionPoint: Point | null;
@@ -235,6 +254,8 @@ interface AppState {
   wallLengthEdit: WallLengthEdit | null;
   setWallLengthEdit: (edit: WallLengthEdit | null) => void;
   setSelectedWallLength: (length: number, anchor?: WallResizeAnchor) => void;
+  openingEditError: OpeningEditError | null;
+  setOpeningEditError: (error: OpeningEditError | null) => void;
   setSelectedOpeningWidth: (width: number) => void;
   toggleSelectedDoorHingeEdge: () => void;
   toggleSelectedDoorSwingSide: () => void;
@@ -305,6 +326,36 @@ interface AppState {
   commitPlan: () => void;
 }
 
+export function selectOpeningForProperties(state: AppState): Item | undefined {
+  const {
+    tool,
+    labelEditor,
+    selectedWalls,
+    selectedItems,
+    selectedLabels,
+    selectedFixtures,
+    selectedOutlines,
+    selectedStairs,
+    selectedCabinets,
+  } = state;
+  if (
+    tool !== "select" ||
+    labelEditor ||
+    selectedItems.size !== 1 ||
+    selectionCount(
+      selectedWalls,
+      selectedItems,
+      selectedLabels,
+      selectedFixtures,
+      selectedOutlines,
+      selectedStairs,
+      selectedCabinets,
+    ) !== 1
+  )
+    return;
+  return state.plan.items.find(({ id }) => selectedItems.has(id));
+}
+
 // Diff-based undo history (see history.ts). Rehydrate the autosaved history on
 // startup; else start fresh. Reassigned wholesale on each mutation.
 let history: History =
@@ -344,6 +395,38 @@ function normalizeWallEdit<T extends WallMountedObject>(
   return splitWallsAtTouchingEndpoints(merged.walls, merged.items, nextWallId, {
     fixedPoints,
   });
+}
+
+function wallIdAllocator(walls: readonly Wall[]) {
+  const used = new Set(walls.map(({ id }) => id));
+  let suffix = 0;
+  return () => {
+    const base = uid("wall");
+    let id = base;
+    // Keep progress even if the random candidate repeats.
+    while (used.has(id)) id = `${base}_${++suffix}`;
+    used.add(id);
+    return id;
+  };
+}
+
+function prepareWallCommit(next: Plan, fixedPoints?: Point[]) {
+  // Wall edits and opening edits both normalize any pending junctions, such
+  // as mid-span joins in an imported plan.
+  const { walls, items, welds } = normalizeWallEdit(
+    history.present.walls,
+    { walls: next.walls, items: mountedObjects(next) },
+    wallIdAllocator([...history.present.walls, ...next.walls]),
+    fixedPoints,
+  );
+  return {
+    plan: {
+      ...next,
+      walls,
+      ...separateMountedObjects(reconcileItemsToWalls(walls, items), next),
+    },
+    welds,
+  };
 }
 
 function previewWallIdAllocator(walls: Wall[]) {
@@ -414,7 +497,10 @@ function commit(
     | "selectedCabinets"
   >,
   heldPoint: Point | null = selection.selectedConnectionPoint,
-  fixedPoints?: Point[],
+  options: {
+    fixedPoints?: Point[];
+    prepared?: ReturnType<typeof prepareWallCommit>;
+  } = {},
 ): Pick<
   AppState,
   | "plan"
@@ -427,8 +513,8 @@ function commit(
   | "selectedStairs"
   | "selectedCabinets"
 > {
-  // Edits that leave walls and openings alone skip wall normalization. This
-  // also lets metadata commits preserve the selection during a live drag.
+  // Metadata edits leave walls and openings alone. Skip normalization so
+  // these edits can also preserve the selection during a live drag.
   if (
     next.walls === history.present.walls &&
     next.items === history.present.items
@@ -441,7 +527,7 @@ function commit(
       selectedConnectionPointEndpoints:
         selection.selectedConnectionPointEndpoints,
       selectedWalls: selection.selectedWalls,
-      selectedItems: selection.selectedItems,
+      selectedItems: prunedIds(selection.selectedItems, next.items),
       selectedOutlines: prunedIds(
         selection.selectedOutlines,
         next.outdoorOutlines ?? [],
@@ -457,29 +543,12 @@ function commit(
       ),
     };
   }
-  // Merge seams vacated by this edit before splitting any new mid-span joins.
-  // Both changes ride in the same history entry as the edit.
-  const split = normalizeWallEdit(
-    history.present.walls,
-    { walls: next.walls, items: mountedObjects(next) },
-    () => uid("wall"),
-    fixedPoints,
-  );
-  // Reconcile wall-mounted objects against the host's current length here so
-  // every wall-resize path (type-to-length, connection-point drag, auto-follow)
-  // is covered without touching each call site individually.
-  const reconciled: Plan = {
-    ...next,
-    walls: split.walls,
-    ...separateMountedObjects(
-      reconcileItemsToWalls(split.walls, split.items),
-      next,
-    ),
-  };
+  const { plan: reconciled, welds } =
+    options.prepared ?? prepareWallCommit(next, options.fixedPoints);
   history = commitHistory(history, reconciled);
   persist();
   const present = history.present;
-  const moved = heldPoint ? resolveWeldedPoint(split.welds, heldPoint) : null;
+  const moved = heldPoint ? resolveWeldedPoint(welds, heldPoint) : null;
   const endpoints = moved ? findConnectedEndpoints(present.walls, moved) : [];
   return {
     plan: present,
@@ -538,6 +607,77 @@ function emptySelection() {
     selectedConnectionPoint: null,
     selectedConnectionPointEndpoints: [],
   };
+}
+
+function resolveOpening(plan: Plan, id: string): EditResult<{ opening: Item }> {
+  const matches = plan.items.filter((item) => item.id === id);
+  if (matches.length > 1)
+    return {
+      ok: false,
+      error:
+        "This opening ID is ambiguous. Import a plan with unique door and window IDs before retrying.",
+    };
+  const [opening] = matches;
+  return opening
+    ? { ok: true, opening }
+    : {
+        ok: false,
+        error: "Read the plan and use an existing door or window ID.",
+      };
+}
+
+const AMBIGUOUS_OPENING_HOST = {
+  ok: false,
+  error:
+    "The plan contains an ambiguous host wall ID. Import a plan with unique wall IDs before retrying.",
+} as const;
+
+export function resolveOpeningHost(
+  plan: Plan,
+  id: string,
+): EditResult<{ host: Wall }> {
+  const matches = plan.walls.filter((wall) => wall.id === id);
+  if (matches.length > 1) return AMBIGUOUS_OPENING_HOST;
+  const [host] = matches;
+  return host
+    ? { ok: true, host }
+    : {
+        ok: false,
+        error: "Choose an existing continuous host wall for the opening.",
+      };
+}
+
+function prepareOpeningCommit(
+  next: Plan,
+  openingId?: string,
+): EditResult<{ prepared: ReturnType<typeof prepareWallCommit> }> {
+  // Junction normalization and attachment reconciliation look up walls by ID
+  // across the entire plan, including walls other than the edited host.
+  if (new Set(next.walls.map(({ id }) => id)).size !== next.walls.length)
+    return AMBIGUOUS_OPENING_HOST;
+  const prepared = prepareWallCommit(next);
+  if (openingId && !prepared.plan.items.some(({ id }) => id === openingId))
+    return {
+      ok: false,
+      error:
+        "The opening will not fit after the host wall splits at a junction. Choose a span that fits on one segment.",
+    };
+  // Normalization can move or rebase a mount and can discard mounts that no
+  // longer fit. It never creates mounts, so compare against the intended edit.
+  if (
+    prepared.plan.items.length !== next.items.length ||
+    (prepared.plan.fixtures?.length ?? 0) !== (next.fixtures?.length ?? 0)
+  )
+    return {
+      ok: false,
+      error:
+        "This edit would remove another door, window or fixture at a wall junction. Shorten the affected opening or fixture so it fits on one wall segment, or move the junction, then retry.",
+    };
+  return { ok: true, prepared };
+}
+
+function withoutIds<T extends { id: string }>(entities: T[], ids: Set<string>) {
+  return ids.size ? entities.filter(({ id }) => !ids.has(id)) : entities;
 }
 
 function commitLabels(labels: PlanLabel[], state: AppState) {
@@ -1422,7 +1562,7 @@ export const useApp = create<AppState>((set, get) => ({
     });
   },
   ...emptySelection(),
-  addWall: ({ a, b, thickness, id = uid("wall") }) => {
+  addWall: ({ a, b, thickness, id }) => {
     const state = get();
     if (state.liveDragItems) {
       return { ok: false, error: "Finish the current drag and try again." };
@@ -1440,9 +1580,16 @@ export const useApp = create<AppState>((set, get) => ({
         error: `Use a finite thickness of at least ${MIN_WALL_THICKNESS} cm.`,
       };
     }
+    if (id === "") return { ok: false, error: "Use a non-empty wall ID." };
+    if (id !== undefined && state.plan.walls.some((wall) => wall.id === id))
+      return {
+        ok: false,
+        error: `Wall ID ${JSON.stringify(id)} is already in this plan.`,
+      };
+    const wallId = id ?? wallIdAllocator(state.plan.walls)();
     const next: Plan = {
       ...state.plan,
-      walls: [...state.plan.walls, { id, a, b, thickness }],
+      walls: [...state.plan.walls, { id: wallId, a, b, thickness }],
       meta: { ...state.plan.meta, updatedAt: new Date().toISOString() },
     };
     // A drawn wall passing within `thickness / 2` of a selected junction welds
@@ -1450,15 +1597,107 @@ export const useApp = create<AppState>((set, get) => ({
     // follow it. Neither switching to the wall tool nor drawing clears a
     // connection-point selection, so this is reachable.
     set(commit(next, state));
-    return { ok: true, wallId: id };
+    return { ok: true, wallId };
   },
-  addItem: (i) => {
-    const next: Plan = {
-      ...get().plan,
-      items: [...get().plan.items, i],
-      meta: { ...get().plan.meta, updatedAt: new Date().toISOString() },
+  placeOpening: (host, type, offset, width) => {
+    const state = get();
+    const { plan } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (!plan.walls.includes(host))
+      return {
+        ok: false,
+        error: "Start the opening again on an existing host wall.",
+      };
+    if (
+      !Number.isFinite(offset) ||
+      offset < 0 ||
+      !Number.isFinite(width) ||
+      width < MIN_OPENING_WIDTH ||
+      width > getWallLength(host)
+    ) {
+      return {
+        ok: false,
+        error: `Use a nonnegative offset and a width of at least ${MIN_OPENING_WIDTH} cm that fits on the host wall.`,
+      };
+    }
+    let id = uid(type);
+    while (plan.items.some((item) => item.id === id)) id = uid(type);
+    const base = {
+      id,
+      wallAttach: { wallId: host.id, offset, length: width },
+      thickness: host.thickness + OPENING_PAINT_PADDING,
     };
-    set(commit(next, get()));
+    const item: Item =
+      type === "door"
+        ? { ...base, type, props: { ...DEFAULT_DOOR_PROPS } }
+        : { ...base, type, props: {} };
+    const next = {
+      ...plan,
+      items: [...plan.items, item],
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const result = prepareOpeningCommit(next, id);
+    if (!result.ok) return result;
+    set(commit(next, state, undefined, { prepared: result.prepared }));
+    return { ok: true, openingId: id };
+  },
+  updateOpening: (id, edit) => {
+    const state = get();
+    const { plan } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    const result = resolveOpening(plan, id);
+    if (!result.ok) return result;
+    const { opening: item } = result;
+    if (!isDoor(item) && (edit.hingeEdge || edit.swingSide))
+      return {
+        ok: false,
+        error: "Hinge edge and swing side apply only to doors.",
+      };
+    const target = resolveOpeningHost(plan, item.wallAttach.wallId);
+    if (!target.ok) return target;
+    const wallLength = getWallLength(target.host);
+    if (
+      edit.width !== undefined &&
+      (!Number.isFinite(edit.width) ||
+        edit.width < MIN_OPENING_WIDTH ||
+        wallLength < MIN_OPENING_WIDTH)
+    ) {
+      return {
+        ok: false,
+        error: `Use a width of at least ${MIN_OPENING_WIDTH} cm on a host wall that can fit it.`,
+      };
+    }
+    const updated = editOpening(item, edit, wallLength);
+    if (updated !== item) {
+      const next = {
+        ...plan,
+        items: plan.items.map((entry) => (entry === item ? updated : entry)),
+        meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+      };
+      const change = prepareOpeningCommit(next, id);
+      if (!change.ok) return change;
+      set(commit(next, state, undefined, { prepared: change.prepared }));
+    }
+    return { ok: true };
+  },
+  removeOpening: (id) => {
+    const state = get();
+    const { plan } = state;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    const result = resolveOpening(plan, id);
+    if (!result.ok) return result;
+    const next = {
+      ...plan,
+      items: plan.items.filter((item) => item !== result.opening),
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const change = prepareOpeningCommit(next);
+    if (!change.ok) return change;
+    set(commit(next, state, undefined, { prepared: change.prepared }));
+    return { ok: true };
   },
   placeFixture: (mount) => {
     const state = get();
@@ -1626,19 +1865,32 @@ export const useApp = create<AppState>((set, get) => ({
       selectedRoomPoint: point,
     }),
   setSelectedRoomName: (value) => {
+    const { selectedRoomPoint, setRoomName } = get();
+    if (selectedRoomPoint) setRoomName(selectedRoomPoint, value);
+  },
+  setRoomName: (point, value) => {
     const state = get();
-    const { selectedRoomPoint } = state;
-    if (!selectedRoomPoint || state.liveDragItems || isRoomNameTooLong(value))
-      return;
+    if (state.liveDragItems)
+      return { ok: false, error: "Finish the current drag and try again." };
+    if (isRoomNameTooLong(value))
+      return {
+        ok: false,
+        error: `Use a room name of at most ${MAX_ROOM_NAME_LENGTH} graphemes.`,
+      };
     const plan = history.present;
     const rooms = detectRooms(plan.walls);
-    const room = findRoomAt(rooms, selectedRoomPoint);
-    if (!room) return;
+    const room = findRoomAt(rooms, point);
+    if (!room)
+      return {
+        ok: false,
+        error:
+          "Use a point inside a detected room. Call get_rooms for an interior point.",
+      };
 
     const roomNames = plan.roomNames ?? [];
     const existing = resolveRoomNames(rooms, roomNames).get(room);
     const name = value.trim() ? value : "";
-    if (name === (existing?.name ?? "")) return;
+    if (name === (existing?.name ?? "")) return { ok: true };
     const nextNames = [...roomNames];
     if (existing) {
       const index = roomNames.indexOf(existing);
@@ -1657,6 +1909,7 @@ export const useApp = create<AppState>((set, get) => ({
         state,
       ),
     );
+    return { ok: true };
   },
   selectWall: (id, additive) =>
     set((s) => {
@@ -1753,9 +2006,7 @@ export const useApp = create<AppState>((set, get) => ({
       walls: selectedWalls.size
         ? plan.walls.filter((w) => !selectedWalls.has(w.id))
         : plan.walls,
-      items: selectedItems.size
-        ? plan.items.filter((i) => !selectedItems.has(i.id))
-        : plan.items,
+      items: withoutIds(plan.items, selectedItems),
       ...(selectedFixtures.size && plan.fixtures
         ? {
             fixtures: plan.fixtures.filter(
@@ -1846,7 +2097,7 @@ export const useApp = create<AppState>((set, get) => ({
       mountedObjects(plan),
       wall,
       length,
-      () => uid("wall"),
+      wallIdAllocator(plan.walls),
       anchor,
     );
     if (!resize || resize === "blocked-junction") return;
@@ -1859,87 +2110,74 @@ export const useApp = create<AppState>((set, get) => ({
     // A nearby wall can split at an exact touch, but snapping to its
     // centreline must not change the entered length or the wall's angle.
     set(
-      commit(next, state, resize.followPoint(selectedConnectionPoint), [
-        resize.resized.a,
-        resize.resized.b,
-      ]),
+      commit(next, state, resize.followPoint(selectedConnectionPoint), {
+        fixedPoints: [resize.resized.a, resize.resized.b],
+      }),
     );
   },
+  openingEditError: null,
+  setOpeningEditError: (openingEditError) => set({ openingEditError }),
   setSelectedOpeningWidth: (width) => {
-    const { selectedItems, plan } = get();
+    const { selectedItems, updateOpening, setOpeningEditError } = get();
     if (selectedItems.size !== 1) return;
-    if (!Number.isFinite(width) || width < MIN_OPENING_WIDTH) return;
     const [id] = selectedItems;
-    const item = plan.items.find((i) => i.id === id);
-    if (!item) return;
-    const wall = plan.walls.find((w) => w.id === item.wallAttach.wallId);
-    if (!wall) return;
-    const resized = resizeOpeningWidth(
-      item.wallAttach,
-      getWallLength(wall),
-      width,
+    const result = updateOpening(id, { width });
+    setOpeningEditError(
+      result.ok ? null : { message: result.error, openingId: id },
     );
-    // Skip a no-op resize so we don't push an empty undo step.
-    if (
-      resized.offset === item.wallAttach.offset &&
-      resized.length === item.wallAttach.length
-    ) {
-      return;
-    }
-    const next: Plan = {
-      ...plan,
-      items: plan.items.map((i) =>
-        i.id === id ? { ...i, wallAttach: { ...i.wallAttach, ...resized } } : i,
-      ),
-      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-    };
-    set(commit(next, get()));
   },
   toggleSelectedDoorHingeEdge: () => {
     const state = get();
-    const { plan, selectedItems, liveDragItems } = state;
-    if (liveDragItems || !hasSelectedDoor(plan, selectedItems)) return;
-    const next: Plan = {
-      ...plan,
-      items: plan.items.map((i) => {
-        if (isDoor(i) && selectedItems.has(i.id)) {
-          const cur = i.props ?? { hingeEdge: "start", swingSide: "outside" };
-          return {
-            ...i,
-            props: {
-              ...cur,
-              hingeEdge: cur.hingeEdge === "start" ? "end" : "start",
-            },
-          };
-        }
-        return i;
-      }),
-      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-    };
-    set(commit(next, state));
+    const { plan, liveDragItems, selectedItems } = state;
+    if (liveDragItems) return;
+    const items = plan.items.map((item) =>
+      isDoor(item) && selectedItems.has(item.id)
+        ? editOpening(
+            item,
+            { hingeEdge: item.props?.hingeEdge === "end" ? "start" : "end" },
+            0,
+          )
+        : item,
+    );
+    if (items.every((item, index) => item === plan.items[index])) return;
+    set(
+      commit(
+        {
+          ...plan,
+          items,
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+    );
   },
   toggleSelectedDoorSwingSide: () => {
     const state = get();
-    const { plan, selectedItems, liveDragItems } = state;
-    if (liveDragItems || !hasSelectedDoor(plan, selectedItems)) return;
-    const next: Plan = {
-      ...plan,
-      items: plan.items.map((i) => {
-        if (isDoor(i) && selectedItems.has(i.id)) {
-          const cur = i.props ?? { hingeEdge: "start", swingSide: "outside" };
-          return {
-            ...i,
-            props: {
-              ...cur,
-              swingSide: cur.swingSide === "inside" ? "outside" : "inside",
+    const { plan, liveDragItems, selectedItems } = state;
+    if (liveDragItems) return;
+    const items = plan.items.map((item) =>
+      isDoor(item) && selectedItems.has(item.id)
+        ? editOpening(
+            item,
+            {
+              swingSide:
+                item.props?.swingSide === "inside" ? "outside" : "inside",
             },
-          };
-        }
-        return i;
-      }),
-      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-    };
-    set(commit(next, state));
+            0,
+          )
+        : item,
+    );
+    if (items.every((item, index) => item === plan.items[index])) return;
+    set(
+      commit(
+        {
+          ...plan,
+          items,
+          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+        },
+        state,
+      ),
+    );
   },
   themeMode: initialTheme,
   setThemeMode: (m) => {
@@ -2040,6 +2278,7 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
+      openingEditError: null,
       projectRevision: get().projectRevision + 1,
       selectedOutlines: new Set(),
       selectedStairs: new Set(),

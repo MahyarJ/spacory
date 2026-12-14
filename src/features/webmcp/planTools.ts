@@ -1,15 +1,28 @@
-import type { Point } from "@app/schema";
+import { MAX_ROOM_NAME_LENGTH } from "@app/roomName";
+import type { Plan } from "@app/schema";
 import { useApp } from "@app/store";
 import { MIN_WALL_THICKNESS } from "@app/thickness";
-
-// Keep the experimental browser types local to this adapter.
-type WebMcpTool = {
-  name: string;
-  description: string;
-  inputSchema: object;
-  annotations: { readOnlyHint: boolean; untrustedContentHint?: boolean };
-  execute: (input: unknown, options?: { signal: AbortSignal }) => unknown;
-};
+import {
+  detectRooms,
+  findRoomAt,
+  type Room,
+  resolveRoomNames,
+} from "@geometry/rooms";
+import { openingTools } from "./openingTools";
+import {
+  coordinateSchema,
+  editTool,
+  finitePointSchema,
+  hasOnlyKeys,
+  isFinitePoint,
+  isObject,
+  isPoint,
+  isWorldNumber,
+  MAX_WORLD_CM,
+  type PlanTool,
+  pointSchema,
+  type WebMcpTool,
+} from "./toolContract";
 
 type WebMcpDocument = Document & {
   modelContext?: {
@@ -20,35 +33,21 @@ type WebMcpDocument = Document & {
   };
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+function readRooms(plan: Plan) {
+  const rooms = detectRooms(plan.walls);
+  const names = resolveRoomNames(rooms, plan.roomNames);
+  const describeRoom = (room: Room) =>
+    structuredClone({
+      polygon: room.polygon,
+      holes: room.nested,
+      areaCm2: room.area,
+      labelPoint: room.labelPoint,
+      name: names.get(room)?.name ?? null,
+    });
+  return { rooms, describeRoom };
+}
 
-// Keep sub-centimeter precision for SVG wall faces and junction calculations.
-const MAX_WORLD_CM = 1_000_000;
-
-const isWorldNumber = (value: unknown): value is number =>
-  typeof value === "number" && Math.abs(value) <= MAX_WORLD_CM;
-
-const isPoint = (value: unknown): value is Point =>
-  isObject(value) &&
-  Object.keys(value).length === 2 &&
-  isWorldNumber(value.x) &&
-  isWorldNumber(value.y);
-
-const coordinateSchema = {
-  type: "number",
-  minimum: -MAX_WORLD_CM,
-  maximum: MAX_WORLD_CM,
-};
-
-const pointSchema = {
-  type: "object",
-  properties: { x: coordinateSchema, y: coordinateSchema },
-  required: ["x", "y"],
-  additionalProperties: false,
-};
-
-const tools: WebMcpTool[] = [
+const tools: PlanTool[] = [
   {
     name: "get_plan",
     description:
@@ -123,6 +122,63 @@ const tools: WebMcpTool[] = [
       return { ...result, createdWalls: structuredClone(createdWalls) };
     },
   },
+  ...openingTools,
+  {
+    name: "get_rooms",
+    description:
+      "Inspect detected enclosed rooms. Returns closed wall-centerline polygons, nested holes, areas in square centimeters, interior label points (x right, y down, in cm) and assigned names. Rooms are derived from wall geometry and have no persistent ID.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute(input = {}) {
+      if (!isObject(input) || Object.keys(input).length !== 0) {
+        return { ok: false, error: "Call get_rooms with an empty object." };
+      }
+      const { rooms, describeRoom } = readRooms(useApp.getState().plan);
+      return { ok: true, units: "cm", rooms: rooms.map(describeRoom) };
+    },
+  },
+  editTool(
+    {
+      name: "set_room_name",
+      description:
+        "Set or clear a detected room's name, using its interior labelPoint in world-space centimeters from get_rooms. A blank name clears the current name. The editor stores a name by its interior anchor.",
+      execute(input) {
+        if (
+          !isObject(input) ||
+          !hasOnlyKeys(input, ["point", "name"]) ||
+          !isFinitePoint(input.point) ||
+          typeof input.name !== "string"
+        ) {
+          return {
+            ok: false,
+            error:
+              "Provide a point {x, y} inside a detected room and a name string.",
+          };
+        }
+        const result = useApp.getState().setRoomName(input.point, input.name);
+        if (!result.ok) return result;
+        const { rooms, describeRoom } = readRooms(useApp.getState().plan);
+        const room = findRoomAt(rooms, input.point)!;
+        return { ...result, units: "cm", room: describeRoom(room) };
+      },
+    },
+    {
+      point: {
+        ...finitePointSchema,
+        description:
+          "Interior labelPoint from get_rooms, in cm. Positive x is right and positive y is down.",
+      },
+      name: {
+        type: "string",
+        description: `At most ${MAX_ROOM_NAME_LENGTH} graphemes. Empty or whitespace-only clears the current name.`,
+      },
+    },
+    ["point", "name"],
+  ),
 ];
 
 export function registerPlanTools(projectRevision: number) {
@@ -131,14 +187,24 @@ export function registerPlanTools(projectRevision: number) {
 
   const controller = new AbortController();
   const { signal } = controller;
+  let observedPlan: Plan | undefined;
+  let version: string;
+  function planVersion(plan: Plan) {
+    if (observedPlan !== plan) {
+      observedPlan = plan;
+      version = crypto.randomUUID();
+    }
+    return version;
+  }
   void Promise.all(
-    tools.map(async ({ execute, ...tool }) =>
+    tools.map(async ({ execute, requiresPlanVersion, ...tool }) =>
       context.registerTool(
         {
           ...tool,
           execute(input, options) {
             // A call can arrive after import and before the effect cleans up.
-            if (useApp.getState().projectRevision !== projectRevision) {
+            const state = useApp.getState();
+            if (state.projectRevision !== projectRevision) {
               return {
                 ok: false,
                 error:
@@ -148,7 +214,30 @@ export function registerPlanTools(projectRevision: number) {
             if (signal.aborted || options?.signal.aborted) {
               return { ok: false, error: "The tool call was cancelled." };
             }
-            return execute(input);
+            if (!tool.annotations.readOnlyHint && state.liveDragItems) {
+              return {
+                ok: false,
+                error: "Finish the current drag and try again.",
+              };
+            }
+            if (requiresPlanVersion) {
+              if (
+                !isObject(input) ||
+                input.planVersion !== planVersion(state.plan)
+              ) {
+                return {
+                  ok: false,
+                  error:
+                    "The plan changed or planVersion is missing. Call get_plan or get_rooms and retry with the current planVersion.",
+                };
+              }
+              const { planVersion: _, ...edit } = input;
+              input = edit;
+            }
+            const result = execute(input);
+            return result.ok
+              ? { ...result, planVersion: planVersion(useApp.getState().plan) }
+              : result;
           },
         },
         { signal },
