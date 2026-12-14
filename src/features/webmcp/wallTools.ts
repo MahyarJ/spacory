@@ -11,20 +11,7 @@ import {
   pointSchema,
 } from "./toolContract";
 
-function entityChanges<T extends { id: string }>(before: T[], after: T[]) {
-  const previous = new Map(before.map((entity) => [entity.id, entity]));
-  const live = new Set(after.map(({ id }) => id));
-  return {
-    created: after.filter(({ id }) => !previous.has(id)),
-    updated: after.filter((entity) => {
-      const old = previous.get(entity.id);
-      return (
-        old && old !== entity && JSON.stringify(old) !== JSON.stringify(entity)
-      );
-    }),
-    removedIds: before.filter(({ id }) => !live.has(id)).map(({ id }) => id),
-  };
-}
+import { describeWallChanges } from "./wallChanges";
 
 function wallResult(before: Plan, wallId: string) {
   const after = useApp.getState().plan;
@@ -32,11 +19,7 @@ function wallResult(before: Plan, wallId: string) {
     ok: true as const,
     units: "cm",
     wallId,
-    wallChanges: structuredClone({
-      walls: entityChanges(before.walls, after.walls),
-      openings: entityChanges(before.items, after.items),
-      fixtures: entityChanges(before.fixtures ?? [], after.fixtures ?? []),
-    }),
+    wallChanges: describeWallChanges(before, after),
   };
 }
 
@@ -95,7 +78,7 @@ export const wallTools = [
           };
         }
         const { plan, removeWall } = useApp.getState();
-        const result = removeWall(input.wallId);
+        const result = removeWall(input.wallId, MAX_WORLD_CM);
         return result.ok ? wallResult(plan, input.wallId) : result;
       },
     },

@@ -1141,11 +1141,17 @@ junctions editable and prevents a change to one opening from discarding a
 different opening or fixture. The tool result reports the committed wall and
 attachment changes together.
 
-Wall IDs identify attachment hosts, so JSON import rejects duplicate wall IDs
-before processing attachments. Drawing and splitting reserve existing and
-newly allocated IDs within the edit. The autosave loader still reads legacy
-snapshots with duplicate IDs so the drawing can be recovered or exported.
-A duplicate ID alone gives the loader no way to recover the intended host.
+Entity IDs are unique across all plan collections. Import and autosave
+restoration validate IDs before migration or attachment cleanup, which could
+otherwise conceal a duplicate. If a saved plan is invalid, the editor starts
+blank and uses its regular storage entry for new edits. Undo and redo validate
+persisted patches before restoring a snapshot. Creation and splitting reserve
+existing and newly assigned IDs.
+
+WebMCP wall moves and removals validate their proposed geometry before and
+after junction processing. Direct host shortening can remove an attachment
+under the editor's normal rules. Other attachments must survive, and changed
+walls must stay within the coordinate range.
 
 Manual placement errors appear alongside the drawing tools. A rejected width
 edit is linked to its Width field while that opening is selected. If clicking

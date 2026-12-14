@@ -70,7 +70,6 @@ import {
 } from "@geometry/wallSplit";
 import { create } from "zustand";
 import { throttle } from "../util/throttle";
-import { uid } from "../util/uid";
 import {
   commit as commitHistory,
   createHistory,
@@ -79,6 +78,7 @@ import {
   undo as undoHistory,
 } from "./history";
 import { loadPersistedHistory, savePersistedHistory } from "./persistence";
+import { newPlanId, planEntityIds, planIdAllocator } from "./planIds";
 import { isPlanLabelText } from "./planLabel";
 import { isRoomNameTooLong, MAX_ROOM_NAME_LENGTH } from "./roomName";
 import {
@@ -173,7 +173,7 @@ interface AppState {
     wall: Omit<Wall, "id"> & { id?: string },
   ) => { ok: true; wallId: string } | { ok: false; error: string };
   moveWall: (id: string, delta: Point, coordinateLimit: number) => EditResult;
-  removeWall: (id: string) => EditResult;
+  removeWall: (id: string, coordinateLimit: number) => EditResult;
   outlineDraft: Point[];
   selectedOutlines: Set<string>;
   addOutlinePoint: (point: Point) => void;
@@ -437,26 +437,14 @@ function normalizeWallEdit<T extends WallMountedObject>(
   });
 }
 
-function wallIdAllocator(walls: readonly Wall[]) {
-  const used = new Set(walls.map(({ id }) => id));
-  let suffix = 0;
-  return () => {
-    const base = uid("wall");
-    let id = base;
-    // Keep progress even if the random candidate repeats.
-    while (used.has(id)) id = `${base}_${++suffix}`;
-    used.add(id);
-    return id;
-  };
-}
-
 function prepareWallCommit(next: Plan, fixedPoints?: Point[]) {
   // Wall edits and opening edits both normalize any pending junctions, such
   // as mid-span joins in an imported plan.
+  const allocateId = planIdAllocator(planEntityIds(history.present, next));
   const { walls, items, welds } = normalizeWallEdit(
     history.present.walls,
     { walls: next.walls, items: mountedObjects(next) },
-    wallIdAllocator([...history.present.walls, ...next.walls]),
+    () => allocateId("wall"),
     fixedPoints,
   );
   return {
@@ -650,14 +638,7 @@ function emptySelection() {
 }
 
 function resolveOpening(plan: Plan, id: string): EditResult<{ opening: Item }> {
-  const matches = plan.items.filter((item) => item.id === id);
-  if (matches.length > 1)
-    return {
-      ok: false,
-      error:
-        "This opening ID is ambiguous. Import a plan with unique door and window IDs before retrying.",
-    };
-  const [opening] = matches;
+  const opening = plan.items.find((item) => item.id === id);
   return opening
     ? { ok: true, opening }
     : {
@@ -666,19 +647,11 @@ function resolveOpening(plan: Plan, id: string): EditResult<{ opening: Item }> {
       };
 }
 
-const AMBIGUOUS_OPENING_HOST = {
-  ok: false,
-  error:
-    "The plan contains an ambiguous host wall ID. Import a plan with unique wall IDs before retrying.",
-} as const;
-
 export function resolveOpeningHost(
   plan: Plan,
   id: string,
 ): EditResult<{ host: Wall }> {
-  const matches = plan.walls.filter((wall) => wall.id === id);
-  if (matches.length > 1) return AMBIGUOUS_OPENING_HOST;
-  const [host] = matches;
+  const host = plan.walls.find((wall) => wall.id === id);
   return host
     ? { ok: true, host }
     : {
@@ -691,10 +664,6 @@ function prepareOpeningCommit(
   next: Plan,
   openingId?: string,
 ): EditResult<{ prepared: ReturnType<typeof prepareWallCommit> }> {
-  // Junction normalization and attachment reconciliation look up walls by ID
-  // across the entire plan, including walls other than the edited host.
-  if (new Set(next.walls.map(({ id }) => id)).size !== next.walls.length)
-    return AMBIGUOUS_OPENING_HOST;
   const prepared = prepareWallCommit(next);
   if (openingId && !prepared.plan.items.some(({ id }) => id === openingId))
     return {
@@ -722,11 +691,94 @@ function withoutIds<T extends { id: string }>(entities: T[], ids: Set<string>) {
 
 function withoutWalls(plan: Plan, ids: Set<string>) {
   if (!ids.size) return plan;
+  const keepAttachment = ({ wallAttach }: WallMountedObject) =>
+    !ids.has(wallAttach.wallId);
   return {
     ...plan,
     walls: withoutIds(plan.walls, ids),
-    items: plan.items.filter(({ wallAttach }) => !ids.has(wallAttach.wallId)),
+    items: plan.items.filter(keepAttachment),
+    ...(plan.fixtures && { fixtures: plan.fixtures.filter(keepAttachment) }),
   };
+}
+
+function checkChangedWalls(
+  previous: ReadonlyMap<string, Wall>,
+  walls: Wall[],
+  coordinateLimit: number,
+): EditResult {
+  for (const wall of walls) {
+    // Imported geometry can already lie outside the drawing range. Check
+    // walls this operation changed or created, including splits and welds.
+    const before = previous.get(wall.id);
+    if (
+      before &&
+      before.a.x === wall.a.x &&
+      before.a.y === wall.a.y &&
+      before.b.x === wall.b.x &&
+      before.b.y === wall.b.y
+    )
+      continue;
+    if (
+      [wall.a, wall.b].some(
+        ({ x, y }) =>
+          !(Math.abs(x) <= coordinateLimit && Math.abs(y) <= coordinateLimit),
+      )
+    )
+      return {
+        ok: false,
+        error: `Choose an edit that keeps changed walls within ±${coordinateLimit} cm.`,
+      };
+    if (getWallLength(wall) < MIN_WALL_LENGTH)
+      return {
+        ok: false,
+        error: `Choose an edit that keeps each changed wall at least ${MIN_WALL_LENGTH} cm long.`,
+      };
+  }
+  return { ok: true };
+}
+
+function prepareCheckedWallCommit(
+  plan: Plan,
+  next: Plan,
+  coordinateLimit: number,
+): EditResult<{ prepared: ReturnType<typeof prepareWallCommit> }> {
+  const previous = new Map(plan.walls.map((wall) => [wall.id, wall]));
+  const beforeNormalization = checkChangedWalls(
+    previous,
+    next.walls,
+    coordinateLimit,
+  );
+  if (!beforeNormalization.ok) return beforeNormalization;
+
+  const prepared = prepareWallCommit(next);
+  const afterNormalization = checkChangedWalls(
+    previous,
+    prepared.plan.walls,
+    coordinateLimit,
+  );
+  if (!afterNormalization.ok) return afterNormalization;
+
+  const surviving = new Set(mountedObjects(prepared.plan).map(({ id }) => id));
+  const proposedWalls = new Map(next.walls.map((wall) => [wall.id, wall]));
+  for (const { id, wallAttach } of mountedObjects(next)) {
+    if (surviving.has(id)) continue;
+    // Keep the editor's normal removal when a move shortens a host below its
+    // attachment's width. Pending junctions elsewhere must preserve mounts.
+    const oldHost = previous.get(wallAttach.wallId);
+    const proposedHost = proposedWalls.get(wallAttach.wallId);
+    if (
+      oldHost &&
+      proposedHost &&
+      getWallLength(proposedHost) <
+        Math.min(getWallLength(oldHost), wallAttach.length)
+    )
+      continue;
+    return {
+      ok: false,
+      error: `This edit would discard attachment ${JSON.stringify(id)} while resolving wall junctions. Adjust the attachment or its junction and retry.`,
+    };
+  }
+  return { ok: true, prepared };
 }
 
 function commitLabels(labels: PlanLabel[], state: AppState) {
@@ -1365,7 +1417,7 @@ export const useApp = create<AppState>((set, get) => ({
       });
       return;
     }
-    const next = source ? stair : { ...stair, id: uid("stair") };
+    const next = source ? stair : { ...stair, id: newPlanId(plan, "stair") };
     const end = source ? draw.connection!.end : "b";
     set({
       ...commitStair(next, state, source),
@@ -1381,7 +1433,8 @@ export const useApp = create<AppState>((set, get) => ({
     const state = get();
     if (state.liveDragItems)
       return { ok: false, error: "Finish the current drag and try again." };
-    const result = previewStairDraw(history.present, draw, target);
+    const plan = history.present;
+    const result = previewStairDraw(plan, draw, target);
     if ("error" in result) return { ok: false, error: result.error };
     const { stair, source, changedIncoming } = result;
     if (draw.connection && !source)
@@ -1395,7 +1448,7 @@ export const useApp = create<AppState>((set, get) => ({
         error:
           "This extension changes the incoming flight. Choose another target or set allowAdjustIncoming to true.",
       };
-    const next = source ? stair : { ...stair, id: uid("stair") };
+    const next = source ? stair : { ...stair, id: newPlanId(plan, "stair") };
     set(commitStair(next, state, source));
     return { ok: true, id: next.id };
   },
@@ -1437,7 +1490,7 @@ export const useApp = create<AppState>((set, get) => ({
         ok: false,
         error: "Use distinct cabinet endpoints and a positive depth.",
       };
-    const run = { ...footprint, id: uid("cabinet") };
+    const run = { ...footprint, id: newPlanId(state.plan, "cabinet") };
     set({
       ...commitCabinets([...(state.plan.cabinets ?? []), run], state),
       ...(select ? { selectedCabinets: new Set([run.id]) } : {}),
@@ -1560,7 +1613,7 @@ export const useApp = create<AppState>((set, get) => ({
           "Use distinct neighboring points and at least two points for an open outline or three for a closed outline.",
       };
     const plan = history.present;
-    const id = uid("outline");
+    const id = newPlanId(plan, "outline");
     set(
       commit(
         {
@@ -1699,12 +1752,12 @@ export const useApp = create<AppState>((set, get) => ({
       };
     }
     if (id === "") return { ok: false, error: "Use a non-empty wall ID." };
-    if (id !== undefined && state.plan.walls.some((wall) => wall.id === id))
+    if (id !== undefined && planEntityIds(state.plan).has(id))
       return {
         ok: false,
         error: `Wall ID ${JSON.stringify(id)} is already in this plan.`,
       };
-    const wallId = id ?? wallIdAllocator(state.plan.walls)();
+    const wallId = id ?? newPlanId(state.plan, "wall");
     const next: Plan = {
       ...state.plan,
       walls: [...state.plan.walls, { id: wallId, a, b, thickness }],
@@ -1733,26 +1786,13 @@ export const useApp = create<AppState>((set, get) => ({
       delta.x,
       delta.y,
     );
-    for (const [index, wall] of walls.entries()) {
-      if (wall === plan.walls[index]) continue;
-      if (
-        [wall.a, wall.b].some(
-          ({ x, y }) =>
-            !(Math.abs(x) <= coordinateLimit && Math.abs(y) <= coordinateLimit),
-        )
-      ) {
-        return {
-          ok: false,
-          error: `Choose a delta that keeps moved walls within ±${coordinateLimit} cm.`,
-        };
-      }
-      if (getWallLength(wall) < MIN_WALL_LENGTH) {
-        return {
-          ok: false,
-          error: `Choose a delta that keeps each connected wall at least ${MIN_WALL_LENGTH} cm long.`,
-        };
-      }
-    }
+    const next = {
+      ...plan,
+      walls,
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const result = prepareCheckedWallCommit(plan, next, coordinateLimit);
+    if (!result.ok) return result;
     const heldPoint =
       selectedConnectionPoint &&
       [wall.a, wall.b].some((point) =>
@@ -1763,35 +1803,23 @@ export const useApp = create<AppState>((set, get) => ({
             y: selectedConnectionPoint.y + delta.y,
           }
         : selectedConnectionPoint;
-    set(
-      commit(
-        {
-          ...plan,
-          walls,
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-        heldPoint,
-      ),
-    );
+    set(commit(next, state, heldPoint, { prepared: result.prepared }));
     return { ok: true };
   },
-  removeWall: (id) => {
+  removeWall: (id, coordinateLimit) => {
     const state = get();
     const { plan } = state;
     if (state.liveDragItems)
       return { ok: false, error: "Finish the current drag and try again." };
     if (!plan.walls.some((wall) => wall.id === id))
       return { ok: false, error: "Call get_plan and use an existing wall ID." };
-    set(
-      commit(
-        {
-          ...withoutWalls(plan, new Set([id])),
-          meta: { ...plan.meta, updatedAt: new Date().toISOString() },
-        },
-        state,
-      ),
-    );
+    const next = {
+      ...withoutWalls(plan, new Set([id])),
+      meta: { ...plan.meta, updatedAt: new Date().toISOString() },
+    };
+    const result = prepareCheckedWallCommit(plan, next, coordinateLimit);
+    if (!result.ok) return result;
+    set(commit(next, state, undefined, { prepared: result.prepared }));
     return { ok: true };
   },
   placeOpening: (host, type, offset, width) => {
@@ -1816,8 +1844,7 @@ export const useApp = create<AppState>((set, get) => ({
         error: `Use a nonnegative offset and a width of at least ${MIN_OPENING_WIDTH} cm that fits on the host wall.`,
       };
     }
-    let id = uid(type);
-    while (plan.items.some((item) => item.id === id)) id = uid(type);
+    const id = newPlanId(plan, type);
     const base = {
       id,
       wallAttach: { wallId: host.id, offset, length: width },
@@ -1944,7 +1971,7 @@ export const useApp = create<AppState>((set, get) => ({
       return { ok: false, error: fixtureConflictMessage(conflict), conflict };
     const fixture: Fixture = {
       ...mount,
-      id: uid("fixture"),
+      id: newPlanId(state.plan, "fixture"),
       type: "sink",
       depth: SINK_DEPTH,
     };
@@ -1996,7 +2023,11 @@ export const useApp = create<AppState>((set, get) => ({
       meta.gridSize,
     );
     if (!wallAttach) return;
-    const copy = { ...fixture, wallAttach, id: uid("fixture") };
+    const copy = {
+      ...fixture,
+      wallAttach,
+      id: newPlanId(state.plan, "fixture"),
+    };
     set({
       ...commitFixtures([...fixtures, copy], state),
       ...emptySelection(),
@@ -2082,8 +2113,7 @@ export const useApp = create<AppState>((set, get) => ({
       return { ok: false, error: "Use nonempty single-line label text." };
     const labels = history.present.labels ?? [];
     if (id === undefined) {
-      let id = uid("label");
-      while (labels.some((label) => label.id === id)) id = uid("label");
+      const id = newPlanId(history.present, "label");
       set(commitLabels([...labels, { id, position, text }], state));
       return { ok: true, id };
     }
@@ -2251,9 +2281,9 @@ export const useApp = create<AppState>((set, get) => ({
     const next: Plan = {
       ...remaining,
       items: withoutIds(remaining.items, selectedItems),
-      ...(selectedFixtures.size && plan.fixtures
+      ...(selectedFixtures.size && remaining.fixtures
         ? {
-            fixtures: plan.fixtures.filter(
+            fixtures: remaining.fixtures.filter(
               ({ id }) => !selectedFixtures.has(id),
             ),
           }
@@ -2336,12 +2366,13 @@ export const useApp = create<AppState>((set, get) => ({
     const [id] = selectedWalls;
     const wall = plan.walls.find((w) => w.id === id);
     if (!wall) return;
+    const allocateId = planIdAllocator(planEntityIds(plan));
     const resize = resizeWallInPlan(
       plan.walls,
       mountedObjects(plan),
       wall,
       length,
-      wallIdAllocator(plan.walls),
+      () => allocateId("wall"),
       anchor,
     );
     if (!resize || resize === "blocked-junction") return;

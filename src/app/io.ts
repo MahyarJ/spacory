@@ -3,6 +3,7 @@ import { pickFixtureMount } from "@geometry/fixtures";
 import { reconcileItemsToWalls } from "@geometry/itemGeometry";
 import { isValidOutline } from "@geometry/outlines";
 import { isValidStair } from "@geometry/stairs";
+import { findDuplicatePlanId } from "./planIds";
 import { isPlanLabelText } from "./planLabel";
 import {
   type CabinetRun,
@@ -42,6 +43,18 @@ export class PlanParseError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PlanParseError";
+  }
+}
+
+export function assertUniquePlanIds(
+  plan: Parameters<typeof findDuplicatePlanId>[0],
+) {
+  const duplicate = findDuplicatePlanId(plan);
+  if (duplicate) {
+    const { id, kind, location, previous } = duplicate;
+    throw new PlanParseError(
+      `Duplicate ${kind} ID ${JSON.stringify(id)} at ${location}. It is already used by ${previous}.`,
+    );
   }
 }
 
@@ -158,17 +171,14 @@ export function coerceStairs(raw: unknown): Staircase[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw))
     throw new PlanParseError('"stairs" must be an array.');
-  const stairs = raw.map(asStair);
-  if (new Set(stairs.map(({ id }) => id)).size !== stairs.length)
-    throw new PlanParseError("Stair ids must be unique.");
-  return stairs;
+  return raw.map(asStair);
 }
 
 export function coerceCabinets(raw: unknown): CabinetRun[] | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw))
     throw new PlanParseError('"cabinets" must be an array.');
-  const cabinets = raw.map((entry, index): CabinetRun => {
+  return raw.map((entry, index): CabinetRun => {
     const where = `cabinets[${index}]`;
     if (
       !isObject(entry) ||
@@ -191,9 +201,6 @@ export function coerceCabinets(raw: unknown): CabinetRun[] | undefined {
       throw new PlanParseError(`${where} has invalid cabinet geometry`);
     return run;
   });
-  if (new Set(cabinets.map(({ id }) => id)).size !== cabinets.length)
-    throw new PlanParseError("Cabinet ids must be unique.");
-  return cabinets;
 }
 
 function asLabel(v: unknown, i: number): PlanLabel {
@@ -324,8 +331,8 @@ function asItem(v: unknown, i: number): Item {
  *
  * Validation is structural rather than version-strict: a different `version`
  * string is accepted (and normalized) as long as the shape is sound, so older
- * exports keep importing. Wall IDs must be unique. Items referencing a
- * missing wall are dropped.
+ * exports keep importing. Entity IDs must be unique across the plan. Items
+ * referencing a missing wall are dropped.
  */
 export function parsePlan(text: string): Plan {
   let raw: unknown;
@@ -334,19 +341,11 @@ export function parsePlan(text: string): Plan {
   } catch {
     throw new PlanParseError("File is not valid JSON.");
   }
-  return coercePlan(raw, { requireUniqueWallIds: true });
+  return coercePlan(raw);
 }
 
-/**
- * Validate an already-parsed plan. Autosaves can contain duplicate wall IDs
- * from older editor versions. Allow those snapshots to load for recovery
- * because an attachment's wall ID alone cannot identify its intended host.
- * JSON import requires unique wall IDs. Throws PlanParseError.
- */
-export function coercePlan(
-  raw: unknown,
-  { requireUniqueWallIds = false } = {},
-): Plan {
+/** Validate an already-parsed plan for import or autosave restoration. */
+export function coercePlan(raw: unknown): Plan {
   if (!isObject(raw)) throw new PlanParseError("Plan must be a JSON object.");
   if (!Array.isArray(raw.walls)) {
     throw new PlanParseError('Plan is missing a "walls" array.');
@@ -354,33 +353,22 @@ export function coercePlan(
   if (!Array.isArray(raw.items)) {
     throw new PlanParseError('Plan is missing an "items" array.');
   }
+  // Check identities before legacy migration or missing-host cleanup can
+  // discard a record with an ambiguous ID.
+  assertUniquePlanIds(raw);
   const { roomNames } = raw;
   if (roomNames !== undefined && !Array.isArray(roomNames)) {
     throw new PlanParseError('"roomNames" must be an array.');
   }
 
   const walls = raw.walls.map(asWall);
-  const wallIds = new Set<string>();
-  for (const { id } of walls) {
-    if (requireUniqueWallIds && wallIds.has(id)) {
-      throw new PlanParseError(
-        `Duplicate wall ID ${JSON.stringify(id)}. Each wall must have a unique ID.`,
-      );
-    }
-    wallIds.add(id);
-  }
+  const wallIds = new Set(walls.map(({ id }) => id));
   const items = raw.items.map(asItem);
   const labels = raw.labels;
   if (labels !== undefined && !Array.isArray(labels)) {
     throw new PlanParseError('"labels" must be an array.');
   }
   const planLabels = labels?.map(asLabel);
-  if (
-    planLabels &&
-    new Set(planLabels.map(({ id }) => id)).size !== planLabels.length
-  ) {
-    throw new PlanParseError("Label ids must be unique.");
-  }
   const { fixtures } = raw;
   if (fixtures !== undefined && !Array.isArray(fixtures)) {
     throw new PlanParseError('"fixtures" must be an array.');
@@ -389,12 +377,6 @@ export function coercePlan(
     const parsed = asFixture(fixture, index, walls);
     return parsed ? [parsed] : [];
   });
-  if (
-    planFixtures &&
-    new Set(planFixtures.map(({ id }) => id)).size !== planFixtures.length
-  ) {
-    throw new PlanParseError("Fixture ids must be unique.");
-  }
 
   const { outdoorOutlines: rawOutlines } = raw;
   if (rawOutlines !== undefined && !Array.isArray(rawOutlines)) {
@@ -403,12 +385,6 @@ export function coercePlan(
   const outlines = rawOutlines?.map(asOutline);
   const stairs = coerceStairs(raw.stairs);
   const cabinets = coerceCabinets(raw.cabinets);
-  if (
-    outlines &&
-    new Set(outlines.map(({ id }) => id)).size !== outlines.length
-  ) {
-    throw new PlanParseError("Outline ids must be unique.");
-  }
 
   // Drop items whose wall no longer exists to keep the renderer safe.
   const validItems = items.filter((it) => wallIds.has(it.wallAttach.wallId));

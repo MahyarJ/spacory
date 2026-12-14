@@ -72,8 +72,11 @@ drags ask the caller to finish the drag and retry.
 
 A wall move translates both endpoints by the supplied delta in cm. Adjacent
 walls sharing either endpoint follow it, as they do during an editor move.
-Moves that collapse a connected wall or leave the supported range are rejected.
-Removal deletes anything mounted to that wall. At a vacated junction, existing
+Both tools validate geometry after junction processing. A move can remove an
+attachment when it directly shortens the host below the attachment's width.
+Removal deletes the requested wall's attachments. An edit is rejected if
+a pending junction would discard another attachment, or if changed wall
+geometry falls outside the supported range. At a vacated junction, existing
 wall segments may merge. Both tools return `wallChanges.walls`,
 `wallChanges.openings`, and `wallChanges.fixtures`. Each has `created`,
 `updated`, and `removedIds`, reflecting the committed geometry after any
@@ -86,11 +89,9 @@ offset from that segment's endpoint `a` toward `b`. Both the offset and width
 are in cm. Use a minimum opening width of 5 cm and keep the full span on the host.
 WebMCP opening edits normalize pending junctions in imported plans. An edit fails
 before committing if normalization would discard any opening or wall-mounted
-fixture beyond the requested removal. JSON import rejects duplicate wall IDs
-before replacing the plan. Legacy autosaves with duplicate wall IDs can still
-be opened for recovery, and opening edits report ambiguous wall IDs in those
-plans. The update and remove tools also require an ID that identifies exactly
-one opening.
+fixture beyond the requested removal. Entity IDs are unique across the plan.
+JSON import rejects plans with duplicate IDs before replacing the current
+plan.
 
 Each successful opening edit returns `wallChanges` for `walls`, `openings`, and
 `fixtures`. Each group contains `created` and `updated` entity records and
@@ -212,8 +213,23 @@ Use the partition's returned `wallId` and `planVersion` in the next call.
 
 Call `get_rooms` and check for two 60,000 cm² rooms. Use either room's returned
 `labelPoint` in `set_room_name`, together with the latest `planVersion`.
-Move the partition using the editor and check that the door follows the host
-and that both rooms remain enclosed.
+Run `move_wall` with the partition ID and the latest version.
+
+```json
+{"wallId":"<partition ID>","delta":{"x":20,"y":0},"planVersion":"<latest version>"}
+```
+
+Check that the door moved with the partition. `get_rooms` should report two
+rooms with areas of 66,000 and 54,000 cm². Run `remove_wall` with the partition
+ID and the latest version.
+
+```json
+{"wallId":"<partition ID>","planVersion":"<latest version>"}
+```
+
+The removal lists the door ID in `wallChanges.openings.removedIds`.
+`get_rooms` now reports one 120,000 cm² room. Use **Undo** to restore the
+partition and its door in one step.
 
 ## Hosted opening verification
 

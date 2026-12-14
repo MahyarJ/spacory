@@ -78,28 +78,40 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.future).toEqual([redoPatch]);
   });
 
-  it("keeps a legacy autosave with duplicate walls recoverable", () => {
+  it.each([
+    "walls",
+    "openings",
+    "multiple entity kinds",
+  ])("replaces an invalid autosave with the next valid edit when IDs repeat in %s", (fixture) => {
     const saved = sampleHistory();
-    saved.present.walls.push({
-      ...saved.present.walls[0],
-      a: { x: 0, y: 300 },
-      b: { x: 200, y: 300 },
-    });
-    saved.present.items = [
-      {
-        id: "window",
-        type: "window",
-        wallAttach: { wallId: "w1", offset: 30, length: 80 },
-        thickness: 18,
-        props: {},
-      },
-    ];
+    const [host] = saved.present.walls;
+    const window = {
+      id: "window",
+      type: "window" as const,
+      wallAttach: { wallId: host.id, offset: 30, length: 80 },
+      thickness: 18,
+      props: {},
+    };
+    if (fixture === "walls") {
+      saved.present.walls.push({
+        ...host,
+        a: { x: 0, y: 300 },
+        b: { x: 200, y: 300 },
+      });
+    } else if (fixture === "openings") {
+      saved.present.items = [window, { ...window }];
+    } else {
+      saved.present.items = [{ ...window, id: host.id }];
+    }
     savePersistedHistory(saved);
-    expect(loadPersistedHistory()).toMatchObject({
-      present: { walls: saved.present.walls, items: saved.present.items },
-      past: saved.past,
-      future: saved.future,
-    });
+    expect(loadPersistedHistory()).toBeNull();
+
+    const newWork = createHistory(planNamed("new work", 400));
+    savePersistedHistory(newWork);
+    expect(localStorage.length).toBe(1);
+    expect(loadPersistedHistory()?.present.walls).toEqual(
+      newWork.present.walls,
+    );
   });
 
   it("restores stairs and reapplies creation and direction patches across reloads", () => {
