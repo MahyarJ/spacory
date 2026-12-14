@@ -70,6 +70,33 @@ const enclosedPlan = (): Plan => {
   };
 };
 
+function openingConflictPlan(withWindow = false): Plan {
+  const plan = createInitialPlan();
+  plan.walls = [
+    wall(40, 80, 440, 80, "host"),
+    wall(240, 80, 240, 280, "partition"),
+    wall(40, 380, 440, 380, "other"),
+  ];
+  plan.items = [
+    {
+      id: "wide-door",
+      type: "door",
+      thickness: 18,
+      wallAttach: { wallId: "host", offset: 75, length: 250 },
+      props: { hingeEdge: "start", swingSide: "outside" },
+    },
+  ];
+  if (withWindow)
+    plan.items.push({
+      id: "window",
+      type: "window",
+      thickness: 18,
+      wallAttach: { wallId: "other", offset: 40, length: 80 },
+      props: {},
+    });
+  return parsePlan(serializePlan(plan));
+}
+
 function openToolMenu(family: string, name: string) {
   fireEvent.click(screen.getByRole("button", { name: family }));
   return screen.getByRole("menuitemradio", { name });
@@ -227,6 +254,77 @@ describe("FloorPlan touch gestures", () => {
     expect(roomFills()).toHaveLength(1);
     expect(walls()).toEqual(plan.walls);
     expect(useApp.getState().plan.items).toEqual([]);
+  });
+
+  it.each([
+    "two clicks",
+    "drag",
+  ])("explains a blocked opening placement via %s", (gesture) => {
+    const plan = openingConflictPlan();
+    setupEditor({ tool: "window", plan });
+
+    down(1, 120, 380);
+    if (gesture === "drag") {
+      move(1, 220, 380);
+    } else {
+      up(1, 120, 380);
+      down(1, 220, 380);
+    }
+    up(1, 220, 380);
+
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toContain("remove another door");
+    expect(notice.textContent).toContain("Shorten");
+    expect(useApp.getState().plan).toBe(plan);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss opening edit error" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    "Enter",
+    "click away",
+  ])("explains a blocked opening width edit on %s and lets the user retry", (gesture) => {
+    const plan = openingConflictPlan(true);
+    setupEditor({ tool: "select", plan });
+    act(() => useApp.getState().selectItem("window"));
+    const width = screen.getByRole("spinbutton", {
+      name: "Width",
+    }) as HTMLInputElement;
+    act(() => width.focus());
+    fireEvent.change(width, { target: { value: "110" } });
+    if (gesture === "Enter") {
+      fireEvent.keyDown(width, { key: "Enter" });
+      expect(width.value).toBe("80");
+    } else {
+      down(1, 500, 300);
+      up(1, 500, 300);
+      expect(screen.queryByRole("spinbutton", { name: "Width" })).toBeNull();
+    }
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "remove another door",
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Shorten");
+    expect(useApp.getState().plan).toBe(plan);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    const enterWidth = (id: string, value: string) => {
+      act(() => useApp.getState().selectItem(id));
+      const field = screen.getByRole("spinbutton", { name: "Width" });
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    };
+    enterWidth("wide-door", "120");
+    expect(screen.queryByRole("alert")).toBeNull();
+    enterWidth("window", "110");
+    expect(
+      useApp.getState().plan.items.map(({ wallAttach }) => wallAttach.length),
+    ).toEqual([120, 110]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
   });
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");

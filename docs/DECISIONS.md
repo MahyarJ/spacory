@@ -1146,3 +1146,8 @@ before processing attachments. Drawing and splitting reserve existing and
 newly allocated IDs within the edit. The autosave loader still reads legacy
 snapshots with duplicate IDs so the drawing can be recovered or exported.
 A duplicate ID alone gives the loader no way to recover the intended host.
+
+Manual opening placement and width edits display the same validation errors
+in the drawing toolbar. A width draft can commit when the user clicks away
+and the Properties field unmounts. The notice stays available until the user
+dismisses it, completes a placement or width edit, or loads a different plan.

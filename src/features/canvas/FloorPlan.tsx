@@ -892,7 +892,8 @@ export function FloorPlan() {
   };
 
   const commitOpening = (draft: Opening, offset: number, length: number) => {
-    placeOpening(draft.host, draft.type, offset, length);
+    const result = placeOpening(draft.host, draft.type, offset, length);
+    useApp.getState().setOpeningEditError(result.ok ? null : result.error);
   };
 
   // Arm a single-wall-endpoint drag (detach). Shared by the select-first

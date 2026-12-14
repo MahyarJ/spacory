@@ -252,6 +252,8 @@ interface AppState {
   wallLengthEdit: WallLengthEdit | null;
   setWallLengthEdit: (edit: WallLengthEdit | null) => void;
   setSelectedWallLength: (length: number, anchor?: WallResizeAnchor) => void;
+  openingEditError: string | null;
+  setOpeningEditError: (message: string | null) => void;
   setSelectedOpeningWidth: (width: number) => void;
   toggleSelectedDoorHingeEdge: () => void;
   toggleSelectedDoorSwingSide: () => void;
@@ -609,8 +611,7 @@ export function resolveOpeningHost(
     ? { ok: true, host }
     : {
         ok: false,
-        error:
-          "Call get_plan and choose an existing continuous host wall by ID.",
+        error: "Choose an existing continuous host wall for the opening.",
       };
 }
 
@@ -638,7 +639,7 @@ function prepareOpeningCommit(
     return {
       ok: false,
       error:
-        "This edit would remove another door, window or fixture when wall junctions normalize. Adjust the conflicting span or junction in the editor and retry.",
+        "This edit would remove another door, window or fixture at a wall junction. Shorten the affected opening or fixture so it fits on one wall segment, or move the junction, then retry.",
     };
   return { ok: true, prepared };
 }
@@ -1574,7 +1575,7 @@ export const useApp = create<AppState>((set, get) => ({
     if (!plan.walls.includes(host))
       return {
         ok: false,
-        error: "Read the plan and choose an existing host wall.",
+        error: "Start the opening again on an existing host wall.",
       };
     if (
       !Number.isFinite(offset) ||
@@ -2082,11 +2083,14 @@ export const useApp = create<AppState>((set, get) => ({
       }),
     );
   },
+  openingEditError: null,
+  setOpeningEditError: (message) => set({ openingEditError: message }),
   setSelectedOpeningWidth: (width) => {
-    const { selectedItems, updateOpening } = get();
+    const { selectedItems, updateOpening, setOpeningEditError } = get();
     if (selectedItems.size !== 1) return;
     const [id] = selectedItems;
-    updateOpening(id, { width });
+    const result = updateOpening(id, { width });
+    setOpeningEditError(result.ok ? null : result.error);
   },
   toggleSelectedDoorHingeEdge: () => {
     const state = get();
@@ -2240,6 +2244,7 @@ export const useApp = create<AppState>((set, get) => ({
     persist();
     set({
       plan: history.present,
+      openingEditError: null,
       projectRevision: get().projectRevision + 1,
       selectedOutlines: new Set(),
       selectedStairs: new Set(),

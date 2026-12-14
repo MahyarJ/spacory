@@ -5,7 +5,10 @@ import {
 } from "@app/selection";
 import { useApp } from "@app/store";
 import { isValidOutline } from "@geometry/outlines";
-import { Button } from "@ui/Button";
+import { Button, IconButton } from "@ui/Button";
+import { ICON_SIZE } from "@ui/constants";
+import { ErrorNotice } from "@ui/ErrorNotice";
+import { X } from "lucide-react";
 import styles from "./HintBar.module.css";
 
 export function HintBar() {
@@ -22,6 +25,25 @@ export function HintBar() {
   const selectedFixtures = useApp((s) => s.selectedFixtures);
   const labelEditor = useApp((s) => s.labelEditor);
   const plan = useApp((s) => s.plan);
+
+  const openingEditError = useApp((s) => s.openingEditError);
+  const setOpeningEditError = useApp((s) => s.setOpeningEditError);
+  if (openingEditError)
+    return (
+      <div className={styles.openingEditError}>
+        <ErrorNotice
+          message={openingEditError}
+          className={styles.openingEditMessage}
+        />
+        <IconButton
+          className={styles.dismissOpeningEditError}
+          label="Dismiss opening edit error"
+          onClick={() => setOpeningEditError(null)}
+        >
+          <X size={ICON_SIZE} aria-hidden="true" />
+        </IconButton>
+      </div>
+    );
 
   const count = selectionCount(
     selW,
