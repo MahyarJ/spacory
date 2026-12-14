@@ -26,6 +26,11 @@ function historyTool(name: "undo" | "redo") {
             ok: false,
             error: "Finish or cancel the current outline and try again.",
           };
+        if (before.stairDraw?.confirmation)
+          return {
+            ok: false,
+            error: "Confirm or cancel the stair landing and try again.",
+          };
         if (before.hasCanvasPointer)
           return {
             ok: false,

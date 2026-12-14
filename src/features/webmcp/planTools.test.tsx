@@ -60,12 +60,13 @@ function canvasPointer(
   clientX: number,
   clientY: number,
   pointerType = "mouse",
+  buttons = type === "pointerdown" || type === "pointermove" ? 1 : 0,
 ) {
   const event = new MouseEvent(type, {
     bubbles: true,
     clientX,
     clientY,
-    buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0,
+    buttons,
   });
   Object.defineProperties(event, {
     pointerId: { value: pointerId },
@@ -1276,6 +1277,112 @@ it("rejects Fit until all touches from a canvas pinch have ended", () => {
       view: DEFAULT_VIEW,
     }),
   );
+});
+
+it("allows Fit and history tools after blur interrupts a wall drag without a release", () => {
+  const state = useApp.getState();
+  state.addWall(wall);
+  state.setTool("wall");
+  state.setView(() => DEFAULT_VIEW);
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = gestureCanvas();
+  canvas.hasPointerCapture = vi.fn(() => true);
+  canvas.releasePointerCapture = vi.fn();
+  canvasPointer(canvas, "pointerdown", 1, 100, 240);
+  canvasPointer(canvas, "pointermove", 1, 300, 240);
+  expect(canvas.querySelector('line[stroke-dasharray="6 4"]')).toBeTruthy();
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  const plan = useApp.getState().plan;
+
+  fireEvent.blur(window);
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+  expect(canvas.querySelector('line[stroke-dasharray="6 4"]')).toBeNull();
+  fireEvent.keyDown(window, { key: "Escape" });
+  canvasPointer(canvas, "pointermove", 1, 300, 240, "mouse", 0);
+  expect(canvas.querySelector('line[stroke-dasharray="6 4"]')).toBeNull();
+  expect(useApp.getState().plan).toBe(plan);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  act(() =>
+    expect(registered.get("fit_view")!.execute({ planVersion })).toMatchObject({
+      ok: true,
+      planVersion,
+    }),
+  );
+  let undone: { planVersion: string };
+  act(() => {
+    undone = registered.get("undo")!.execute({ planVersion }) as typeof undone;
+    expect(undone).toMatchObject({ ok: true, action: "undo" });
+  });
+  expect(useApp.getState().plan.walls).toEqual([]);
+  act(() =>
+    expect(
+      registered.get("redo")!.execute({ planVersion: undone.planVersion }),
+    ).toMatchObject({ ok: true, action: "redo" }),
+  );
+  expect(useApp.getState().plan.walls).toEqual(plan.walls);
+});
+
+it.each([
+  { action: "undo", button: "Confirm landing" },
+  { action: "redo", button: "Cancel turn" },
+])("$action preserves a pending stair turn and succeeds after $button", ({
+  action,
+  button,
+}) => {
+  const state = useApp.getState();
+  const stair = {
+    id: "flight",
+    a: { x: 80, y: 120 },
+    b: { x: 280, y: 120 },
+    width: 80,
+    treadCount: 8,
+    upTo: "b" as const,
+  };
+  state.loadPlan({ ...createInitialPlan(), stairs: [stair] });
+  state.addWall(wall);
+  if (action === "redo") state.undo();
+  state.setTool("stairs");
+  state.setView(() => DEFAULT_VIEW);
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const canvas = gestureCanvas();
+  canvasPointer(canvas, "pointerdown", 1, 280, 120);
+  canvasPointer(canvas, "pointerup", 1, 280, 120);
+  canvasPointer(canvas, "pointerdown", 1, 260, 320);
+  canvasPointer(canvas, "pointerup", 1, 260, 320);
+  expect(screen.getByRole("button", { name: "Confirm landing" })).toBeTruthy();
+  const { plan, stairDraw } = useApp.getState();
+  const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+  const readPlan = registered.get("get_plan")!.execute;
+  const { planVersion } = readPlan({}) as { planVersion: string };
+  const execute = registered.get(action)!.execute;
+
+  act(() =>
+    expect(execute({ planVersion })).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("stair"),
+    }),
+  );
+  expect(useApp.getState().stairDraw).toBe(stairDraw);
+  expect(useApp.getState().plan).toBe(plan);
+  expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(saved);
+  expect(readPlan({})).toMatchObject({ planVersion });
+
+  fireEvent.click(screen.getByRole("button", { name: button }));
+  expect(useApp.getState().stairDraw?.confirmation).toBeUndefined();
+  const latest = readPlan({}) as { planVersion: string };
+  act(() =>
+    expect(execute({ planVersion: latest.planVersion })).toMatchObject({
+      ok: true,
+      action,
+    }),
+  );
+  expect(useApp.getState().plan.stairs).toEqual([stair]);
+  expect(useApp.getState().plan.walls).toHaveLength(1);
 });
 
 it.each([

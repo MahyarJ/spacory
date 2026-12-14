@@ -456,6 +456,24 @@ export function FloorPlan() {
   // second finger abandoned.
   const multiTouch = useRef(false);
 
+  const cancelPointerEdit = useCallback(() => {
+    const state = useApp.getState();
+    if (state.liveDragItems) state.cancelLiveDrag();
+    roomTap.current = false;
+    labelPress.current = null;
+    fixturePress.current = null;
+    setFixturePointer(null);
+    selectionDrag.current = null;
+    setMovingPoint(null);
+    setMovingEndpoint(null);
+    setDrawingWall(null);
+    setOpening(null);
+    setDragging(false);
+    setMarquee(null);
+    panPointer.current = null;
+    setIsPanning(false);
+  }, [setIsPanning, setMarquee]);
+
   useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
 
   // Tool and viewport changes invalidate the press's world-space origin, even
@@ -662,18 +680,14 @@ export function FloorPlan() {
     const onBlur = () => {
       releaseSpace();
       const state = useApp.getState();
-      if (
-        state.tool === "stairs" ||
-        stairPressRef.current?.kind === "endpoint"
-      ) {
+      if (pointers.current.size) {
         const surface = svgRef.current;
         const activePointers = [...pointers.current.keys()];
         pointers.current.clear();
-        setHasCanvasPointer(false);
         pinch.current = null;
         multiTouch.current = false;
-        panPointer.current = null;
-        if (state.isPanning) state.setIsPanning(false);
+        cancelPointerEdit();
+        setHasCanvasPointer(false);
         for (const id of activePointers) {
           if (surface?.hasPointerCapture(id)) surface.releasePointerCapture(id);
         }
@@ -699,6 +713,7 @@ export function FloorPlan() {
   }, [
     cancelCabinetGesture,
     cancelDrawnSelectionDrag,
+    cancelPointerEdit,
     clearOutlinePress,
     clearStairGesture,
     clearStairPress,
@@ -744,25 +759,12 @@ export function FloorPlan() {
   // completed placement points. Read the store so the live drag can be rolled
   // back even when two contacts arrive before a re-render.
   const abortGesture = (reason: "pinch" | "pointercancel") => {
-    if (useApp.getState().liveDragItems) useApp.getState().cancelLiveDrag();
-    roomTap.current = false;
+    cancelPointerEdit();
     clearOutlinePress();
     clearStairGesture();
     if (reason === "pinch") cabinets.interruptForPinch();
     else cancelCabinetGesture();
     setOutlineCursor(null);
-    labelPress.current = null;
-    fixturePress.current = null;
-    setFixturePointer(null);
-    selectionDrag.current = null;
-    setMovingPoint(null);
-    setMovingEndpoint(null);
-    setDrawingWall(null);
-    setOpening(null);
-    setDragging(false);
-    setMarquee(null);
-    panPointer.current = null;
-    setIsPanning(false);
   };
 
   const startSelectionDrag = (world: Point, snap: boolean, threshold = 0) => {
