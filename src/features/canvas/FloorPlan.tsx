@@ -456,6 +456,11 @@ export function FloorPlan() {
   // second finger abandoned.
   const multiTouch = useRef(false);
 
+  const endPan = useCallback(() => {
+    panPointer.current = null;
+    setIsPanning(false);
+  }, [setIsPanning]);
+
   const cancelPointerEdit = useCallback(() => {
     const state = useApp.getState();
     if (state.liveDragItems) state.cancelLiveDrag();
@@ -470,9 +475,8 @@ export function FloorPlan() {
     setOpening(null);
     setDragging(false);
     setMarquee(null);
-    panPointer.current = null;
-    setIsPanning(false);
-  }, [setIsPanning, setMarquee]);
+    endPan();
+  }, [endPan, setMarquee]);
 
   useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
 
@@ -683,10 +687,12 @@ export function FloorPlan() {
       if (pointers.current.size) {
         const surface = svgRef.current;
         const activePointers = [...pointers.current.keys()];
+        const wasPanOrPinch = panPointer.current !== null || multiTouch.current;
         pointers.current.clear();
         pinch.current = null;
         multiTouch.current = false;
-        cancelPointerEdit();
+        if (wasPanOrPinch) endPan();
+        else cancelPointerEdit();
         setHasCanvasPointer(false);
         for (const id of activePointers) {
           if (surface?.hasPointerCapture(id)) surface.releasePointerCapture(id);
@@ -717,6 +723,7 @@ export function FloorPlan() {
     clearOutlinePress,
     clearStairGesture,
     clearStairPress,
+    endPan,
     setHasCanvasPointer,
   ]);
 
@@ -1709,8 +1716,7 @@ export function FloorPlan() {
 
   const finishPan = (pointerId: number): boolean => {
     if (panPointer.current !== pointerId) return false;
-    panPointer.current = null;
-    setIsPanning(false);
+    endPan();
     return true;
   };
 
