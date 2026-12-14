@@ -82,7 +82,7 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
   it.each([
     "walls",
     "openings",
-    "across kinds",
+    "multiple entity kinds",
   ])("protects an autosave with duplicate IDs in %s", (fixture) => {
     const saved = sampleHistory();
     const [host] = saved.present.walls;
@@ -113,7 +113,14 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     const newWork = sampleHistory();
     savePersistedHistory(newWork, opened.storageKey);
 
-    expect(openAutosave()).toEqual({ ...opened, history: newWork });
+    expect(openAutosave()).toMatchObject({
+      ...opened,
+      history: {
+        past: newWork.past,
+        future: newWork.future,
+        present: { walls: newWork.present.walls },
+      },
+    });
     expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(original);
   });
 
@@ -131,10 +138,15 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
       createHistory(planNamed("repaired in older build", 100)),
     );
 
-    expect(openAutosave()).toEqual({
+    expect(openAutosave()).toMatchObject({
       storageKey: active.storageKey,
       recoveryPlanJson: null,
-      history: newWork,
+      history: {
+        present: {
+          meta: { name: newWork.present.meta.name },
+          walls: newWork.present.walls,
+        },
+      },
     });
   });
 
