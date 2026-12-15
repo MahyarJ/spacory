@@ -6001,7 +6001,11 @@ describe("FloorPlan touch gestures", () => {
       expect(walls()).toHaveLength(0);
     });
 
-    it("pans with Space and preserves a pending wall endpoint", () => {
+    it.each([
+      "pointerup",
+      "pointercancel",
+      "blur",
+    ])("preserves a pending wall endpoint when a Space pan ends with %s", (end) => {
       setup({ tool: "wall" });
       down(1, 100, 100, { pointerType: "mouse" });
       up(1, 100, 100, "mouse");
@@ -6009,12 +6013,22 @@ describe("FloorPlan touch gestures", () => {
       fireEvent.keyDown(window, { key: " ", code: "Space" });
       down(1, 200, 200, { pointerType: "mouse" });
       move(1, 250, 220, { pointerType: "mouse" });
-      fireEvent.keyUp(window, { key: " ", code: "Space" });
-      up(1, 250, 220, "mouse");
+      if (end === "blur") {
+        fireEvent.blur(window);
+      } else {
+        fireEvent.keyUp(window, { key: " ", code: "Space" });
+        if (end === "pointercancel") cancel(1, 250, 220);
+        else up(1, 250, 220, "mouse");
+      }
 
       expect(view()).toEqual({ scale: 1, panX: 50, panY: 20 });
-      expect(useApp.getState().tool).toBe("wall");
+      expect(useApp.getState()).toMatchObject({
+        tool: "wall",
+        hasCanvasPointer: false,
+        isPanning: false,
+      });
       expect(walls()).toHaveLength(0);
+      if (end === "blur") up(1, 250, 220, "mouse");
       down(1, 310, 120, { pointerType: "mouse" });
       up(1, 310, 120, "mouse");
       expect(walls()[0]).toMatchObject({

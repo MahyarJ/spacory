@@ -1,19 +1,19 @@
-import { PlanParseError, parsePlan, serializePlan } from "@app/io";
-import { DEFAULT_PLAN_NAME, type Plan } from "@app/schema";
-import { useApp } from "@app/store";
 import {
-  buildExportSvg,
-  EXPORT_MARGIN,
-  type ExportSvgResult,
-} from "@geometry/exportSvg";
+  exportFilenameBase,
+  PlanParseError,
+  parsePlan,
+  serializePlan,
+} from "@app/io";
+import type { Plan } from "@app/schema";
+import { useApp } from "@app/store";
+import type { ExportSvgResult } from "@geometry/exportSvg";
 import { Button } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { ErrorNotice } from "@ui/ErrorNotice";
 import { FloatingBar } from "@ui/FloatingBar";
 import { Menu } from "@ui/Menu";
 import { Modal } from "@ui/Modal";
-import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
-import { createRoomLabelMeasurer } from "@ui/roomLabelMeasurer";
+import { renderPlanSvg } from "@ui/planImage";
 import {
   Check,
   Copy,
@@ -29,17 +29,9 @@ import { EditorSettings } from "./EditorSettings";
 import imageStyles from "./ExportImageDialog.module.css";
 import styles from "./ProjectActions.module.css";
 
-const DEFAULT_EXPORT_FILENAME = "floor-plan";
 const PNG_ERROR_MESSAGE =
   "Couldn’t prepare the PNG. Try again or download the SVG.";
 const COPY_ERROR_MESSAGE = "Couldn’t copy. Try again or download the PNG.";
-
-function exportFilenameBase(name: string): string {
-  const title = name.trim();
-  if (title === DEFAULT_PLAN_NAME) return DEFAULT_EXPORT_FILENAME;
-  const cleaned = title.replace(/[^a-z0-9-_ ]/gi, "").replace(/\s+/g, "-");
-  return cleaned || DEFAULT_EXPORT_FILENAME;
-}
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -147,14 +139,7 @@ function ExportImageDialog({
   }, [copied]);
 
   const svg = useMemo(
-    () =>
-      buildExportSvg(
-        plan,
-        EXPORT_MARGIN,
-        createRoomLabelMeasurer(),
-        plan.labels?.length ? createPlanLabelMeasurer() : undefined,
-        { wallLengths, roomAreas },
-      ),
+    () => renderPlanSvg(plan, { wallLengths, roomAreas }),
     [plan, wallLengths, roomAreas],
   );
   const previewSrc = useMemo(

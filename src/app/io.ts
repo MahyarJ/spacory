@@ -8,6 +8,7 @@ import { isPlanLabelText } from "./planLabel";
 import {
   type CabinetRun,
   createInitialPlan,
+  DEFAULT_PLAN_NAME,
   type Fixture,
   type Item,
   MIN_FIXTURE_DIMENSION,
@@ -28,6 +29,13 @@ export const PLAN_VERSION = "1.3.0" as const;
 /** Serialize a plan to a pretty-printed JSON string suitable for download. */
 export function serializePlan(plan: Plan): string {
   return JSON.stringify(plan, null, 2);
+}
+
+export function exportFilenameBase(name: string): string {
+  const title = name.trim();
+  if (title === DEFAULT_PLAN_NAME) return "floor-plan";
+  const cleaned = title.replace(/[^a-z0-9-_ ]/gi, "").replace(/\s+/g, "-");
+  return cleaned || "floor-plan";
 }
 
 /** Thrown when an imported file is not a valid Spacory plan. */

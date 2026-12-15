@@ -228,6 +228,7 @@ export function FloorPlan() {
   const tool = useApp((s) => s.tool);
   const view = useApp((s) => s.view);
   const setView = useApp((s) => s.setView);
+  const setHasCanvasPointer = useApp((s) => s.setHasCanvasPointer);
   const isPanning = useApp((s) => s.isPanning);
   const setIsPanning = useApp((s) => s.setIsPanning);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -455,6 +456,30 @@ export function FloorPlan() {
   // second finger abandoned.
   const multiTouch = useRef(false);
 
+  const endPan = useCallback(() => {
+    panPointer.current = null;
+    setIsPanning(false);
+  }, [setIsPanning]);
+
+  const cancelPointerEdit = useCallback(() => {
+    const state = useApp.getState();
+    if (state.liveDragItems) state.cancelLiveDrag();
+    roomTap.current = false;
+    labelPress.current = null;
+    fixturePress.current = null;
+    setFixturePointer(null);
+    selectionDrag.current = null;
+    setMovingPoint(null);
+    setMovingEndpoint(null);
+    setDrawingWall(null);
+    setOpening(null);
+    setDragging(false);
+    setMarquee(null);
+    endPan();
+  }, [endPan, setMarquee]);
+
+  useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
+
   // Tool and viewport changes invalidate the press's world-space origin, even
   // if Fit or a toolbar zoom happens before the pointer moves again.
   useEffect(
@@ -659,17 +684,16 @@ export function FloorPlan() {
     const onBlur = () => {
       releaseSpace();
       const state = useApp.getState();
-      if (
-        state.tool === "stairs" ||
-        stairPressRef.current?.kind === "endpoint"
-      ) {
+      if (pointers.current.size) {
         const surface = svgRef.current;
         const activePointers = [...pointers.current.keys()];
+        const wasPanOrPinch = panPointer.current !== null || multiTouch.current;
         pointers.current.clear();
         pinch.current = null;
         multiTouch.current = false;
-        panPointer.current = null;
-        if (state.isPanning) state.setIsPanning(false);
+        if (wasPanOrPinch) endPan();
+        else cancelPointerEdit();
+        setHasCanvasPointer(false);
         for (const id of activePointers) {
           if (surface?.hasPointerCapture(id)) surface.releasePointerCapture(id);
         }
@@ -695,9 +719,12 @@ export function FloorPlan() {
   }, [
     cancelCabinetGesture,
     cancelDrawnSelectionDrag,
+    cancelPointerEdit,
     clearOutlinePress,
     clearStairGesture,
     clearStairPress,
+    endPan,
+    setHasCanvasPointer,
   ]);
 
   const toWorld = (clientX: number, clientY: number) => {
@@ -739,25 +766,12 @@ export function FloorPlan() {
   // completed placement points. Read the store so the live drag can be rolled
   // back even when two contacts arrive before a re-render.
   const abortGesture = (reason: "pinch" | "pointercancel") => {
-    if (useApp.getState().liveDragItems) useApp.getState().cancelLiveDrag();
-    roomTap.current = false;
+    cancelPointerEdit();
     clearOutlinePress();
     clearStairGesture();
     if (reason === "pinch") cabinets.interruptForPinch();
     else cancelCabinetGesture();
     setOutlineCursor(null);
-    labelPress.current = null;
-    fixturePress.current = null;
-    setFixturePointer(null);
-    selectionDrag.current = null;
-    setMovingPoint(null);
-    setMovingEndpoint(null);
-    setDrawingWall(null);
-    setOpening(null);
-    setDragging(false);
-    setMarquee(null);
-    panPointer.current = null;
-    setIsPanning(false);
   };
 
   const startSelectionDrag = (world: Point, snap: boolean, threshold = 0) => {
@@ -965,6 +979,7 @@ export function FloorPlan() {
     // child (e.g. a wall <polygon>) can re-render mid-drag and drop the capture.
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+    if (pointers.current.size === 1) setHasCanvasPointer(true);
 
     // Two or more contacts means pan/pinch, whatever the tool is — so you never
     // have to switch to the Pan tool to move around. The one-finger gesture the
@@ -1692,14 +1707,16 @@ export function FloorPlan() {
     if (pointers.current.size >= 2) anchorPinch();
     else pinch.current = null;
     const wasMultiTouch = multiTouch.current;
-    if (pointers.current.size === 0) multiTouch.current = false;
+    if (pointers.current.size === 0) {
+      multiTouch.current = false;
+      setHasCanvasPointer(false);
+    }
     return wasMultiTouch;
   };
 
   const finishPan = (pointerId: number): boolean => {
     if (panPointer.current !== pointerId) return false;
-    panPointer.current = null;
-    setIsPanning(false);
+    endPan();
     return true;
   };
 

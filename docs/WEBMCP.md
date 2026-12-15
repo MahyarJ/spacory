@@ -46,6 +46,9 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `extend_stair` | `{ stairId, end, target, allowAdjustIncoming?, landingDepth?, landingOffset?, planVersion }` | The extended staircase as `object` under the same ID. |
 | `update_stair` | `{ stairId, kind, value?, end?, index?, dimension?, planVersion }` | The staircase as `object` after the requested Properties edit. |
 | `remove_plan_object` | `{ type, objectId, planVersion }` | The removed `objectId`. Set `type` to `fixture`, `label`, `cabinet`, `stair` or `outline`. |
+| `undo`, `redo` | `{ planVersion }` | The applied history `action` and new plan version. Applies to the shared history of tool and manual edits. |
+| `fit_view` | `{ planVersion }` | The fitted viewport `view` with scale and CSS pixel translation. Plan geometry and its version stay the same. |
+| `export_plan_data` | `{ format, wallLengths?, roomAreas? }` | Export `text`, `filename` and `mediaType`. SVG also returns `widthCm` and `heightCm`. |
 
 Coordinates are world-space centimeters from the fixed plan origin, with
 positive X to the right and positive Y down. Wall endpoints sit on the
@@ -60,7 +63,7 @@ faces and junctions. Invalid or cancelled calls return `{ ok: false, error }`
 before any edit.
 
 Each successful tool call also returns an opaque `planVersion`. Pass the latest
-one to every mutation except `add_wall`. A manual or tool edit, undo, redo, import,
+one to `fit_view` and every plan mutation except `add_wall`. A manual or tool edit, undo, redo, import,
 or reload can invalidate it. If a call is stale, use `get_plan` or `get_rooms`
 to refresh the geometry and confirm the target. Import replaces tool
 registrations, so rediscover the tools as well. `add_wall` accepts its original
@@ -137,6 +140,27 @@ lengths fit whole treads.
 | `run` | `end`, optional `index`, and run length as `value` in cm. |
 | `count` | `end`, optional `index`, and integer tread count as `value`. Use `null` to reset. |
 | `landing` | `end`, `index`, `dimension` (`depth` or `offset`), and `value` in cm. Offset applies to return landings. |
+
+### History, view and export
+
+Use the latest plan version for undo and redo. These tools step through the
+editor's shared history, including manual edits. Read the resulting state
+with `get_plan`. Before using either history tool, finish or cancel any
+outline or label edit and confirm or cancel any pending stair landing. Undo,
+redo, and Fit view reject calls during canvas pointer gestures such as a wall
+drag or touch pinch. Fit view uses the same content bounds and label
+measurements as the toolbar action and adds no undo step.
+
+`export_plan_data` returns JSON or SVG file content to the client. JSON uses
+the same document format as **Export → JSON** and can be reimported into
+Spacory. SVG uses the same output as the image dialog. Pass `wallLengths`
+and `roomAreas` to configure the two image options. Both default to true.
+
+Use the editor's **Export** menu for browser downloads, including PNG, and
+its image dialog for clipboard copy. WebMCP invocation in a fresh native
+Chromium test tab did not grant transient user activation. The editor keeps
+downloads and clipboard writes attached to its existing user actions.
+[MDN's user activation reference](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/User_activation).
 
 ## Verify a rectangular room
 
@@ -221,7 +245,7 @@ preserving both rooms. Reload and JSON download/import preserved the opening
 IDs, wall attachments and room names.
 
 In a separate live run, Codex selected calls as results arrived from the same
-browser build through an interactive DevTools Protocol client. The prompt was:
+browser build through an interactive DevTools Protocol client. Codex received this prompt.
 
 > Create a compact 8 m by 6 m apartment with a living room, bedroom, bathroom,
 > and an entry hall. Give each room a door from the hall, add an exterior entry
@@ -235,3 +259,13 @@ areas were 20.10 m² for the living room, 12.395 m² for the bedroom, 7.705 m² 
 the bathroom, and 7.80 m² for the entry hall. The live run used native tool
 discovery and invocation through a headless client. Browser consent prompts
 and the tool-selection behavior of other agent clients remain unverified.
+
+
+## Editing and export verification
+
+Further native Chromium DevTools Protocol checks exercised connected wall
+moves and removal, including a merged seam. They also placed, edited, rendered
+and removed each plan object type, then exercised undo, redo and fit view.
+The JSON and SVG data returned by WebMCP matched the files downloaded with
+the editor using the same options. The editor's PNG download was verified
+separately.

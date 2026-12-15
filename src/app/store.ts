@@ -166,6 +166,7 @@ interface AppState {
   view: ViewState;
   /** Canvas size in CSS pixels, mirrored from the SVG element (FloorPlan). */
   canvasSize: { width: number; height: number };
+  hasCanvasPointer: boolean;
   isPanning: boolean;
   setTool: (t: Tool) => void;
   setMeasurementSystem: (system: MeasurementSystem) => void;
@@ -251,6 +252,7 @@ interface AppState {
    * DEFAULT_VIEW when empty. Routed through `setView` so the result autosaves.
    */
   fitView: (measureLabel?: MeasurePlanLabel) => void;
+  setHasCanvasPointer: (active: boolean) => void;
   setIsPanning: (p: boolean) => void;
   currentWallThickness: number;
   wallThicknessPreset: ThicknessPreset | null;
@@ -1326,6 +1328,7 @@ export const useApp = create<AppState>((set, get) => ({
   tool: "wall",
   view: loadPersistedView() ?? DEFAULT_VIEW,
   canvasSize: { width: 800, height: 600 },
+  hasCanvasPointer: false,
   isPanning: false,
   setTool: (tool) => {
     const { tool: previous, stairDraw, selectedCabinets } = get();
@@ -2076,6 +2079,7 @@ export const useApp = create<AppState>((set, get) => ({
     // Give Fit its own viewport object even when the transform stays the same.
     setView(() => ({ ...next }));
   },
+  setHasCanvasPointer: (hasCanvasPointer) => set({ hasCanvasPointer }),
   setIsPanning: (p) => set({ isPanning: p }),
   selectNone: () => set(emptySelection()),
   selectLabels: (ids, additive) =>
