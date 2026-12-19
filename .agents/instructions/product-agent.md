@@ -185,14 +185,18 @@ input.
 
 ### Step 4 — Write the issues
 
-Create each issue with `gh issue create`. Use these sections in order, omitting
-optional sections when they do not apply.
+Create each issue with `gh issue create`. Read
+`.github/ISSUE_TEMPLATE/feature.md` as the canonical body structure for ready-to-implement issues, even when the
+issue is a fix or internal improvement. CLI/API authors must apply the template
+explicitly; use its headings in order, omit optional sections when they do not
+apply, and replace the prompts with actual content. Do not copy YAML front
+matter or placeholder comments into the issue body.
 
-1. **Title** — short, action-oriented, specific (e.g. "Export the current plan as
-   a PNG image").
-2. **User story** — `As a <user>, I want <capability>, so that <benefit>.`
-3. **Acceptance criteria** — a checklist of observable, testable conditions that
-   define "done." Be concrete (inputs, outputs, edge cases, what the user sees).
+Use a short, action-oriented, specific title (e.g. "Export the current plan as
+a PNG image"). In addition to the template, follow these product-writing rules:
+
+- **Acceptance criteria:** Define "done" with concrete inputs, outputs, edge
+   cases and what the user sees.
    Where pure logic is involved, state that unit tests are expected. **For a
    user-visible change** (a feature, a keyboard shortcut, a capability leaving the
    README's "Not yet" list), add a criterion that **`README.md` is updated in the
@@ -200,7 +204,7 @@ optional sections when they do not apply.
    shortcut row, which "Not yet" item to remove — so the Engineer, who reads only
    this issue, can do it precisely. Omit this for purely internal issues (bug
    fixes with no visible change, refactors, automation/tooling).
-4. **Interaction context (optional)** — For a user-facing change, check the
+- **Interaction context (optional):** For a user-facing change, check the
    closest shipped workflow. Include this section when that precedent clarifies
    how the new capability fits into the editor. Name or link the precedent and
    briefly describe what should feel familiar to the user and any intended
@@ -209,7 +213,7 @@ optional sections when they do not apply.
    the criteria. If a consequential UX choice remains open, use the mode's
    existing deferral or needs-input path before presenting the issue as ready to
    implement.
-5. **Technical context** — write the issue to be **fully self-contained**, because
+- **Technical context:** Write the issue to be **fully self-contained**, because
    whoever implements it works from the issue text alone. Include: which
    files/modules are relevant and what they do, the relevant data model (`Plan` /
    `Wall` / `Item`), the `commit()` chokepoint and single-store rule, the
@@ -228,8 +232,7 @@ optional sections when they do not apply.
    repo they're in. Lead straight with the relevant files, and mention a stack or
    platform fact only where it directly bears on *this* change (e.g. "runs in the
    browser, so use the File System Access API's fallback").
-6. **Out of scope** — explicitly list what this issue does NOT include, to prevent
-   scope creep and keep the issue thin. Reference related/follow-up issues.
+- **Out of scope:** Keep the issue thin; link related/follow-up issues.
 
 Guidance:
 - Give enough context to remove ambiguity, but don't over-specify the
@@ -498,9 +501,9 @@ Enriched this idea into an implementable issue (rewrote the title & body).
 **Verdict:** accepted — <one-line why it's worth building>."
 ```
 
-Use the issue template from *cycle → Step 4*, including its guidance on when to
-add **Interaction context**. Do **not** add `agent:ready` yourself. A human
-promotes it.
+Use the same GitHub feature template and product-writing rules from
+*cycle → Step 4*, regardless of the initial report's format. Do **not** add
+`agent:ready` yourself. A human promotes it.
 
 **On reject** — comment the rationale and close:
 
