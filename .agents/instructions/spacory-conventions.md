@@ -36,24 +36,12 @@ the agents.
 
 ## PR descriptions
 
-Apply this convention when creating or updating a PR description, regardless of
-provider. Always use these four Markdown section headings, in this order, even
-for small changes. Scale the content to the change; each section can be one
-short sentence:
-
-- `## Summary` — the concrete problem and resulting behavior.
-- `## Key decisions` — non-obvious choices and why they were made.
-- `## Acceptance criteria` — concise links between requirements and evidence.
-- `## Validation and limitations` — checks run, results, and material unverified behavior;
-  distinguish automated checks from manual/browser verification.
-
-Explain each fact once. Do not repeat implementation details in the acceptance
-mapping, copy the full issue checklist, or recount conversation history and
-abandoned approaches. Use brief cross-references when needed. Keep the headings
-for predictable navigation; if a section has nothing applicable, say so briefly
-instead of inventing content. There is no word-count or checklist-length target.
-Describe the final change and actual verification, and preserve issue linkage
-such as `Closes #N`.
+Use `.github/pull_request_template.md` as the canonical format for every new or updated PR description, regardless of
+provider or change size. Read it explicitly when using the CLI/API; supply the
+filled description rather than relying on GitHub to insert it. Retain the four
+headings in order, replace guidance comments with actual content, and preserve
+accurate issue linkage such as `Closes #N`. Keep it concise, from the final diff's
+perspective, and distinguish verified results from limitations.
 
 ## Formatting & style
 

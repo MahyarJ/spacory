@@ -47,12 +47,13 @@ change, not your machine.
 
 ```bash
 git push -u origin <branch>
-gh pr create --base main --title "<title>" --body "<summary>"
+gh pr create --base main --title "<title>" --body-file <description-file>
 ```
 
-PR body: what changed, why, and how it was verified — **from the diff's view, never
-your environment** (same no-local-data rule as the commit above). **No "Generated
-with Claude Code" footer.**
+Read and fill `.github/pull_request_template.md` before running the command, as
+specified by **PR descriptions** in `spacory-conventions`. Write the description
+from the diff's view, never your environment (same no-local-data rule as the
+commit above). **No "Generated with Claude Code" footer.**
 
 ## 5. Confirm CI is green
 
