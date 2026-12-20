@@ -6,8 +6,17 @@ import type { Plan } from "./schema";
 /** localStorage key under which the undo history is autosaved. */
 export const HISTORY_STORAGE_KEY = "spacory.history";
 
-/** Bump if the persisted envelope shape changes incompatibly. */
-const HISTORY_FORMAT = 4;
+/** The live editor and PR previews share the autosave key and envelope. */
+const HISTORY_FORMAT = 3;
+const PREVIEW_HISTORY_FORMAT = 4;
+
+function serializeHistory(history: History): string {
+  return JSON.stringify({
+    format: HISTORY_FORMAT,
+    toiletHistoryNormalized: true,
+    ...history,
+  });
+}
 
 function getStorage(): Storage | null {
   try {
@@ -89,7 +98,7 @@ export function loadPersistedHistory(): History | null {
     const raw = JSON.parse(text);
     if (
       raw?.format !== HISTORY_FORMAT &&
-      raw?.format !== 3 &&
+      raw?.format !== PREVIEW_HISTORY_FORMAT &&
       raw?.format !== 2
     )
       return null;
@@ -111,7 +120,8 @@ export function loadPersistedHistory(): History | null {
     const present = coercePlan(raw.present);
     if (draftTimeline) return { present, past: [], future: [] };
     if (
-      raw.format === 3 &&
+      raw.format === HISTORY_FORMAT &&
+      raw.toiletHistoryNormalized !== true &&
       (containsToilet(raw.present.fixtures) ||
         past.some(patchRestoresToilet) ||
         future.some(patchRestoresToilet))
@@ -122,7 +132,15 @@ export function loadPersistedHistory(): History | null {
         future: migrateToiletStack(raw.present, present, future),
       };
     }
-    return { present, past, future };
+    const history = { present, past, future };
+    if (raw.format === PREVIEW_HISTORY_FORMAT) {
+      try {
+        storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(history));
+      } catch {
+        // Keep the original autosave and both stacks if storage is unavailable.
+      }
+    }
+    return history;
   } catch {
     return null;
   }
@@ -137,10 +155,7 @@ export function savePersistedHistory(history: History): void {
   const storage = getStorage();
   if (!storage) return;
   const write = (h: History) =>
-    storage.setItem(
-      HISTORY_STORAGE_KEY,
-      JSON.stringify({ format: HISTORY_FORMAT, ...h }),
-    );
+    storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(h));
   try {
     write(history);
   } catch {

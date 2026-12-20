@@ -14,6 +14,7 @@ import {
   type WallEndpointRef,
 } from "@geometry/connectivity";
 import {
+  cooktopCopiesAtCabinetEdges,
   type FixtureConflict,
   type FixtureFootprint,
   type FixtureMount,
@@ -2103,26 +2104,28 @@ export const useApp = create<AppState>((set, get) => ({
       if (wallAttach) candidate = { ...fixture, wallAttach };
     } else {
       const { along, outward } = getFixtureGeometry(fixture);
-      candidate = (
+      const fits = (copy: FreeFixture) =>
+        (copy.type !== "hob" || fixtureFitsCabinet(copy, cabinets)) &&
+        !fixtureConflict(state.plan, copy, paintedWalls);
+      const preferred = (
         [
           [along, fixture.width],
           [outward, fixture.depth],
         ] as const
-      )
-        .flatMap(([axis, size]) =>
-          [1, -1].map((sign) => {
-            const distance = sign * (size + meta.gridSize);
-            return translateFreeFixture(fixture, {
-              x: axis.x * distance,
-              y: axis.y * distance,
-            });
-          }),
-        )
-        .find(
-          (copy) =>
-            (copy.type !== "hob" || fixtureFitsCabinet(copy, cabinets)) &&
-            !fixtureConflict(state.plan, copy, paintedWalls),
-        );
+      ).flatMap(([axis, size]) =>
+        [1, -1].map((sign) => {
+          const distance = sign * (size + meta.gridSize);
+          return translateFreeFixture(fixture, {
+            x: axis.x * distance,
+            y: axis.y * distance,
+          });
+        }),
+      );
+      candidate =
+        preferred.find(fits) ??
+        (fixture.type === "hob"
+          ? cooktopCopiesAtCabinetEdges(fixture, cabinets).find(fits)
+          : undefined);
     }
     if (!candidate) return;
     const copy = { ...candidate, id: newPlanId(state.plan, "fixture") };
@@ -2709,6 +2712,10 @@ export const useApp = create<AppState>((set, get) => ({
       liveDragItems && selectionUsesDragOrigin(state) ? history.present : plan;
     const { next } = translatePlanSelection({ ...state, plan: from }, dx, dy);
     if (next === plan) return;
+    if (next === from) {
+      set({ plan: from });
+      return;
+    }
     if (selectedCabinets.size) {
       // The mixed move already accounts for selected mounts. Reconcile other
       // mounts against the live walls without replacing those selection edits.

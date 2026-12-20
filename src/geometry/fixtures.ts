@@ -306,6 +306,43 @@ export function fixtureFitsCabinet(
   });
 }
 
+/** Use the space at either end or face when the usual copy gap is too large. */
+export function cooktopCopiesAtCabinetEdges(
+  fixture: FreeFixture,
+  cabinets: CabinetRun[] = [],
+): FreeFixture[] {
+  const frame = getFixtureGeometry(fixture);
+  const { along, outward } = frame;
+  const { width, depth } = fixture;
+  return cabinets
+    .filter((run) => fixtureFitsCabinet(fixture, [run]))
+    .flatMap((run) => {
+      const corners = polygonInFixtureFrame(
+        getCabinetGeometry(run).corners,
+        frame,
+      );
+      const xs = corners.map(({ x }) => x);
+      const ys = corners.map(({ y }) => y);
+      return [
+        { x: Math.max(...xs) - width / 2, y: 0 },
+        { x: Math.min(...xs) + width / 2, y: 0 },
+        { x: 0, y: Math.max(...ys) - depth },
+        { x: 0, y: Math.min(...ys) },
+      ]
+        .filter(
+          ({ x, y }) =>
+            Math.abs(x) >= width - CONTACT_EPSILON ||
+            Math.abs(y) >= depth - CONTACT_EPSILON,
+        )
+        .map(({ x, y }) =>
+          translateFreeFixture(fixture, {
+            x: x * along.x + y * outward.x,
+            y: x * along.y + y * outward.y,
+          }),
+        );
+    });
+}
+
 /** Resolve the nearby wall face a drag is targeting. */
 export function dragFixtureMount(
   point: Point,

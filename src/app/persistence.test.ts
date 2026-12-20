@@ -79,6 +79,30 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.future).toEqual([redoPatch]);
   });
 
+  it("writes the live editor's format for an autosaved wall plan", () => {
+    savePersistedHistory(sampleHistory());
+    const saved = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY)!);
+    expect(saved.format).toBe(3);
+    expect(saved.present.walls).toEqual(sampleHistory().present.walls);
+    expect(saved.past).toEqual([undoPatch]);
+    expect(saved.future).toEqual([redoPatch]);
+  });
+
+  it("converts preview-format wall autosaves back to the shared format on load", () => {
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 4, ...sampleHistory() }),
+    );
+    const loaded = loadPersistedHistory()!;
+    expect(loaded.present.walls).toEqual(sampleHistory().present.walls);
+    expect(undo(loaded).present.walls[0].b.x).toBe(100);
+    expect(redo(loaded).present.walls[0].b.x).toBe(300);
+    const shared = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY)!);
+    expect(shared.format).toBe(3);
+    expect(shared.past).toEqual([undoPatch]);
+    expect(shared.future).toEqual([redoPatch]);
+  });
+
   it("restores fixed toilet geometry from preview data and its saved undo patches", () => {
     const plan = planNamed("Bathroom", 300);
     const fixed: WallFixture = {
