@@ -8,13 +8,15 @@ export function FixtureSymbol({
   width,
   depth,
   enclosure,
+  toolbar,
 }: {
   type: FixtureType;
   width: number;
   depth: number;
   enclosure?: boolean;
+  toolbar?: boolean;
 }) {
-  return getFixtureSymbol(type, width, depth, enclosure).map(
+  return getFixtureSymbol(type, width, depth, { enclosure, toolbar }).map(
     ({ tag, attrs }, index) => createElement(tag, { ...attrs, key: index }),
   );
 }
@@ -26,11 +28,12 @@ export function FixtureIcon({
   type: FixtureType;
   size?: string | number;
 }) {
+  const shower = type === "shower";
   return (
     <svg
       width={size}
       height={size}
-      viewBox="-12 -2 24 24"
+      viewBox={shower ? "-12 -3 24 24" : "-12 -2 24 24"}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.6}
@@ -39,7 +42,12 @@ export function FixtureIcon({
       aria-hidden="true"
       focusable="false"
     >
-      <FixtureSymbol type={type} width={20} depth={20} enclosure />
+      <FixtureSymbol
+        type={type}
+        width={shower ? 48 : 20}
+        depth={shower ? 32 : 20}
+        toolbar
+      />
     </svg>
   );
 }

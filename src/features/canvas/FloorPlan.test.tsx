@@ -650,7 +650,12 @@ describe("FloorPlan touch gestures", () => {
         walls: [wall(40, 100, 550, 100, "host")],
       },
     });
-    fireEvent.click(openToolMenu("Objects", "Shower"));
+    const showerTool = openToolMenu("Objects", "Shower");
+    const icon = showerTool.querySelector("svg");
+    expect(
+      Array.from(icon?.children ?? [], (shape) => shape.localName),
+    ).toEqual(["path"]);
+    fireEvent.click(showerTool);
     down(1, 185, 135);
     up(1, 185, 135);
     const state = useApp.getState;
@@ -5189,7 +5194,8 @@ describe("FloorPlan touch gestures", () => {
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(
       Array.from(icon?.children ?? [], (shape) => shape.localName),
-    ).toEqual(["rect", "rect", "circle", "path"]);
+    ).toEqual(["rect", "circle", "path"]);
+    expect(icon?.querySelector("rect")?.hasAttribute("rx")).toBe(true);
     fireEvent.click(sink);
     down(1, 500, 160, { pointerType: "mouse" });
     up(1, 500, 160, "mouse");

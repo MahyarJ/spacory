@@ -14,14 +14,17 @@ export function getFixtureSymbol(
   type: FixtureType,
   w: number,
   d: number,
-  enclosure = false,
+  {
+    enclosure = false,
+    toolbar = false,
+  }: { enclosure?: boolean; toolbar?: boolean } = {},
 ): Shape[] {
   const size = Math.min(w, d);
   const rim: Shape = { tag: "rect", attrs: fixtureOutline(w, d) };
   switch (type) {
     case "sink":
       return [
-        rim,
+        ...(toolbar ? [] : [rim]),
         {
           tag: "rect",
           attrs: {
@@ -60,14 +63,21 @@ export function getFixtureSymbol(
       ];
     case "shower":
       return [
-        ...(enclosure ? [rim] : []),
+        ...(enclosure && !toolbar ? [rim] : []),
         {
           tag: "path",
           attrs: {
             d: `M 0 0 V ${d * 0.2} M ${-w * 0.17} ${d * 0.3} Q 0 ${d * 0.1} ${w * 0.17} ${d * 0.3} Z M ${-w * 0.1} ${d * 0.4} l ${-w * 0.055} ${d * 0.13} M 0 ${d * 0.4} v ${d * 0.15} M ${w * 0.1} ${d * 0.4} l ${w * 0.055} ${d * 0.13}`,
           },
         },
-        { tag: "circle", attrs: { cx: 0, cy: d * 0.76, r: size * 0.065 } },
+        ...(toolbar
+          ? []
+          : [
+              {
+                tag: "circle" as const,
+                attrs: { cx: 0, cy: d * 0.76, r: size * 0.065 },
+              },
+            ]),
       ];
     case "hob":
       return [
