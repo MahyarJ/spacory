@@ -176,6 +176,27 @@ export function pickFixturePlacement(
   minTargetSize: number,
 ): FixtureFootprint | null {
   const { width, depth } = FIXTURES[type];
+  return (
+    pickFixtureSnap(point, type, plan, minTargetSize, { width, depth }) ??
+    (type === "electrical"
+      ? {
+          type,
+          width,
+          depth,
+          back: { x: point.x, y: point.y - depth / 2 },
+          angle: 0,
+        }
+      : null)
+  );
+}
+
+function pickFixtureSnap(
+  point: Point,
+  type: FixtureType,
+  plan: Pick<Plan, "walls" | "cabinets">,
+  minTargetSize: number,
+  { width, depth }: { width: number; depth: number },
+): FixtureFootprint | null {
   if (type === "sink" || type === "hob" || type === "electrical") {
     const runs = plan.cabinets ?? [];
     for (let i = runs.length - 1; i >= 0; i--) {
@@ -223,16 +244,37 @@ export function pickFixturePlacement(
     depth,
     minTargetSize,
   );
-  if (mount) return { type, depth, ...mount };
-  return type === "electrical"
-    ? {
-        type,
-        width,
-        depth,
-        back: { x: point.x, y: point.y - depth / 2 },
-        angle: 0,
-      }
-    : null;
+  return mount ? { type, depth, ...mount } : null;
+}
+
+export function dragElectricalFixture(
+  fixture: Fixture,
+  wall: Wall | undefined,
+  travel: Point,
+  plan: Pick<Plan, "walls" | "cabinets">,
+  minTargetSize: number,
+): Fixture | null {
+  const frame = getFixtureGeometry(fixture, wall);
+  if (!frame) return null;
+  const { id, depth } = fixture;
+  const width = fixtureWidth(fixture);
+  const center = { x: frame.center.x + travel.x, y: frame.center.y + travel.y };
+  const snap = pickFixtureSnap(center, "electrical", plan, minTargetSize, {
+    width,
+    depth,
+  });
+  if (snap) return { id, ...snap };
+  return translateFreeFixture(
+    {
+      id,
+      type: "electrical",
+      width,
+      depth,
+      back: frame.back,
+      angle: frame.angle,
+    },
+    travel,
+  );
 }
 
 /** Resolve the nearby wall face a drag is targeting. */
@@ -467,7 +509,7 @@ function fixtureFrame(
     y: back.y + (outward.y * depth) / 2,
   };
   const transform = `translate(${back.x} ${back.y}) rotate(${(angle * 180) / Math.PI})`;
-  return { back, center, outward, along, transform };
+  return { back, center, outward, along, angle, transform };
 }
 
 type FixtureFrame = ReturnType<typeof fixtureFrame>;

@@ -149,7 +149,9 @@ export type Tool =
 
 type FixtureResize = { width?: number; depth?: number };
 type FixtureEdit = FixtureResize & { enclosure?: boolean };
-type FixtureMove = (FixtureMount | Pick<FreeFixture, "back">) & { id: string };
+type FixtureMove = (FixtureMount | Pick<FreeFixture, "back" | "angle">) & {
+  id: string;
+};
 export type PlanObjectCollection =
   | "fixtures"
   | "labels"
@@ -882,7 +884,24 @@ function moveFixtureSelectionInPlan(
   for (const fixture of plan.fixtures) {
     const move = byId.get(fixture.id);
     let candidate = fixture;
-    if (move && "wallAttach" in fixture && "wallAttach" in move) {
+    if (
+      move &&
+      fixture.type === "electrical" &&
+      "wallAttach" in fixture !== "wallAttach" in move
+    ) {
+      const { id, type, depth } = fixture;
+      candidate =
+        "wallAttach" in move
+          ? { id, type, depth, wallAttach: move.wallAttach, side: move.side }
+          : {
+              id,
+              type,
+              depth,
+              width: fixtureWidth(fixture),
+              back: move.back,
+              angle: move.angle,
+            };
+    } else if (move && "wallAttach" in fixture && "wallAttach" in move) {
       if (!fixtureMountEquals(fixture, move))
         candidate = fixedToiletSize({
           ...fixture,
@@ -890,8 +909,12 @@ function moveFixtureSelectionInPlan(
           side: move.side,
         });
     } else if (move && "back" in fixture && "back" in move) {
-      if (fixture.back.x !== move.back.x || fixture.back.y !== move.back.y)
-        candidate = { ...fixture, back: move.back };
+      if (
+        fixture.back.x !== move.back.x ||
+        fixture.back.y !== move.back.y ||
+        fixture.angle !== move.angle
+      )
+        candidate = { ...fixture, back: move.back, angle: move.angle };
     }
     if (candidate === fixture) {
       fixtures.push(fixture);

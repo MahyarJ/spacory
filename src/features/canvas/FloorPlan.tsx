@@ -36,6 +36,7 @@ import {
   type WallEndpointRef,
 } from "@geometry/connectivity";
 import {
+  dragElectricalFixture,
   dragFixtureMount,
   type FixtureFootprint,
   type FixtureMoveConflict,
@@ -849,6 +850,20 @@ export function FloorPlan() {
     const drag = press.drag;
     const group = drag.kind === "mixed" ? drag.selection.fixtures : drag.group;
     const travel = { x: world.x - press.start.x, y: world.y - press.start.y };
+    if (
+      drag.kind === "fixtures" &&
+      group.length === 1 &&
+      drag.grabbed.type === "electrical"
+    ) {
+      const fixture = dragElectricalFixture(
+        drag.grabbed,
+        fixtureHost(drag.grabbed, wallsById),
+        travel,
+        plan,
+        minTargetSize,
+      );
+      return fixture && { placement: null, moved: [fixture] };
+    }
     const labelGrab = drag.kind === "mixed" ? drag.mountGrab : undefined;
     const targetPoint = labelGrab
       ? { x: labelGrab.x + travel.x, y: labelGrab.y + travel.y }

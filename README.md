@@ -87,7 +87,8 @@ connected room structures.
   preview the position before releasing. The fixture stays in place if you
   edit the cabinet, and the dashed **Upper cabinets** line shows through it.
   Place an **Electrical unit** against a wall or in open space to mark a
-  washer, dishwasher, dryer, or other equipment. Use **Properties** to duplicate
+  washer, dishwasher, dryer, or other equipment. Drag an electrical unit
+  between wall faces, cabinets, and open space to place it again. Use **Properties** to duplicate
   or remove fixtures and edit **Width** and **Depth** where available. Toilets
   have a fixed 40 × 70 cm footprint. Showers start open. Turn on **Enclosure**
   to draw the shower boundary. Drag wall-backed

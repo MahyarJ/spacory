@@ -18,7 +18,7 @@ import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { getPlanBounds } from "@geometry/bounds";
 import { getCabinetGeometry } from "@geometry/cabinets";
 import { buildExportSvg } from "@geometry/exportSvg";
-import { getFixtureBounds } from "@geometry/fixtures";
+import { getFixtureBounds, getFixtureGeometry } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
 import { detectRooms, findRoomAt } from "@geometry/rooms";
 import {
@@ -381,6 +381,123 @@ describe("FloorPlan touch gestures", () => {
   });
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("re-snaps an electrical unit from walls, open space, and cabinets with %s", (pointerType) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 550, 100, "host")],
+      items: [
+        {
+          id: "door",
+          type: "door",
+          wallAttach: { wallId: "host", offset: 200, length: 90 },
+          thickness: 10,
+          props: { hingeEdge: "start", swingSide: "inside" },
+        },
+      ],
+      cabinets: [
+        {
+          id: "angled",
+          a: { x: 350, y: 210 },
+          b: { x: 510, y: 330 },
+          depth: 80,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "electrical" });
+    const state = useApp.getState;
+    const fixture = () => state().plan.fixtures?.[0];
+    const symbol = () => canvas.querySelector('[data-fixture="electrical"]');
+    const pointer = { pointerType };
+    const savedSteps = () => loadPersistedHistory()?.past.length;
+    const { getByRole } = screen;
+    down(1, 120, 132, pointer);
+    up(1, 120, 132, pointerType);
+    for (const [name, value] of [
+      ["Width", "70"],
+      ["Depth", "54"],
+    ]) {
+      const field = getByRole("spinbutton", { name });
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    }
+    const mounted = fixture();
+    expect(mounted).toMatchObject({
+      wallAttach: { wallId: "host", offset: 85, length: 70 },
+      depth: 54,
+    });
+
+    down(1, 120, 132, pointer);
+    move(1, 120, 300, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(120 273) rotate(0)",
+    );
+    expect(fixture()).toBe(mounted);
+    cancel(1, 120, 300);
+    expect(fixture()).toBe(mounted);
+    expect(fixturePreview()).toBeNull();
+    expect(savedSteps()).toBe(3);
+
+    down(1, 120, 132, pointer);
+    move(1, 120, 300, pointer);
+    up(1, 120, 300, pointerType);
+    const detached = fixture();
+    expect(detached).toEqual({
+      id: mounted?.id,
+      type: "electrical",
+      back: { x: 120, y: 273 },
+      angle: 0,
+      width: 70,
+      depth: 54,
+    });
+    expect(savedSteps()).toBe(4);
+    fireEvent.click(getByRole("button", { name: "Undo" }));
+    expect(fixture()).toEqual(mounted);
+    fireEvent.click(getByRole("button", { name: "Redo" }));
+    expect(fixture()).toEqual(detached);
+
+    down(1, 120, 300, pointer);
+    move(1, 414, 300, pointer);
+    const preview = fixturePreview()?.getAttribute("transform");
+    expect(Number(preview?.match(/rotate\(([^)]+)/)?.[1])).toBeCloseTo(36.87);
+    up(1, 414, 300, pointerType);
+    expect(symbol()?.getAttribute("transform")).toBe(preview);
+    const snapped = fixture();
+    if (!snapped || !("back" in snapped))
+      throw new Error("Expected an independent cabinet snap");
+    expect(snapped).toMatchObject({ id: mounted?.id, width: 70, depth: 54 });
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+
+    const { center } = getFixtureGeometry(snapped);
+    down(1, center.x, center.y, pointer);
+    move(1, 245, 132, pointer);
+    expect(fixturePreview()?.getAttribute("data-fixture-preview")).toBe(
+      "blocked",
+    );
+    up(1, 245, 132, pointerType);
+    expect(fixture()).toBe(snapped);
+    expect(savedSteps()).toBe(5);
+
+    down(1, center.x, center.y, pointer);
+    move(1, 360, 132, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(360 105) rotate(0)",
+    );
+    up(1, 360, 132, pointerType);
+    expect(fixture()).toEqual({
+      id: mounted?.id,
+      type: "electrical",
+      depth: 54,
+      side: 1,
+      wallAttach: { wallId: "host", offset: 325, length: 70 },
+    });
+    expect(savedSteps()).toBe(6);
+  });
 
   it("moves, duplicates and removes a toilet with its fixed footprint", () => {
     setupEditor({
