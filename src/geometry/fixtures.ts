@@ -289,14 +289,9 @@ export function fixtureFitsCabinet(
   cabinets: CabinetRun[] = [],
 ): boolean {
   if ("wallAttach" in fixture) return false;
-  const { back, along, outward } = getFixtureGeometry(fixture);
-  const edges = [-fixture.width / 2, fixture.width / 2];
-  const corners = edges.flatMap((x) =>
-    [0, fixture.depth].map((y) => ({
-      x: back.x + x * along.x + y * outward.x,
-      y: back.y + x * along.y + y * outward.y,
-    })),
-  );
+  const frame = getFixtureGeometry(fixture);
+  const { along } = frame;
+  const corners = fixtureCorners(frame, fixture.width, fixture.depth);
   return cabinets.some((run) => {
     const axis = getWallDirection(run);
     if (Math.abs(along.x * axis.y - along.y * axis.x) > CONTACT_EPSILON)
@@ -304,6 +299,22 @@ export function fixtureFitsCabinet(
     const footprint = getCabinetGeometry(run).corners;
     return corners.every((point) => pointInPolygon(point, footprint, true));
   });
+}
+
+export function fixtureFootprintsOverlap(
+  candidate: FreeFootprint,
+  other: FixtureFootprint,
+  host?: Wall,
+): boolean {
+  const frame = getFixtureGeometry(other, host);
+  if (!frame) return false;
+  const corners = fixtureCorners(frame, fixtureWidth(other), other.depth);
+  return overlapsFixtureFrame(
+    corners,
+    getFixtureGeometry(candidate),
+    candidate.width,
+    candidate.depth,
+  );
 }
 
 /** Use the space at either end or face when the usual copy gap is too large. */
@@ -709,6 +720,37 @@ function polygonInFixtureFrame(
   }));
 }
 
+function fixtureCorners(
+  { back, along, outward }: FixtureFrame,
+  width: number,
+  depth: number,
+) {
+  const half = width / 2;
+  return [
+    [-half, 0],
+    [half, 0],
+    [half, depth],
+    [-half, depth],
+  ].map(([x, y]) => ({
+    x: back.x + x * along.x + y * outward.x,
+    y: back.y + x * along.y + y * outward.y,
+  }));
+}
+
+function overlapsFixtureFrame(
+  polygon: readonly Point[],
+  frame: FixtureFrame,
+  width: number,
+  depth: number,
+): boolean {
+  const local = polygonInFixtureFrame(polygon, frame);
+  const left = clipPolygon(local, "x", -width / 2, 1);
+  const right = clipPolygon(left, "x", width / 2, -1);
+  const rear = clipPolygon(right, "y", 0, 1);
+  const overlap = clipPolygon(rear, "y", depth, -1);
+  return Math.abs(doubledArea(overlap)) > CONTACT_EPSILON;
+}
+
 export function getFixtureConflict(
   fixture: FixtureFootprint,
   wall: Wall | undefined,
@@ -738,17 +780,12 @@ export function getFixtureConflict(
     )
       return "door";
   }
-  for (const polygon of paintedWalls) {
-    const local = polygonInFixtureFrame(polygon, frame);
-    // Clip the painted polygon against the basin in its own coordinate
-    // system. An edge or point of contact has zero area after clipping.
-    const left = clipPolygon(local, "x", -width / 2, 1);
-    const right = clipPolygon(left, "x", width / 2, -1);
-    const rear = clipPolygon(right, "y", 0, 1);
-    const overlap = clipPolygon(rear, "y", fixture.depth, -1);
-    if (Math.abs(doubledArea(overlap)) > CONTACT_EPSILON) return "wall";
-  }
-  return null;
+  // An edge or point of contact has zero area after clipping.
+  return paintedWalls.some((polygon) =>
+    overlapsFixtureFrame(polygon, frame, width, fixture.depth),
+  )
+    ? "wall"
+    : null;
 }
 
 function clipPolygon(

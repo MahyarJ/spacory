@@ -5,6 +5,7 @@ import type { Plan } from "./schema";
 
 /** localStorage key under which the undo history is autosaved. */
 export const HISTORY_STORAGE_KEY = "spacory.history";
+export const FIXTURE_HISTORY_STORAGE_KEY = "spacory.history.fixtures";
 
 /** The live editor and PR previews share the autosave key and envelope. */
 const HISTORY_FORMAT = 3;
@@ -33,6 +34,55 @@ function asPatchList(value: unknown): Operation[][] {
   return value.every((step) => Array.isArray(step))
     ? (value as Operation[][])
     : [];
+}
+
+function hasLiveFixtures(plan: Pick<Plan, "fixtures"> | null): boolean {
+  if (!plan || typeof plan !== "object") return false;
+  const { fixtures } = plan;
+  return (
+    fixtures === undefined ||
+    (Array.isArray(fixtures) &&
+      fixtures.every(
+        (fixture) =>
+          fixture?.type === "sink" &&
+          "wallAttach" in fixture &&
+          typeof fixture.wallAttach?.wallId === "string",
+      ))
+  );
+}
+
+function touchesFixtures(path: unknown): boolean {
+  return (
+    path === "" ||
+    path === "/fixtures" ||
+    (typeof path === "string" && path.startsWith("/fixtures/"))
+  );
+}
+
+function canShareHistory({ present, past, future }: History): boolean {
+  if (!hasLiveFixtures(present)) return false;
+
+  // Replay only the fixture subtree. Whole-document patches still take effect,
+  // and a width/type/mount change is checked together with the rest of its step.
+  return [past, future].every((stack) => {
+    let plan: Pick<Plan, "fixtures"> =
+      present.fixtures === undefined ? {} : { fixtures: present.fixtures };
+    try {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        const patches = stack[i].filter(
+          (op) =>
+            touchesFixtures(op?.path) ||
+            (op && "from" in op && touchesFixtures(op.from)),
+        );
+        if (!patches.length) continue;
+        plan = applyPatch(plan, patches, true, false).newDocument;
+        if (!hasLiveFixtures(plan)) return false;
+      }
+    } catch {
+      return false;
+    }
+    return true;
+  });
 }
 
 function containsToilet(fixtures: unknown): boolean {
@@ -78,23 +128,10 @@ function migrateToiletStack(
   return migrated.reverse();
 }
 
-/**
- * Load the autosaved undo history from localStorage, or null if there is none
- * or it fails validation. `present` is validated via coercePlan, so a corrupt
- * or outdated payload is safely ignored (the app starts fresh). The patch
- * stacks are kept lazily — they're only applied (and thus checked) on undo/redo.
- */
-export function loadPersistedHistory(): History | null {
-  const storage = getStorage();
-  if (!storage) return null;
-  let text: string | null;
+function readStoredHistory(storage: Storage, key: string) {
   try {
-    text = storage.getItem(HISTORY_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-  if (!text) return null;
-  try {
+    const text = storage.getItem(key);
+    if (!text) return null;
     const raw = JSON.parse(text);
     if (
       raw?.format !== HISTORY_FORMAT &&
@@ -118,7 +155,12 @@ export function loadPersistedHistory(): History | null {
           ),
         ));
     const present = coercePlan(raw.present);
-    if (draftTimeline) return { present, past: [], future: [] };
+    const history: History = { present, past, future };
+    const source: History = { present: raw.present, past, future };
+    if (draftTimeline) {
+      history.past = [];
+      history.future = [];
+    }
     if (
       raw.format === HISTORY_FORMAT &&
       raw.toiletHistoryNormalized !== true &&
@@ -126,24 +168,51 @@ export function loadPersistedHistory(): History | null {
         past.some(patchRestoresToilet) ||
         future.some(patchRestoresToilet))
     ) {
-      return {
-        present,
-        past: migrateToiletStack(raw.present, present, past),
-        future: migrateToiletStack(raw.present, present, future),
-      };
+      history.past = migrateToiletStack(raw.present, present, past);
+      history.future = migrateToiletStack(raw.present, present, future);
     }
-    const history = { present, past, future };
-    if (raw.format === PREVIEW_HISTORY_FORMAT) {
-      try {
-        storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(history));
-      } catch {
-        // Keep the original autosave and both stacks if storage is unavailable.
-      }
-    }
-    return history;
+    return {
+      text,
+      history,
+      source: raw.format === 2 ? history : source,
+      format: raw.format,
+    };
   } catch {
     return null;
   }
+}
+
+/** Rehydrate the current draft and move any incompatible older preview save. */
+export function loadPersistedHistory(): History | null {
+  const storage = getStorage();
+  if (!storage) return null;
+  const isolated = readStoredHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
+  const shared = readStoredHistory(storage, HISTORY_STORAGE_KEY);
+  if (!shared) return isolated?.history ?? null;
+
+  if (!canShareHistory(shared.source)) {
+    const history = isolated?.history ?? shared.history;
+    try {
+      if (!isolated) {
+        storage.setItem(FIXTURE_HISTORY_STORAGE_KEY, serializeHistory(history));
+      }
+      if (storage.getItem(HISTORY_STORAGE_KEY) === shared.text)
+        storage.removeItem(HISTORY_STORAGE_KEY);
+    } catch {
+      // Keep the older save in place if its copy could not be stored.
+    }
+    return history;
+  }
+  if (isolated) return isolated.history;
+  if (shared.format === PREVIEW_HISTORY_FORMAT) {
+    try {
+      if (storage.getItem(HISTORY_STORAGE_KEY) === shared.text)
+        storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(shared.history));
+    } catch {
+      // The preview can still load format 4 if rewriting it fails.
+    }
+  }
+  return shared.history;
 }
 
 /**
@@ -154,8 +223,10 @@ export function loadPersistedHistory(): History | null {
 export function savePersistedHistory(history: History): void {
   const storage = getStorage();
   if (!storage) return;
-  const write = (h: History) =>
-    storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(h));
+  const key = canShareHistory(history)
+    ? HISTORY_STORAGE_KEY
+    : FIXTURE_HISTORY_STORAGE_KEY;
+  const write = (h: History) => storage.setItem(key, serializeHistory(h));
   try {
     write(history);
   } catch {
@@ -164,7 +235,18 @@ export function savePersistedHistory(history: History): void {
       write({ past: [], present: history.present, future: [] });
     } catch {
       // Storage genuinely unavailable — autosave is best-effort.
+      return;
     }
+  }
+  if (key === HISTORY_STORAGE_KEY)
+    removeHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
+}
+
+function removeHistory(storage: Storage, key: string) {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // ignore
   }
 }
 
@@ -172,9 +254,6 @@ export function savePersistedHistory(history: History): void {
 export function clearPersistedHistory(): void {
   const storage = getStorage();
   if (!storage) return;
-  try {
-    storage.removeItem(HISTORY_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  removeHistory(storage, HISTORY_STORAGE_KEY);
+  removeHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
 }

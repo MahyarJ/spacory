@@ -24,6 +24,8 @@ import {
   fixedToiletSize,
   fixtureConflictMessage,
   fixtureFitsCabinet,
+  fixtureFootprintsOverlap,
+  fixtureHost,
   fixtureMountEquals,
   fixtureWidth,
   getFixtureConflict,
@@ -2104,8 +2106,21 @@ export const useApp = create<AppState>((set, get) => ({
       if (wallAttach) candidate = { ...fixture, wallAttach };
     } else {
       const { along, outward } = getFixtureGeometry(fixture);
+      const cooktops =
+        fixture.type === "hob"
+          ? fixtures.filter(({ type }) => type === "hob")
+          : [];
+      const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
       const fits = (copy: FreeFixture) =>
-        (copy.type !== "hob" || fixtureFitsCabinet(copy, cabinets)) &&
+        (copy.type !== "hob" ||
+          (fixtureFitsCabinet(copy, cabinets) &&
+            !cooktops.some((other) =>
+              fixtureFootprintsOverlap(
+                copy,
+                other,
+                fixtureHost(other, wallsById),
+              ),
+            ))) &&
         !fixtureConflict(state.plan, copy, paintedWalls);
       const preferred = (
         [

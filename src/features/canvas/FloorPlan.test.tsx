@@ -537,7 +537,9 @@ describe("FloorPlan touch gestures", () => {
     });
     down(1, 100 + length - 10, 240);
     up(1, 100 + length - 10, 240);
-    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    fireEvent.click(duplicate);
+    fireEvent.click(duplicate);
     expect(useApp.getState().plan.fixtures).toEqual(
       positions.map((x) =>
         expect.objectContaining({
@@ -549,6 +551,51 @@ describe("FloorPlan touch gestures", () => {
       ),
     );
     expect(loadPersistedHistory()?.past).toHaveLength(positions.length);
+  });
+
+  it("tries the opposite direction when a preferred cooktop copy partially overlaps another cooktop", () => {
+    setupEditor({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 100, y: 210 },
+            b: { x: 450, y: 210 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+        fixtures: [
+          {
+            id: "source",
+            type: "hob",
+            width: 60,
+            depth: 52,
+            angle: 0,
+            back: { x: 250, y: 214 },
+          },
+          {
+            id: "other",
+            type: "hob",
+            width: 60,
+            depth: 52,
+            angle: Math.PI,
+            back: { x: 360, y: 266 },
+          },
+        ],
+      },
+    });
+    down(1, 250, 240);
+    up(1, 250, 240);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(useApp.getState().plan.fixtures?.[2]).toMatchObject({
+      type: "hob",
+      back: { x: 170, y: 214 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
   it("uses the Door icon's stroke width for all Fixtures icons", () => {

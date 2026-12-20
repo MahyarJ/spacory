@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commit, createHistory, type History, redo, undo } from "./history";
 import {
   clearPersistedHistory,
+  FIXTURE_HISTORY_STORAGE_KEY,
   HISTORY_STORAGE_KEY,
   loadPersistedHistory,
   savePersistedHistory,
 } from "./persistence";
 import {
   createInitialPlan,
+  type FreeFixture,
   type Plan,
   type Staircase,
   type StairFlight,
@@ -60,6 +62,15 @@ function sampleHistory(): History {
   };
 }
 
+const electrical: FreeFixture = {
+  id: "electrical",
+  type: "electrical",
+  width: 60,
+  depth: 60,
+  angle: 0,
+  back: { x: 150, y: 120 },
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -101,6 +112,81 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(shared.format).toBe(3);
     expect(shared.past).toEqual([undoPatch]);
     expect(shared.future).toEqual([redoPatch]);
+  });
+
+  it("keeps an undone electrical placement out of the live save and restores it in the fixture editor", () => {
+    const shared = sampleHistory();
+    savePersistedHistory(shared);
+    const liveSave = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const placed = commit(shared, {
+      ...shared.present,
+      fixtures: [electrical],
+    });
+    const undone = undo(placed);
+    expect(undone.present.fixtures).toBeUndefined();
+    savePersistedHistory(undone);
+
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+    expect(localStorage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).not.toBeNull();
+    const reloaded = loadPersistedHistory()!;
+    expect(reloaded.future).toEqual(undone.future);
+    expect(redo(reloaded).present.fixtures).toEqual([electrical]);
+    savePersistedHistory(createHistory(reloaded.present));
+    expect(localStorage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBeNull();
+    expect(loadPersistedHistory()?.future).toEqual([]);
+  });
+
+  it.each([
+    3, 4,
+  ])("moves a format %d autosave with preview-only Redo out of the shared key", (format) => {
+    const shared = sampleHistory();
+    const undone = undo(
+      commit(shared, { ...shared.present, fixtures: [electrical] }),
+    );
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format, ...undone }),
+    );
+    const reloaded = loadPersistedHistory()!;
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBeNull();
+    expect(reloaded.past).toEqual(undone.past);
+    expect(redo(reloaded).present.fixtures).toEqual([electrical]);
+    expect(loadPersistedHistory()?.future).toEqual(undone.future);
+  });
+
+  it("checks nested fixture edits in both history directions and shares wall-backed sink-only saves", () => {
+    const wallSink: WallFixture = {
+      id: "sink",
+      type: "sink",
+      depth: 60,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 75, length: 60 },
+    };
+    const independentSink = {
+      ...electrical,
+      id: wallSink.id,
+      type: wallSink.type,
+    };
+    const plan = { ...planNamed("Sink", 300), fixtures: [wallSink] };
+    const safe = commit(createHistory(plan), {
+      ...plan,
+      fixtures: [
+        { ...wallSink, wallAttach: { ...wallSink.wallAttach, offset: 95 } },
+      ],
+    });
+    savePersistedHistory(safe);
+    const shared = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(shared).not.toBeNull();
+    expect(loadPersistedHistory()?.past).toEqual(safe.past);
+
+    const detached = commit(safe, { ...plan, fixtures: [independentSink] });
+    for (const unsafe of [detached, undo(detached), commit(detached, plan)]) {
+      savePersistedHistory(unsafe);
+      expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(shared);
+      const restored = loadPersistedHistory();
+      expect(restored?.past).toEqual(unsafe.past);
+      expect(restored?.future).toEqual(unsafe.future);
+    }
   });
 
   it("restores fixed toilet geometry from preview data and its saved undo patches", () => {
