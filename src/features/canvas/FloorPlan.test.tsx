@@ -385,6 +385,108 @@ describe("FloorPlan touch gestures", () => {
   it.each([
     "mouse",
     "touch",
+  ])("confines cooktop drags to fitting cabinet runs with %s", (pointerType) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 550, 100, "wall")],
+      cabinets: [
+        {
+          id: "counter",
+          a: { x: 100, y: 200 },
+          b: { x: 300, y: 200 },
+          depth: 80,
+          side: 1,
+          upperCabinets: false,
+        },
+        {
+          id: "angled",
+          a: { x: 360, y: 300 },
+          b: { x: 520, y: 420 },
+          depth: 70,
+          side: 1,
+          upperCabinets: false,
+        },
+        {
+          id: "shallow",
+          a: { x: 350, y: 105 },
+          b: { x: 510, y: 105 },
+          depth: 40,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "hob" });
+    const state = useApp.getState;
+    const fixture = () => state().plan.fixtures?.[0];
+    const symbol = () => canvas.querySelector('[data-fixture="hob"]');
+    const pointer = { pointerType };
+    const steps = () => loadPersistedHistory()?.past.length;
+    down(1, 190, 240, pointer);
+    up(1, 190, 240, pointerType);
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    fireEvent.change(width, { target: { value: "76" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    const original = fixture();
+
+    down(1, 190, 240, pointer);
+    move(1, 110, 240, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(138 214) rotate(0)",
+    );
+    move(1, 90, 240, pointer);
+    expect(fixturePreview()).toBeNull();
+    expect(symbol()?.getAttribute("transform")).toBe(
+      "translate(190 214) rotate(0)",
+    );
+    up(1, 90, 240, pointerType);
+    expect(fixture()).toBe(original);
+    expect(steps()).toBe(2);
+
+    down(1, 190, 240, pointer);
+    move(1, 110, 240, pointer);
+    up(1, 110, 240, pointerType);
+    const slid = fixture();
+    expect(slid).toMatchObject({
+      id: original?.id,
+      back: { x: 138, y: 214 },
+      width: 76,
+      depth: 52,
+    });
+
+    down(1, 138, 240, pointer);
+    move(1, 425, 380, pointer);
+    const preview = fixturePreview()?.getAttribute("transform");
+    expect(Number(preview?.match(/rotate\(([^)]+)/)?.[1])).toBeCloseTo(36.87);
+    up(1, 425, 380, pointerType);
+    expect(symbol()?.getAttribute("transform")).toBe(preview);
+    const angled = fixture();
+    if (!angled || !("back" in angled))
+      throw new Error("Expected an independently stored cooktop");
+    expect(angled).toMatchObject({ id: original?.id, width: 76, depth: 52 });
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+
+    const { center } = getFixtureGeometry(angled);
+    for (const [x, y] of [
+      [420, 133],
+      [245, 128],
+    ]) {
+      down(1, center.x, center.y, pointer);
+      move(1, x, y, pointer);
+      expect(fixturePreview()).toBeNull();
+      up(1, x, y, pointerType);
+      expect(fixture()).toBe(angled);
+    }
+    expect(steps()).toBe(4);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(fixture()).toEqual(slid);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(fixture()).toEqual(angled);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
   ])("re-snaps an electrical unit from walls, open space, and cabinets with %s", (pointerType) => {
     const plan: Plan = {
       ...createInitialPlan(),

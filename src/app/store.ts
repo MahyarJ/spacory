@@ -22,6 +22,7 @@ import {
   fitFixtureSpan,
   fixedToiletSize,
   fixtureConflictMessage,
+  fixtureFitsCabinet,
   fixtureMountEquals,
   fixtureWidth,
   getFixtureConflict,
@@ -920,6 +921,11 @@ function moveFixtureSelectionInPlan(
       fixtures.push(fixture);
       continue;
     }
+    if (
+      candidate.type === "hob" &&
+      !fixtureFitsCabinet(candidate, plan.cabinets)
+    )
+      return { next: plan, conflict: "cabinet" };
     const conflict = fixtureConflict(plan, candidate, paintedWalls);
     if (conflict) return { next: plan, conflict };
     changed = true;
@@ -1355,15 +1361,18 @@ function translatePlanSelection(
   });
   const withWalls =
     nextWalls === plan.walls ? plan : { ...plan, walls: nextWalls };
-  const fixtureMove = moveFixtureSelectionInPlan(withWalls, moves ?? []);
+  const withDrawnGeometry = moveDrawnGeometry(withWalls, delta);
+  if (!withDrawnGeometry) return { next: state.plan };
+  const fixtureMove = moveFixtureSelectionInPlan(
+    withDrawnGeometry,
+    moves ?? [],
+  );
   if (fixtureMove.conflict)
     return { next: state.plan, conflict: fixtureMove.conflict };
-  const withDrawnGeometry = moveDrawnGeometry(fixtureMove.next, delta);
-  if (!withDrawnGeometry) return { next: state.plan };
-  if (!selectedLabels.size || !plan.labels) return { next: withDrawnGeometry };
+  if (!selectedLabels.size || !plan.labels) return { next: fixtureMove.next };
   return {
     next: {
-      ...withDrawnGeometry,
+      ...fixtureMove.next,
       labels: plan.labels.map((label) =>
         selectedLabels.has(label.id)
           ? {

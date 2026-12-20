@@ -1,4 +1,5 @@
 import {
+  type CabinetRun,
   type Fixture,
   type FixtureType,
   type FreeFixture,
@@ -14,6 +15,7 @@ import {
 import type { Bounds } from "./bounds";
 import { getCabinetGeometry } from "./cabinets";
 import { reconcileItemsToWalls } from "./itemGeometry";
+import { pointInPolygon } from "./polygon";
 import {
   getPointOnWall,
   getWallAngle,
@@ -44,7 +46,7 @@ export type FixtureMount = Pick<WallFixture, "wallAttach" | "side">;
 type WallFootprint = Omit<WallFixture, "id">;
 type FreeFootprint = Omit<FreeFixture, "id">;
 export type FixtureFootprint = WallFootprint | FreeFootprint;
-export type FixtureConflict = "door" | "wall" | "width";
+export type FixtureConflict = "cabinet" | "door" | "wall" | "width";
 export type FixtureMoveConflict = FixtureConflict | "alignment";
 
 export function fixtureWidth(fixture: FixtureFootprint): number {
@@ -101,6 +103,8 @@ export function reconcileFixtureMounts(walls: Wall[], fixtures: Fixture[]) {
 
 export function fixtureConflictMessage(conflict: FixtureConflict): string {
   switch (conflict) {
+    case "cabinet":
+      return "Move the cooktop within a cabinet run that fits it.";
     case "door":
       return "Choose a span or dimensions clear of the door swing.";
     case "wall":
@@ -247,27 +251,29 @@ function pickFixtureSnap(
   return mount ? { type, depth, ...mount } : null;
 }
 
-export function dragElectricalFixture(
+export function dragSnappingFixture(
   fixture: Fixture,
   wall: Wall | undefined,
   travel: Point,
   plan: Pick<Plan, "walls" | "cabinets">,
   minTargetSize: number,
 ): Fixture | null {
+  const { id, type, depth } = fixture;
+  if (type !== "electrical" && type !== "hob") return null;
   const frame = getFixtureGeometry(fixture, wall);
   if (!frame) return null;
-  const { id, depth } = fixture;
   const width = fixtureWidth(fixture);
   const center = { x: frame.center.x + travel.x, y: frame.center.y + travel.y };
-  const snap = pickFixtureSnap(center, "electrical", plan, minTargetSize, {
+  const snap = pickFixtureSnap(center, type, plan, minTargetSize, {
     width,
     depth,
   });
   if (snap) return { id, ...snap };
+  if (type === "hob") return null;
   return translateFreeFixture(
     {
       id,
-      type: "electrical",
+      type,
       width,
       depth,
       back: frame.back,
@@ -275,6 +281,29 @@ export function dragElectricalFixture(
     },
     travel,
   );
+}
+
+/** Check a translated footprint against cabinet geometry without changing its pose. */
+export function fixtureFitsCabinet(
+  fixture: FixtureFootprint,
+  cabinets: CabinetRun[] = [],
+): boolean {
+  if ("wallAttach" in fixture) return false;
+  const { back, along, outward } = getFixtureGeometry(fixture);
+  const edges = [-fixture.width / 2, fixture.width / 2];
+  const corners = edges.flatMap((x) =>
+    [0, fixture.depth].map((y) => ({
+      x: back.x + x * along.x + y * outward.x,
+      y: back.y + x * along.y + y * outward.y,
+    })),
+  );
+  return cabinets.some((run) => {
+    const axis = getWallDirection(run);
+    if (Math.abs(along.x * axis.y - along.y * axis.x) > CONTACT_EPSILON)
+      return false;
+    const footprint = getCabinetGeometry(run).corners;
+    return corners.every((point) => pointInPolygon(point, footprint, true));
+  });
 }
 
 /** Resolve the nearby wall face a drag is targeting. */

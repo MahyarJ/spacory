@@ -36,10 +36,11 @@ import {
   type WallEndpointRef,
 } from "@geometry/connectivity";
 import {
-  dragElectricalFixture,
   dragFixtureMount,
+  dragSnappingFixture,
   type FixtureFootprint,
   type FixtureMoveConflict,
+  fixtureFitsCabinet,
   fixtureHost,
   fixturesHaveDifferentWalls,
   getFixtureConflict,
@@ -853,9 +854,9 @@ export function FloorPlan() {
     if (
       drag.kind === "fixtures" &&
       group.length === 1 &&
-      drag.grabbed.type === "electrical"
+      (drag.grabbed.type === "electrical" || drag.grabbed.type === "hob")
     ) {
-      const fixture = dragElectricalFixture(
+      const fixture = dragSnappingFixture(
         drag.grabbed,
         fixtureHost(drag.grabbed, wallsById),
         travel,
@@ -2034,7 +2035,11 @@ export function FloorPlan() {
     ? (fixtureProposal.conflict ??
       fixturePreviews
         .map(({ footprint, wall }) =>
-          getFixtureConflict(footprint, wall, plan.items, paintedWalls),
+          !fixtureProposal.placement &&
+          footprint.type === "hob" &&
+          !fixtureFitsCabinet(footprint, plan.cabinets)
+            ? "cabinet"
+            : getFixtureConflict(footprint, wall, plan.items, paintedWalls),
         )
         .find((reason) => reason !== null))
     : null;
