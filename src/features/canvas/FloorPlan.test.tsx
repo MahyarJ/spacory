@@ -382,6 +382,90 @@ describe("FloorPlan touch gestures", () => {
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
+  it("keeps a wall and electrical unit at the drag origin while the target remains blocked", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        wall(100, 100, 100, 300, "moving"),
+        wall(320, 100, 320, 300, "stop"),
+      ],
+      fixtures: [
+        {
+          id: "unit",
+          type: "electrical",
+          back: { x: 220, y: 145 },
+          width: 60,
+          depth: 60,
+          angle: 0,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "select" });
+    const state = useApp.getState;
+    act(() => {
+      state().selectWall("moving");
+      state().selectFixture("unit", true);
+    });
+    down(1, 100, 200);
+    move(1, 220, 200);
+    expect(state().plan).toBe(plan);
+    move(1, 200, 200);
+    expect(state().plan).toBe(plan);
+    up(1, 200, 200);
+    expect(state().plan).toBe(plan);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 100, 200);
+    move(1, 220, 200);
+    move(1, 200, 200);
+    move(1, 140, 200);
+    expect(state().plan.walls[0].a.x).toBe(140);
+    expect(state().plan.fixtures?.[0]).toMatchObject({
+      back: { x: 260, y: 145 },
+    });
+    up(1, 140, 200);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(state().plan.walls).toEqual(plan.walls);
+    expect(state().plan.fixtures).toEqual(plan.fixtures);
+  });
+
+  it("duplicates a cooktop toward the inside of its cabinet when the forward copy would be outside", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      cabinets: [
+        {
+          id: "island",
+          a: { x: 100, y: 210 },
+          b: { x: 300, y: 210 },
+          depth: 70,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "hob" });
+    down(1, 265, 245);
+    up(1, 265, 245);
+    const state = useApp.getState;
+    const original = state().plan.fixtures?.[0];
+    expect(original).toMatchObject({ back: { x: 265, y: 219 } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const [existing, copy] = state().plan.fixtures ?? [];
+    expect(existing).toEqual(original);
+    expect(copy).toMatchObject({
+      type: "hob",
+      back: { x: 185, y: 219 },
+      width: 60,
+      depth: 52,
+      angle: 0,
+    });
+    expect(copy.id).not.toBe(original?.id);
+    expect(state().selectedFixtures).toEqual(new Set([copy.id]));
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
   it("uses the Door icon's stroke width for all Fixtures icons", () => {
     setupEditor();
     const door = openToolMenu("Openings", "Door");

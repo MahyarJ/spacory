@@ -1,12 +1,13 @@
-import type { Operation } from "fast-json-patch";
+import { applyPatch, compare, type Operation } from "fast-json-patch";
 import type { History } from "./history";
 import { coercePlan } from "./io";
+import type { Plan } from "./schema";
 
 /** localStorage key under which the undo history is autosaved. */
 export const HISTORY_STORAGE_KEY = "spacory.history";
 
 /** Bump if the persisted envelope shape changes incompatibly. */
-const HISTORY_FORMAT = 3;
+const HISTORY_FORMAT = 4;
 
 function getStorage(): Storage | null {
   try {
@@ -23,6 +24,49 @@ function asPatchList(value: unknown): Operation[][] {
   return value.every((step) => Array.isArray(step))
     ? (value as Operation[][])
     : [];
+}
+
+function containsToilet(fixtures: unknown): boolean {
+  const entries = Array.isArray(fixtures) ? fixtures : [fixtures];
+  return entries.some((entry) => entry?.type === "toilet");
+}
+
+function patchRestoresToilet(patch: Operation[]): boolean {
+  return patch.some((op) => {
+    if (!op || typeof op.path !== "string" || !("value" in op)) return false;
+    if (op.path === "" && op.value && typeof op.value === "object")
+      return "fixtures" in op.value && containsToilet(op.value.fixtures);
+    if (op.path !== "/fixtures" && !op.path.startsWith("/fixtures/"))
+      return false;
+    return (
+      containsToilet(op.value) ||
+      (op.path.endsWith("/type") && op.value === "toilet")
+    );
+  });
+}
+
+function migrateToiletStack(
+  original: Plan,
+  normalized: Plan,
+  stack: Operation[][],
+): Operation[][] {
+  const migrated: Operation[][] = [];
+  // Replay from the saved plan first. Offset-only patches refer to the
+  // original width, so applying them to a normalized toilet shifts its center.
+  for (let i = stack.length - 1; i >= 0; i--) {
+    try {
+      original = applyPatch(original, stack[i], true, false).newDocument;
+      const next = coercePlan(original);
+      if (typeof original.meta?.updatedAt === "string")
+        next.meta.updatedAt = original.meta.updatedAt;
+      migrated.push(compare(normalized, next));
+      normalized = next;
+    } catch {
+      // Older steps in this direction depend on the failed patch.
+      break;
+    }
+  }
+  return migrated.reverse();
 }
 
 /**
@@ -43,7 +87,12 @@ export function loadPersistedHistory(): History | null {
   if (!text) return null;
   try {
     const raw = JSON.parse(text);
-    if (raw?.format !== HISTORY_FORMAT && raw?.format !== 2) return null;
+    if (
+      raw?.format !== HISTORY_FORMAT &&
+      raw?.format !== 3 &&
+      raw?.format !== 2
+    )
+      return null;
     const past = asPatchList(raw.past);
     const future = asPatchList(raw.future);
     // An old draft's fixture patches refer to free-standing geometry. Loading
@@ -59,11 +108,21 @@ export function loadPersistedHistory(): History | null {
               (op.path === "/fixtures" || op.path.startsWith("/fixtures/")),
           ),
         ));
-    return {
-      present: coercePlan(raw.present),
-      past: draftTimeline ? [] : past,
-      future: draftTimeline ? [] : future,
-    };
+    const present = coercePlan(raw.present);
+    if (draftTimeline) return { present, past: [], future: [] };
+    if (
+      raw.format === 3 &&
+      (containsToilet(raw.present.fixtures) ||
+        past.some(patchRestoresToilet) ||
+        future.some(patchRestoresToilet))
+    ) {
+      return {
+        present,
+        past: migrateToiletStack(raw.present, present, past),
+        future: migrateToiletStack(raw.present, present, future),
+      };
+    }
+    return { present, past, future };
   } catch {
     return null;
   }

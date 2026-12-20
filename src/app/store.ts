@@ -114,6 +114,7 @@ import {
   isWallOnlySelection,
   type LabelMove,
   selectionCount,
+  selectionUsesDragOrigin,
   translateLabelSelection,
 } from "./selection";
 import {
@@ -2083,7 +2084,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   duplicateFixture: (id) => {
     const state = get();
-    const { fixtures, items, meta, walls } = history.present;
+    const { fixtures, items, meta, walls, cabinets } = history.present;
     const fixture = fixtures?.find((item) => item.id === id);
     if (state.liveDragItems || !fixtures || !fixture) return;
     const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
@@ -2117,7 +2118,11 @@ export const useApp = create<AppState>((set, get) => ({
             });
           }),
         )
-        .find((copy) => !fixtureConflict(state.plan, copy, paintedWalls));
+        .find(
+          (copy) =>
+            (copy.type !== "hob" || fixtureFitsCabinet(copy, cabinets)) &&
+            !fixtureConflict(state.plan, copy, paintedWalls),
+        );
     }
     if (!candidate) return;
     const copy = { ...candidate, id: newPlanId(state.plan, "fixture") };
@@ -2697,20 +2702,11 @@ export const useApp = create<AppState>((set, get) => ({
   },
   translateSelectionLive: (dx, dy) => {
     const state = get();
-    const {
-      plan,
-      liveDragItems,
-      selectedOutlines,
-      selectedStairs,
-      selectedCabinets,
-    } = state;
-    // Groups with free geometry use the total displacement from the start of the drag,
-    // so a clamped move or a return to the start doesn't compound the preview.
+    const { plan, liveDragItems, selectedCabinets } = state;
+    // Apply each proposal to the grab-time plan so a rejected tick cannot
+    // change the origin of the next one.
     const from =
-      liveDragItems &&
-      (selectedOutlines.size || selectedStairs.size || selectedCabinets.size)
-        ? history.present
-        : plan;
+      liveDragItems && selectionUsesDragOrigin(state) ? history.present : plan;
     const { next } = translatePlanSelection({ ...state, plan: from }, dx, dy);
     if (next === plan) return;
     if (selectedCabinets.size) {

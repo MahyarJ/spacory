@@ -12,6 +12,7 @@ import {
   getFixtureLabelSelection,
   type LabelMove,
   selectionCount,
+  selectionUsesDragOrigin,
   translateLabelSelection,
 } from "@app/selection";
 import { useApp } from "@app/store";
@@ -496,7 +497,8 @@ export function FloorPlan() {
           state.outlineDraft !== previous.outlineDraft ||
           state.selectedOutlines !== previous.selectedOutlines ||
           state.selectedStairs !== previous.selectedStairs ||
-          state.selectedCabinets !== previous.selectedCabinets
+          state.selectedCabinets !== previous.selectedCabinets ||
+          state.selectedFixtures !== previous.selectedFixtures
         ) {
           if (outlinePressRef.current) clearOutlinePress();
           cancelDrawnSelectionDrag();
@@ -785,10 +787,7 @@ export function FloorPlan() {
       applied: { x: 0, y: 0 },
       snap,
       threshold,
-      usesTotalDisplacement:
-        state.selectedOutlines.size > 0 ||
-        state.selectedStairs.size > 0 ||
-        state.selectedCabinets.size > 0,
+      usesTotalDisplacement: selectionUsesDragOrigin(state),
     };
     state.beginLiveDrag();
   };

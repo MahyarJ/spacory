@@ -99,13 +99,93 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
       wallAttach: { ...legacy.wallAttach, offset: 75, length: 90 },
     };
     const first = commit(createHistory(plan), { ...plan, fixtures: [legacy] });
-    savePersistedHistory(commit(first, { ...plan, fixtures: [edited] }));
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({
+        format: 3,
+        ...commit(first, { ...plan, fixtures: [edited] }),
+      }),
+    );
 
     const restored = loadPersistedHistory()!;
     expect(restored.present.fixtures).toEqual([fixed]);
     const previous = undo(restored);
     expect(previous.present.fixtures).toEqual([fixed]);
     expect(redo(previous).present.fixtures).toEqual([fixed]);
+  });
+
+  it("preserves toilet centers in both directions across a preview autosave reload", () => {
+    const plan = planNamed("Bathroom", 300);
+    const toilet: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 80,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 115, length: 70 },
+    };
+    const present = { ...plan, fixtures: [toilet] };
+    const moveTo = (offset: number): Operation[] => [
+      { op: "replace", path: "/fixtures/0/wallAttach/offset", value: offset },
+    ];
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({
+        format: 3,
+        present,
+        past: [moveTo(85)],
+        future: [moveTo(145)],
+      }),
+    );
+
+    const restored = loadPersistedHistory()!;
+    const fixedAt = (offset: number) => [
+      {
+        ...toilet,
+        depth: 70,
+        wallAttach: { ...toilet.wallAttach, offset, length: 40 },
+      },
+    ];
+    expect(restored.present.fixtures).toEqual(fixedAt(130));
+    const undone = undo(restored);
+    expect(undone.present.fixtures).toEqual(fixedAt(100));
+    savePersistedHistory(undone);
+    const reloaded = loadPersistedHistory()!;
+    expect(redo(reloaded).present.fixtures).toEqual(fixedAt(130));
+    expect(redo(redo(reloaded)).present.fixtures).toEqual(fixedAt(160));
+  });
+
+  it("migrates a deleted toilet and its earlier moves even when the current plan has none", () => {
+    const plan = planNamed("Bathroom", 300);
+    const toilet: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 80,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 85, length: 70 },
+    };
+    const placed = commit(createHistory(plan), { ...plan, fixtures: [toilet] });
+    const moved = commit(placed, {
+      ...plan,
+      fixtures: [
+        { ...toilet, wallAttach: { ...toilet.wallAttach, offset: 115 } },
+      ],
+    });
+    const deleted = commit(moved, { ...plan, fixtures: [] });
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 3, ...deleted }),
+    );
+    const restored = loadPersistedHistory()!;
+    const beforeDelete = undo(restored);
+    expect(beforeDelete.present.fixtures?.[0]).toMatchObject({
+      depth: 70,
+      wallAttach: { offset: 130, length: 40 },
+    });
+    expect(undo(beforeDelete).present.fixtures?.[0]).toMatchObject({
+      depth: 70,
+      wallAttach: { offset: 100, length: 40 },
+    });
+    expect(redo(beforeDelete).present.fixtures).toEqual([]);
   });
 
   it.each([
