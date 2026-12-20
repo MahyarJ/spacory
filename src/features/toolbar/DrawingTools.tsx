@@ -45,7 +45,7 @@ const openingTools: ToolFamily = [
   { tool: "window", label: "Window", icon: Grid2x2 },
 ];
 
-const objectTools: ToolFamily = [
+const fixtureTools: ToolFamily = [
   {
     tool: "sink",
     label: FIXTURES.sink.label,
@@ -135,7 +135,7 @@ export function DrawingTools() {
 
             <ToolPicker label="Structure" tools={structureTools} />
             <ToolPicker label="Openings" tools={openingTools} />
-            <ToolPicker label="Objects" tools={objectTools} />
+            <ToolPicker label="Fixtures" tools={fixtureTools} />
 
             <ToolButton tool="label" label="Label" icon={Type} />
           </FloatingBar>

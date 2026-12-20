@@ -18,7 +18,7 @@ connected room structures.
   **Settings**.
 
 - **Drawing tools** — open **Structure** for Wall, Outline, and Stairs,
-  **Openings** for Door and Window, or **Objects** for Sink, Cabinets, Toilet,
+  **Openings** for Door and Window, or **Fixtures** for Sink, Cabinets, Toilet,
   Shower, Cooktop, and Electrical unit.
   The icon next to each menu activates its last-chosen tool.
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and

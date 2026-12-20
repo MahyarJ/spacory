@@ -41,7 +41,7 @@ describe("App shell", () => {
       "Door",
       "Openings",
       "Sink",
-      "Objects",
+      "Fixtures",
     ]) {
       expect(tools.getByRole("button", { name })).toBeTruthy();
     }
@@ -85,7 +85,8 @@ describe("App shell", () => {
     render(<App />);
 
     const sink = screen.getByRole("button", { name: "Sink" });
-    const objects = screen.getByRole("button", { name: "Objects" });
+    const fixtures = screen.getByRole("button", { name: "Fixtures" });
+    expect(fixtures.getAttribute("title")).toBe("Fixtures");
     fireEvent.click(sink);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
@@ -93,8 +94,9 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     expect(sink.getAttribute("aria-pressed")).toBe("false");
-    objects.focus();
-    fireEvent.keyDown(objects, { key: "ArrowDown" });
+    fixtures.focus();
+    fireEvent.keyDown(fixtures, { key: "ArrowDown" });
+    expect(screen.getByRole("menu", { name: "Fixtures" })).toBeTruthy();
     const option = screen.getByRole("menuitemradio", {
       name: "Sink",
       checked: true,
@@ -102,7 +104,7 @@ describe("App shell", () => {
     expect(document.activeElement).toBe(option);
     expect(useApp.getState().tool).toBe("select");
     fireEvent.click(option);
-    expect(document.activeElement).toBe(objects);
+    expect(document.activeElement).toBe(fixtures);
     expect(useApp.getState().tool).toBe("sink");
     expect(sink.getAttribute("aria-pressed")).toBe("true");
   });

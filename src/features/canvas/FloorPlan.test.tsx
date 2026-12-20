@@ -104,7 +104,7 @@ function openToolMenu(family: string, name: string) {
 }
 
 function openSinkMenu() {
-  return openToolMenu("Objects", "Sink");
+  return openToolMenu("Fixtures", "Sink");
 }
 
 /**
@@ -382,13 +382,13 @@ describe("FloorPlan touch gestures", () => {
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
-  it("uses the Door icon's stroke width for all Objects icons", () => {
+  it("uses the Door icon's stroke width for all Fixtures icons", () => {
     setupEditor();
     const door = openToolMenu("Openings", "Door");
     const stroke = door.querySelector("svg")?.getAttribute("stroke-width");
     expect(stroke).toBeTruthy();
     fireEvent.click(door);
-    openToolMenu("Objects", "Sink");
+    openToolMenu("Fixtures", "Sink");
     const objects = screen.getAllByRole("menuitemradio");
     expect(objects).toHaveLength(6);
     for (const object of objects) {
@@ -625,7 +625,7 @@ describe("FloorPlan touch gestures", () => {
       },
     });
     const fixtures = () => useApp.getState().plan.fixtures;
-    fireEvent.click(openToolMenu("Objects", "Toilet"));
+    fireEvent.click(openToolMenu("Fixtures", "Toilet"));
     down(1, 145, 137);
     up(1, 145, 137);
     expect(fixtures()?.[0]).toMatchObject({
@@ -666,7 +666,7 @@ describe("FloorPlan touch gestures", () => {
         walls: [wall(40, 100, 550, 100, "host")],
       },
     });
-    const showerTool = openToolMenu("Objects", "Shower");
+    const showerTool = openToolMenu("Fixtures", "Shower");
     const icon = showerTool.querySelector("svg");
     expect(
       Array.from(icon?.children ?? [], (shape) => shape.localName),
@@ -809,7 +809,7 @@ describe("FloorPlan touch gestures", () => {
         ],
       },
     });
-    fireEvent.click(openToolMenu("Objects", "Cooktop"));
+    fireEvent.click(openToolMenu("Fixtures", "Cooktop"));
     down(1, 100, 250);
     expect(fixturePreview()).toBeNull();
     move(1, 250, 245);
@@ -982,7 +982,7 @@ describe("FloorPlan touch gestures", () => {
     const proposedFace = () => canvas.querySelector("[data-cabinet-face]");
     const options = { pointerType };
 
-    fireEvent.click(openToolMenu("Objects", "Cabinets"));
+    fireEvent.click(openToolMenu("Fixtures", "Cabinets"));
     tap(100, 7);
     down(1, 299, 7, options);
     move(1, 403, 7, options);
