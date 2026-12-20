@@ -6,6 +6,7 @@ import {
   FIXTURE_HISTORY_STORAGE_KEY,
   HISTORY_STORAGE_KEY,
   loadPersistedHistory,
+  PREVIEW_FIXTURE_HISTORY_STORAGE_KEY,
   savePersistedHistory,
 } from "./persistence";
 import {
@@ -134,6 +135,88 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     savePersistedHistory(createHistory(reloaded.present));
     expect(localStorage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBeNull();
     expect(loadPersistedHistory()?.future).toEqual([]);
+  });
+
+  it("keeps later live edits across the upgrade while a preview can resume its fixture draft", () => {
+    const shared = sampleHistory();
+    savePersistedHistory(shared);
+    vi.stubGlobal("location", { pathname: "/spacory/preview/pr-170/" });
+    const draft = undo(
+      commit(shared, { ...shared.present, fixtures: [electrical] }),
+    );
+    savePersistedHistory(draft);
+    const isolated = localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY);
+    expect(isolated).not.toBeNull();
+    vi.stubGlobal("location", { pathname: "/spacory/" });
+    const liveEdit = commit(shared, planNamed("Extended live wall", 460));
+    // The deployed live editor writes format 3 without preview metadata.
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 3, ...liveEdit }),
+    );
+    const live = loadPersistedHistory()!;
+    expect(live.present.walls[0].b.x).toBe(460);
+    savePersistedHistory(
+      commit(live, {
+        ...live.present,
+        meta: { ...live.present.meta, name: "Renamed live plan" },
+      }),
+    );
+    const liveSave = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY)).toBe(
+      isolated,
+    );
+
+    vi.stubGlobal("location", { pathname: "/spacory/preview/pr-170/" });
+    const resumed = loadPersistedHistory()!;
+    expect(redo(resumed).present.fixtures).toEqual([electrical]);
+    savePersistedHistory(
+      commit(resumed, {
+        ...resumed.present,
+        meta: { ...resumed.present.meta, name: "Renamed preview plan" },
+      }),
+    );
+    expect(loadPersistedHistory()?.present.meta.name).toBe(
+      "Renamed preview plan",
+    );
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+    clearPersistedHistory();
+    expect(
+      localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY),
+    ).toBeNull();
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+  });
+
+  it("honors a committed shared save when deleting the replaced fixture history is interrupted", () => {
+    const storage = makeStorage();
+    vi.stubGlobal("localStorage", storage);
+    const removeItem = vi.spyOn(storage, "removeItem");
+    const isolated = createHistory({
+      ...planNamed("Earlier fixture plan", 200),
+      fixtures: [electrical],
+    });
+    savePersistedHistory(isolated);
+    const stale = storage.getItem(FIXTURE_HISTORY_STORAGE_KEY);
+    expect(stale).not.toBeNull();
+    removeItem.mockImplementation(() => {
+      throw new Error("Interrupted after writing");
+    });
+
+    const replacement = createHistory(planNamed("Replacement", 410));
+    savePersistedHistory(replacement);
+    expect(storage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBe(stale);
+    const restored = loadPersistedHistory()!;
+    expect(restored.present.walls[0].b.x).toBe(410);
+    expect(restored.present.fixtures).toBeUndefined();
+    expect(storage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBe(stale);
+
+    const newerDraft = commit(restored, {
+      ...restored.present,
+      fixtures: [electrical],
+    });
+    savePersistedHistory(newerDraft);
+    expect(loadPersistedHistory()?.present.fixtures).toEqual([electrical]);
+    expect(loadPersistedHistory()?.present.walls[0].b.x).toBe(410);
   });
 
   it.each([

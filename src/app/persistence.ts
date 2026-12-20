@@ -1,20 +1,48 @@
 import { applyPatch, compare, type Operation } from "fast-json-patch";
+import { uid } from "../util/uid";
 import type { History } from "./history";
 import { coercePlan } from "./io";
 import type { Plan } from "./schema";
 
 /** localStorage key under which the undo history is autosaved. */
 export const HISTORY_STORAGE_KEY = "spacory.history";
-export const FIXTURE_HISTORY_STORAGE_KEY = "spacory.history.fixtures";
+export const FIXTURE_HISTORY_STORAGE_KEY = "spacory.history.fixtures.live";
+export const PREVIEW_FIXTURE_HISTORY_STORAGE_KEY = "spacory.history.fixtures";
 
 /** The live editor and PR previews share the autosave key and envelope. */
 const HISTORY_FORMAT = 3;
 const PREVIEW_HISTORY_FORMAT = 4;
 
-function serializeHistory(history: History): string {
+type FixtureSave = { key: string; revision: string | null };
+type HistoryMetadata = {
+  fixtureRevision?: string;
+  replacedFixtureSave?: FixtureSave;
+};
+
+function isPreviewEditor(): boolean {
+  return /(?:^|\/)preview\/pr-\d+(?:\/|$)/.test(
+    globalThis.location?.pathname ?? "",
+  );
+}
+
+function fixtureHistoryKey(preview: boolean): string {
+  return preview
+    ? PREVIEW_FIXTURE_HISTORY_STORAGE_KEY
+    : FIXTURE_HISTORY_STORAGE_KEY;
+}
+
+function fixtureRevision(): string {
+  return globalThis.crypto?.randomUUID?.() ?? uid("save");
+}
+
+function serializeHistory(
+  history: History,
+  metadata: HistoryMetadata = {},
+): string {
   return JSON.stringify({
     format: HISTORY_FORMAT,
     toiletHistoryNormalized: true,
+    ...metadata,
     ...history,
   });
 }
@@ -128,7 +156,7 @@ function migrateToiletStack(
   return migrated.reverse();
 }
 
-function readStoredHistory(storage: Storage, key: string) {
+function readHistoryEnvelope(storage: Storage, key: string) {
   try {
     const text = storage.getItem(key);
     if (!text) return null;
@@ -139,6 +167,24 @@ function readStoredHistory(storage: Storage, key: string) {
       raw?.format !== 2
     )
       return null;
+    return {
+      text,
+      raw,
+      format: raw.format,
+      fixtureRevision:
+        typeof raw.fixtureRevision === "string" ? raw.fixtureRevision : null,
+      replacedFixtureSave: raw.replacedFixtureSave as FixtureSave | undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredHistory(storage: Storage, key: string) {
+  const envelope = readHistoryEnvelope(storage, key);
+  if (!envelope) return null;
+  const { raw, ...metadata } = envelope;
+  try {
     const past = asPatchList(raw.past);
     const future = asPatchList(raw.future);
     // An old draft's fixture patches refer to free-standing geometry. Loading
@@ -172,10 +218,9 @@ function readStoredHistory(storage: Storage, key: string) {
       history.future = migrateToiletStack(raw.present, present, future);
     }
     return {
-      text,
+      ...metadata,
       history,
       source: raw.format === 2 ? history : source,
-      format: raw.format,
     };
   } catch {
     return null;
@@ -186,7 +231,8 @@ function readStoredHistory(storage: Storage, key: string) {
 export function loadPersistedHistory(): History | null {
   const storage = getStorage();
   if (!storage) return null;
-  const isolated = readStoredHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
+  const key = fixtureHistoryKey(isPreviewEditor());
+  const isolated = readStoredHistory(storage, key);
   const shared = readStoredHistory(storage, HISTORY_STORAGE_KEY);
   if (!shared) return isolated?.history ?? null;
 
@@ -194,7 +240,10 @@ export function loadPersistedHistory(): History | null {
     const history = isolated?.history ?? shared.history;
     try {
       if (!isolated) {
-        storage.setItem(FIXTURE_HISTORY_STORAGE_KEY, serializeHistory(history));
+        storage.setItem(
+          key,
+          serializeHistory(history, { fixtureRevision: fixtureRevision() }),
+        );
       }
       if (storage.getItem(HISTORY_STORAGE_KEY) === shared.text)
         storage.removeItem(HISTORY_STORAGE_KEY);
@@ -203,11 +252,23 @@ export function loadPersistedHistory(): History | null {
     }
     return history;
   }
-  if (isolated) return isolated.history;
+  if (isolated) {
+    const replaced = shared.replacedFixtureSave;
+    if (replaced?.key !== key || replaced.revision !== isolated.fixtureRevision)
+      return isolated.history;
+    // The shared write committed the replacement even if deleting the old
+    // fixture save was interrupted.
+    removeHistory(storage, key, isolated.text);
+  }
   if (shared.format === PREVIEW_HISTORY_FORMAT) {
     try {
       if (storage.getItem(HISTORY_STORAGE_KEY) === shared.text)
-        storage.setItem(HISTORY_STORAGE_KEY, serializeHistory(shared.history));
+        storage.setItem(
+          HISTORY_STORAGE_KEY,
+          serializeHistory(shared.history, {
+            replacedFixtureSave: shared.replacedFixtureSave,
+          }),
+        );
     } catch {
       // The preview can still load format 4 if rewriting it fails.
     }
@@ -223,10 +284,33 @@ export function loadPersistedHistory(): History | null {
 export function savePersistedHistory(history: History): void {
   const storage = getStorage();
   if (!storage) return;
-  const key = canShareHistory(history)
-    ? HISTORY_STORAGE_KEY
-    : FIXTURE_HISTORY_STORAGE_KEY;
-  const write = (h: History) => storage.setItem(key, serializeHistory(h));
+  const preview = isPreviewEditor();
+  const isolatedKey = fixtureHistoryKey(preview);
+  const isolated = readHistoryEnvelope(storage, isolatedKey);
+  // After a preview branches off, keep its edits separate even if its fixture
+  // history later becomes compatible. The live editor may have since advanced.
+  const share = !(preview && isolated) && canShareHistory(history);
+  const key = share ? HISTORY_STORAGE_KEY : isolatedKey;
+  const previousReplacement =
+    share &&
+    !isolated &&
+    readHistoryEnvelope(storage, fixtureHistoryKey(!preview))
+      ? readHistoryEnvelope(storage, HISTORY_STORAGE_KEY)?.replacedFixtureSave
+      : undefined;
+  const metadata: HistoryMetadata = share
+    ? isolated
+      ? {
+          replacedFixtureSave: {
+            key: isolatedKey,
+            revision: isolated.fixtureRevision,
+          },
+        }
+      : {
+          replacedFixtureSave: previousReplacement,
+        }
+    : { fixtureRevision: fixtureRevision() };
+  const write = (h: History) =>
+    storage.setItem(key, serializeHistory(h, metadata));
   try {
     write(history);
   } catch {
@@ -238,13 +322,13 @@ export function savePersistedHistory(history: History): void {
       return;
     }
   }
-  if (key === HISTORY_STORAGE_KEY)
-    removeHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
+  if (share && isolated) removeHistory(storage, isolatedKey, isolated.text);
 }
 
-function removeHistory(storage: Storage, key: string) {
+function removeHistory(storage: Storage, key: string, expected?: string) {
   try {
-    storage.removeItem(key);
+    if (expected === undefined || storage.getItem(key) === expected)
+      storage.removeItem(key);
   } catch {
     // ignore
   }
@@ -254,6 +338,10 @@ function removeHistory(storage: Storage, key: string) {
 export function clearPersistedHistory(): void {
   const storage = getStorage();
   if (!storage) return;
-  removeHistory(storage, HISTORY_STORAGE_KEY);
-  removeHistory(storage, FIXTURE_HISTORY_STORAGE_KEY);
+  const preview = isPreviewEditor();
+  const key = fixtureHistoryKey(preview);
+  if (!preview || !readHistoryEnvelope(storage, key)) {
+    removeHistory(storage, HISTORY_STORAGE_KEY);
+  }
+  removeHistory(storage, key);
 }
