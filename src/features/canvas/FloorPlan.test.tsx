@@ -770,6 +770,7 @@ describe("FloorPlan touch gestures", () => {
       );
     expect(enclosureSwitch()).toHaveProperty("checked", false);
     expect(slab()).toBeNull();
+    expect(canvas.querySelector('[data-fixture="shower"] circle')).toBeNull();
     expect(footprint()?.getAttribute("height")).toBe("90");
     const open = state().plan.fixtures?.[0];
 
@@ -783,6 +784,7 @@ describe("FloorPlan touch gestures", () => {
     fireEvent.click(enclosureSwitch());
     expect(enclosureSwitch()).toHaveProperty("checked", true);
     expect(slab()?.getAttribute("height")).toBe("90");
+    expect(canvas.querySelector('[data-fixture="shower"] circle')).toBeNull();
     const enclosed = { ...open, enclosure: true };
     expect(state().plan.fixtures).toEqual([enclosed]);
     expect(loadPersistedHistory()?.past).toHaveLength(2);

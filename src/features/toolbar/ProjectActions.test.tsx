@@ -486,7 +486,6 @@ describe("ProjectActions — Export menu", () => {
       ["sink", "rect, circle, path"],
       ["hob", "circle"],
       ["toilet", "rect, ellipse, path"],
-      ["shower", "rect, circle, path"],
       ["electrical", "rect, path"],
     ]) {
       const fixture = svg.querySelector(`[data-fixture="${type}"]`);
@@ -498,7 +497,15 @@ describe("ProjectActions — Export menu", () => {
       svg.querySelector('[data-fixture="hob"]')?.querySelectorAll("circle"),
     ).toHaveLength(4);
     const [open, enclosed] = svg.querySelectorAll('[data-fixture="shower"]');
-    expect(open?.querySelector("rect")).toBeNull();
+    expect(Array.from(open.children, (shape) => shape.localName)).toEqual([
+      "path",
+    ]);
+    expect(Array.from(enclosed.children, (shape) => shape.localName)).toEqual([
+      "rect",
+      "path",
+    ]);
+    expect(open.getAttribute("fill")).toBe("none");
+    expect(enclosed.getAttribute("fill")).toBe("none");
     expect(enclosed?.querySelector("rect")?.getAttribute("height")).toBe("90");
     expect(open?.querySelector("path")?.getAttribute("d")).toBe(
       enclosed?.querySelector("path")?.getAttribute("d"),
