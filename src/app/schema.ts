@@ -122,6 +122,8 @@ interface FixtureBase {
   id: string;
   type: FixtureType;
   depth: number;
+  /** Show the shower enclosure. An omitted setting leaves it open. */
+  enclosure?: boolean;
 }
 
 export interface WallFixture extends FixtureBase {

@@ -127,7 +127,7 @@ export function HintBar() {
   } else if (tool === "toilet" || tool === "shower") {
     text = <span>Click or tap near a wall face to place the fixture.</span>;
   } else if (tool === "hob") {
-    text = <span>Click or tap inside a cabinet run to place the hob.</span>;
+    text = <span>Click or tap inside a cabinet run to place the cooktop.</span>;
   } else if (tool === "electrical") {
     text = (
       <span>

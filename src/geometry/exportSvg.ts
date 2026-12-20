@@ -205,6 +205,7 @@ export function buildExportSvg(
         fixture.type,
         fixtureWidth(fixture),
         fixture.depth,
+        fixture.enclosure,
       )
         .map(({ tag, attrs }) => {
           const attributes = Object.entries(attrs)

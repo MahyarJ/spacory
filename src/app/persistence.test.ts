@@ -12,6 +12,7 @@ import {
   type Plan,
   type Staircase,
   type StairFlight,
+  type WallFixture,
 } from "./schema";
 
 /** Minimal in-memory localStorage stand-in for the node test environment. */
@@ -76,6 +77,35 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.present.walls).toEqual(sampleHistory().present.walls);
     expect(loaded?.past).toEqual([undoPatch]);
     expect(loaded?.future).toEqual([redoPatch]);
+  });
+
+  it("restores fixed toilet geometry from preview data and its saved undo patches", () => {
+    const plan = planNamed("Bathroom", 300);
+    const fixed: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 70,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 100, length: 40 },
+    };
+    const legacy = {
+      ...fixed,
+      depth: 80,
+      wallAttach: { ...fixed.wallAttach, offset: 85, length: 70 },
+    };
+    const edited = {
+      ...legacy,
+      depth: 90,
+      wallAttach: { ...legacy.wallAttach, offset: 75, length: 90 },
+    };
+    const first = commit(createHistory(plan), { ...plan, fixtures: [legacy] });
+    savePersistedHistory(commit(first, { ...plan, fixtures: [edited] }));
+
+    const restored = loadPersistedHistory()!;
+    expect(restored.present.fixtures).toEqual([fixed]);
+    const previous = undo(restored);
+    expect(previous.present.fixtures).toEqual([fixed]);
+    expect(redo(previous).present.fixtures).toEqual([fixed]);
   });
 
   it.each([

@@ -30,7 +30,7 @@ export const FIXTURES = {
   sink: { label: "Sink", width: SINK_WIDTH, depth: SINK_DEPTH },
   toilet: { label: "Toilet", width: 40, depth: 70 },
   shower: { label: "Shower", width: 90, depth: 90 },
-  hob: { label: "Hob (cooktop)", width: 60, depth: 52 },
+  hob: { label: "Cooktop", width: 60, depth: 52 },
   electrical: { label: "Electrical unit", width: 60, depth: 60 },
 } satisfies Record<
   FixtureType,
@@ -49,6 +49,26 @@ export type FixtureMoveConflict = FixtureConflict | "alignment";
 
 export function fixtureWidth(fixture: FixtureFootprint): number {
   return "wallAttach" in fixture ? fixture.wallAttach.length : fixture.width;
+}
+
+export function fixedToiletSize<T extends FixtureFootprint>(fixture: T): T {
+  if (fixture.type !== "toilet") return fixture;
+  const { width, depth } = FIXTURES.toilet;
+  if (fixtureWidth(fixture) === width && fixture.depth === depth)
+    return fixture;
+  if ("wallAttach" in fixture) {
+    const { offset, length } = fixture.wallAttach;
+    return {
+      ...fixture,
+      depth,
+      wallAttach: {
+        ...fixture.wallAttach,
+        offset: Math.max(0, offset + (length - width) / 2),
+        length: width,
+      },
+    };
+  }
+  return { ...fixture, width, depth };
 }
 
 export function fixtureHost(

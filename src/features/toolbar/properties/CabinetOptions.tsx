@@ -32,7 +32,7 @@ export function CabinetOptions({
         precise
         onCommit={(depth) => updateCabinet(run.id, { depth })}
       />
-      <label className={styles.cabinetSwitch}>
+      <label className={styles.optionSwitch}>
         <input
           type="checkbox"
           role="switch"

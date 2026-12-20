@@ -241,8 +241,14 @@ describe("stored fixtures", () => {
         depth: 60,
       },
       sink,
-      { ...sink, id: "toilet", type: "toilet", depth: 70 },
-      { ...sink, id: "shower", type: "shower", depth: 90 },
+      {
+        ...sink,
+        id: "toilet",
+        type: "toilet",
+        depth: 70,
+        wallAttach: { ...sink.wallAttach, length: 40 },
+      },
+      { ...sink, id: "shower", type: "shower", depth: 90, enclosure: true },
       {
         id: "hob",
         type: "hob",
@@ -262,6 +268,15 @@ describe("stored fixtures", () => {
     ];
     expect(parsePlan(serializePlan({ ...plan, fixtures })).fixtures).toEqual(
       fixtures,
+    );
+  });
+
+  it.each([
+    { ...sink, enclosure: true },
+    { ...sink, type: "shower", enclosure: "true" },
+  ])("rejects an invalid enclosure setting", (fixture) => {
+    expect(() => coercePlan({ ...plan, fixtures: [fixture] })).toThrow(
+      /enclosure/,
     );
   });
 

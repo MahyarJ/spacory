@@ -14,6 +14,7 @@ export function getFixtureSymbol(
   type: FixtureType,
   w: number,
   d: number,
+  enclosure = false,
 ): Shape[] {
   const size = Math.min(w, d);
   const rim: Shape = { tag: "rect", attrs: fixtureOutline(w, d) };
@@ -59,7 +60,7 @@ export function getFixtureSymbol(
       ];
     case "shower":
       return [
-        rim,
+        ...(enclosure ? [rim] : []),
         {
           tag: "path",
           attrs: {

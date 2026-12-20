@@ -28,16 +28,8 @@ type DrawingTool = {
 };
 
 const CabinetIcon = createLucideIcon("Cabinet", [
-  ["rect", { x: 3, y: 4.5, width: 18, height: 13.5, rx: 0.5, key: "case" }],
-  ["path", { d: "M12 4.5V18M4 18v2h16v-2", key: "divider-and-base" }],
-  [
-    "circle",
-    { cx: 9.5, cy: 11.25, r: 0.85, strokeWidth: 1.15, key: "left-knob" },
-  ],
-  [
-    "circle",
-    { cx: 14.5, cy: 11.25, r: 0.85, strokeWidth: 1.15, key: "right-knob" },
-  ],
+  ["rect", { x: 3, y: 4.5, width: 18, height: 15, key: "case" }],
+  ["path", { d: "M12 4.5v15M9 10.5v3M15 10.5v3", key: "divider-and-handles" }],
 ]);
 
 type ToolFamily = [DrawingTool, ...DrawingTool[]];
@@ -59,7 +51,11 @@ const objectTools: ToolFamily = [
     label: FIXTURES.sink.label,
     icon: (props) => <FixtureIcon type="sink" {...props} />,
   },
-  { tool: "cabinets", label: "Cabinets", icon: CabinetIcon },
+  {
+    tool: "cabinets",
+    label: "Cabinets",
+    icon: (props) => <CabinetIcon {...props} strokeWidth={1.6} />,
+  },
   ...FIXTURE_TYPES.filter((type) => type !== "sink").map(
     (type): DrawingTool => ({
       tool: type,

@@ -37,9 +37,11 @@ export function FixturePreview({
         type={footprint.type}
         width={width}
         depth={footprint.depth}
+        enclosure={footprint.enclosure}
       />
       <rect
         {...fixtureOutline(width, footprint.depth)}
+        strokeDasharray={footprint.type === "shower" ? "5 4" : undefined}
         strokeWidth={2}
         vectorEffect="non-scaling-stroke"
       />
@@ -83,12 +85,14 @@ export function FixturesLayer({
               type={fixture.type}
               width={width}
               depth={fixture.depth}
+              enclosure={fixture.enclosure}
             />
             {selectedIds.has(fixture.id) && (
               <rect
                 {...fixtureOutline(width, fixture.depth)}
                 data-fixture-selection=""
                 stroke="var(--sp-accent)"
+                strokeDasharray={fixture.type === "shower" ? "5 4" : undefined}
                 strokeWidth={2}
                 vectorEffect="non-scaling-stroke"
               />

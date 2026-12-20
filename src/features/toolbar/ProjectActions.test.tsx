@@ -438,9 +438,18 @@ describe("ProjectActions — Export menu", () => {
           depth: 70,
         },
         {
-          id: "shower",
+          id: "open-shower",
           type: "shower",
           back: { x: 390, y: 70 },
+          angle: 0,
+          width: 90,
+          depth: 90,
+        },
+        {
+          id: "enclosed-shower",
+          type: "shower",
+          enclosure: true,
+          back: { x: 390, y: 180 },
           angle: 0,
           width: 90,
           depth: 90,
@@ -488,6 +497,12 @@ describe("ProjectActions — Export menu", () => {
     expect(
       svg.querySelector('[data-fixture="hob"]')?.querySelectorAll("circle"),
     ).toHaveLength(4);
+    const [open, enclosed] = svg.querySelectorAll('[data-fixture="shower"]');
+    expect(open?.querySelector("rect")).toBeNull();
+    expect(enclosed?.querySelector("rect")?.getAttribute("height")).toBe("90");
+    expect(open?.querySelector("path")?.getAttribute("d")).toBe(
+      enclosed?.querySelector("path")?.getAttribute("d"),
+    );
     const [x, y, width, height] = svg
       .getAttribute("viewBox")!
       .split(" ")

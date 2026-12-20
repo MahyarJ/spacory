@@ -20,6 +20,7 @@ import {
   type FixtureMoveConflict,
   findFixtureDuplicateSpan,
   fitFixtureSpan,
+  fixedToiletSize,
   fixtureConflictMessage,
   fixtureMountEquals,
   fixtureWidth,
@@ -146,7 +147,8 @@ export type Tool =
   | "pan"
   | FixtureType;
 
-type FixtureEdit = { width?: number; depth?: number };
+type FixtureResize = { width?: number; depth?: number };
+type FixtureEdit = FixtureResize & { enclosure?: boolean };
 type FixtureMove = (FixtureMount | Pick<FreeFixture, "back">) & { id: string };
 export type PlanObjectCollection =
   | "fixtures"
@@ -882,11 +884,11 @@ function moveFixtureSelectionInPlan(
     let candidate = fixture;
     if (move && "wallAttach" in fixture && "wallAttach" in move) {
       if (!fixtureMountEquals(fixture, move))
-        candidate = {
+        candidate = fixedToiletSize({
           ...fixture,
           wallAttach: move.wallAttach,
           side: move.side,
-        };
+        });
     } else if (move && "back" in fixture && "back" in move) {
       if (fixture.back.x !== move.back.x || fixture.back.y !== move.back.y)
         candidate = { ...fixture, back: move.back };
@@ -920,8 +922,9 @@ function moveFixtureSelectionInPlan(
 export function previewFixtureResize(
   plan: Plan,
   fixture: Fixture,
-  edit: FixtureEdit,
+  edit: FixtureResize,
 ): { fixture: Fixture; conflict: FixtureConflict | null } | null {
+  if (fixture.type === "toilet") return null;
   const length = fixtureWidth(fixture);
   const width = edit.width ?? length;
   const depth = edit.depth ?? fixture.depth;
@@ -1999,7 +2002,7 @@ export const useApp = create<AppState>((set, get) => ({
       return { ok: false, error: "Finish the current drag and try again." };
     const footprint: FixtureFootprint =
       "type" in placement
-        ? placement
+        ? fixedToiletSize(placement)
         : { ...placement, type: "sink", depth: SINK_DEPTH };
     const conflict = fixtureConflict(state.plan, footprint);
     if (conflict)
@@ -2029,12 +2032,19 @@ export const useApp = create<AppState>((set, get) => ({
     const { fixtures } = plan;
     const fixture = fixtures?.find((item) => item.id === id);
     if (state.liveDragItems || !fixtures || !fixture) return;
+    const { enclosure } = edit;
+    if (enclosure !== undefined && fixture.type !== "shower") return;
     const preview = previewFixtureResize(plan, fixture, edit);
-    if (!preview) return;
-    if (preview.conflict) return preview.conflict;
+    if (preview?.conflict) return preview.conflict;
+    const resized = preview?.fixture ?? fixture;
+    const next =
+      enclosure !== undefined && enclosure !== Boolean(fixture.enclosure)
+        ? { ...resized, enclosure }
+        : resized;
+    if (next === fixture) return;
     set(
       commitFixtures(
-        fixtures.map((item) => (item === fixture ? preview.fixture : item)),
+        fixtures.map((item) => (item === fixture ? next : item)),
         state,
       ),
     );

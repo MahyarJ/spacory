@@ -7,13 +7,15 @@ export function FixtureSymbol({
   type,
   width,
   depth,
+  enclosure,
 }: {
   type: FixtureType;
   width: number;
   depth: number;
+  enclosure?: boolean;
 }) {
-  return getFixtureSymbol(type, width, depth).map(({ tag, attrs }, index) =>
-    createElement(tag, { ...attrs, key: index }),
+  return getFixtureSymbol(type, width, depth, enclosure).map(
+    ({ tag, attrs }, index) => createElement(tag, { ...attrs, key: index }),
   );
 }
 
@@ -37,7 +39,7 @@ export function FixtureIcon({
       aria-hidden="true"
       focusable="false"
     >
-      <FixtureSymbol type={type} width={20} depth={20} />
+      <FixtureSymbol type={type} width={20} depth={20} enclosure />
     </svg>
   );
 }

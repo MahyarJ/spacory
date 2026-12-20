@@ -1,5 +1,10 @@
 import { applyPatch, compare, type Operation } from "fast-json-patch";
-import { assertUniquePlanIds, coerceCabinets, coerceStairs } from "./io";
+import {
+  assertUniquePlanIds,
+  coerceCabinets,
+  coerceFixtures,
+  coerceStairs,
+} from "./io";
 import type { Plan } from "./schema";
 
 /**
@@ -53,6 +58,14 @@ function patched(plan: Plan, ops: Operation[]): Plan {
     )
   )
     coerceCabinets(next.cabinets);
+  if (
+    next.fixtures !== undefined &&
+    ops.some(
+      ({ path }) =>
+        path === "" || path === "/fixtures" || path.startsWith("/fixtures/"),
+    )
+  )
+    next.fixtures = coerceFixtures(next.fixtures, next.walls);
   return next;
 }
 

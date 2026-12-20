@@ -208,7 +208,7 @@ export function PropertiesPanel() {
             </Fragment>
           )}
 
-          {selectedFixture && (
+          {selectedFixture && selectedFixture.type !== "toilet" && (
             <Fragment key={selectedFixture.id}>
               <LengthField
                 id="fixture-width-input"
@@ -249,6 +249,22 @@ export function PropertiesPanel() {
                 )}
               />
             </Fragment>
+          )}
+          {selectedFixture?.type === "shower" && (
+            <label className={styles.optionSwitch}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={selectedFixture.enclosure ?? false}
+                checked={selectedFixture.enclosure ?? false}
+                onChange={(event) =>
+                  updateFixture(selectedFixture.id, {
+                    enclosure: event.target.checked,
+                  })
+                }
+              />
+              Enclosure
+            </label>
           )}
           {actions.length > 0 && (
             <SelectionActionButtons

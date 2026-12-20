@@ -382,6 +382,101 @@ describe("FloorPlan touch gestures", () => {
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
+  it("moves, duplicates and removes a toilet with its fixed footprint", () => {
+    setupEditor({
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(40, 100, 550, 100, "host")],
+      },
+    });
+    const fixtures = () => useApp.getState().plan.fixtures;
+    fireEvent.click(openToolMenu("Objects", "Toilet"));
+    down(1, 145, 137);
+    up(1, 145, 137);
+    expect(fixtures()?.[0]).toMatchObject({
+      type: "toilet",
+      depth: 70,
+      wallAttach: { offset: 85, length: 40 },
+    });
+    expect(
+      screen.queryByRole("spinbutton", { name: /width|depth/i }),
+    ).toBeNull();
+    down(1, 145, 137);
+    move(1, 185, 137);
+    up(1, 185, 137);
+    expect(fixtures()?.[0]).toMatchObject({
+      wallAttach: { offset: 125, length: 40 },
+      depth: 70,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(fixtures()).toHaveLength(2);
+    expect(fixtures()?.[1]).toMatchObject({
+      type: "toilet",
+      wallAttach: { length: 40 },
+      depth: 70,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(fixtures()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(fixtures()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(fixtures()).toHaveLength(1);
+  });
+
+  it("toggles the shower enclosure while retaining its full selectable and editable footprint", () => {
+    setupEditor({
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(40, 100, 550, 100, "host")],
+      },
+    });
+    fireEvent.click(openToolMenu("Objects", "Shower"));
+    down(1, 185, 135);
+    up(1, 185, 135);
+    const state = useApp.getState;
+    const button = (name: string) => screen.getByRole("button", { name });
+    const enclosureSwitch = () =>
+      screen.getByRole("switch", { name: "Enclosure" });
+    const footprint = () =>
+      canvas.querySelector('[data-fixture="shower"] [data-fixture-selection]');
+    const slab = () =>
+      canvas.querySelector(
+        '[data-fixture="shower"] rect:not([data-fixture-selection])',
+      );
+    expect(enclosureSwitch()).toHaveProperty("checked", false);
+    expect(slab()).toBeNull();
+    expect(footprint()?.getAttribute("height")).toBe("90");
+    const open = state().plan.fixtures?.[0];
+
+    down(1, 460, 255);
+    up(1, 460, 255);
+    expect(footprint()).toBeNull();
+    down(1, 222, 186);
+    up(1, 222, 186);
+    expect(state().selectedFixtures).toEqual(new Set([open?.id]));
+
+    fireEvent.click(enclosureSwitch());
+    expect(enclosureSwitch()).toHaveProperty("checked", true);
+    expect(slab()?.getAttribute("height")).toBe("90");
+    const enclosed = { ...open, enclosure: true };
+    expect(state().plan.fixtures).toEqual([enclosed]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+    expect(loadPersistedHistory()?.present.fixtures).toEqual([enclosed]);
+    fireEvent.click(button("Undo"));
+    expect(slab()).toBeNull();
+    fireEvent.click(button("Redo"));
+    expect(slab()?.getAttribute("width")).toBe("90");
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    fireEvent.change(width, { target: { value: "105" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    expect(slab()?.getAttribute("width")).toBe("105");
+    expect(footprint()?.getAttribute("width")).toBe("105");
+    fireEvent.click(enclosureSwitch());
+    expect(slab()).toBeNull();
+    expect(footprint()?.getAttribute("width")).toBe("105");
+  });
+
   it("snaps a transparent sink over upper cabinets, keeping both objects independently editable", () => {
     const plan = enclosedPlan();
     plan.cabinets = [
@@ -458,7 +553,7 @@ describe("FloorPlan touch gestures", () => {
     expect(fixture()).toEqual(saved);
   });
 
-  it("lets a touch user slide a hob across an island and cancel or commit the same preview", () => {
+  it("lets a touch user slide a cooktop across an island and cancel or commit the same preview", () => {
     setupEditor({
       plan: {
         ...createInitialPlan(),
@@ -474,7 +569,7 @@ describe("FloorPlan touch gestures", () => {
         ],
       },
     });
-    fireEvent.click(openToolMenu("Objects", "Hob (cooktop)"));
+    fireEvent.click(openToolMenu("Objects", "Cooktop"));
     down(1, 100, 250);
     expect(fixturePreview()).toBeNull();
     move(1, 250, 245);

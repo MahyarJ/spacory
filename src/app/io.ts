@@ -1,5 +1,9 @@
 import { isValidCabinet } from "@geometry/cabinets";
-import { pickFixtureMount, reconcileFixtureMounts } from "@geometry/fixtures";
+import {
+  fixedToiletSize,
+  pickFixtureMount,
+  reconcileFixtureMounts,
+} from "@geometry/fixtures";
 import { isValidOutline } from "@geometry/outlines";
 import { isValidStair } from "@geometry/stairs";
 import { findDuplicatePlanId } from "./planIds";
@@ -228,12 +232,24 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
   if (!isFixtureType(v.type)) {
     throw new PlanParseError(`${where}.type is not a supported fixture type`);
   }
-  const { depth, side } = v;
+  const { id, type, depth, side, enclosure } = v;
   if (!isFiniteNumber(depth) || depth < MIN_FIXTURE_DIMENSION) {
     throw new PlanParseError(
       `${where}.depth must be at least ${MIN_FIXTURE_DIMENSION} cm`,
     );
   }
+  if (
+    enclosure !== undefined &&
+    (type !== "shower" || typeof enclosure !== "boolean")
+  ) {
+    throw new PlanParseError(`${where}.enclosure must be a boolean on showers`);
+  }
+  const base = {
+    id,
+    type,
+    depth,
+    ...(enclosure === undefined ? {} : { enclosure }),
+  };
   if (v.back !== undefined) {
     if (v.wallAttach !== undefined) {
       throw new PlanParseError(
@@ -248,14 +264,12 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
     if (!isFiniteNumber(v.angle)) {
       throw new PlanParseError(`${where}.angle must be a finite number`);
     }
-    return {
-      id: v.id,
-      type: v.type,
-      depth,
+    return fixedToiletSize({
+      ...base,
       width: v.width,
       back: asPoint(v.back, `${where}.back`),
       angle: v.angle,
-    };
+    });
   }
   // An earlier draft stored free-standing sinks. Reuse their position wherever
   // a wall can host the sink, and keep the rest of the plan in either case.
@@ -268,7 +282,7 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
   ) {
     const position = asPoint(v.position, `${where}.position`);
     const mount = pickFixtureMount(position, walls, v.width, 30 + depth / 2);
-    return mount && { id: v.id, type: v.type, depth, ...mount };
+    return mount && { ...base, ...mount };
   }
   const wallAttach = asWallAttachment(v.wallAttach, `${where}.wallAttach`);
   if (wallAttach.offset < 0 || wallAttach.length < MIN_FIXTURE_DIMENSION) {
@@ -279,13 +293,22 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
   if (side !== 1 && side !== -1) {
     throw new PlanParseError(`${where}.side must be 1 or -1`);
   }
-  return {
-    id: v.id,
-    type: v.type,
-    wallAttach,
-    side,
-    depth,
-  };
+  return fixedToiletSize({ ...base, wallAttach, side });
+}
+
+export function coerceFixtures(
+  fixtures: unknown,
+  walls: Wall[],
+): Fixture[] | undefined {
+  if (fixtures === undefined) return;
+  if (!Array.isArray(fixtures)) {
+    throw new PlanParseError('"fixtures" must be an array.');
+  }
+  const parsed = fixtures.flatMap((fixture, index) => {
+    const entry = asFixture(fixture, index, walls);
+    return entry ? [entry] : [];
+  });
+  return reconcileFixtureMounts(walls, parsed);
 }
 
 function asWall(v: unknown, i: number): Wall {
@@ -393,14 +416,7 @@ export function coercePlan(raw: unknown): Plan {
     throw new PlanParseError('"labels" must be an array.');
   }
   const planLabels = labels?.map(asLabel);
-  const { fixtures } = raw;
-  if (fixtures !== undefined && !Array.isArray(fixtures)) {
-    throw new PlanParseError('"fixtures" must be an array.');
-  }
-  const planFixtures = fixtures?.flatMap((fixture, index) => {
-    const parsed = asFixture(fixture, index, walls);
-    return parsed ? [parsed] : [];
-  });
+  const fixtures = coerceFixtures(raw.fixtures, walls);
 
   const { outdoorOutlines: rawOutlines } = raw;
   if (rawOutlines !== undefined && !Array.isArray(rawOutlines)) {
@@ -443,8 +459,6 @@ export function coercePlan(raw: unknown): Plan {
       ? {}
       : { roomNames: roomNames.map(asRoomName) }),
     ...(planLabels === undefined ? {} : { labels: planLabels }),
-    ...(planFixtures === undefined
-      ? {}
-      : { fixtures: reconcileFixtureMounts(walls, planFixtures) }),
+    ...(fixtures === undefined ? {} : { fixtures }),
   };
 }

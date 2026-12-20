@@ -36,7 +36,7 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
 | `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
 | `add_fixture` | `{ wallId, offset, side, width?, planVersion }` | The created wall-backed sink as `object`. Width defaults to 60 cm. |
-| `update_fixture` | `{ fixtureId, width?, depth?, mount?, planVersion }` | The updated fixture as `object`. Supply dimensions for any fixture, or a mount `{ wallId, offset, side }` to move a wall-backed fixture. |
+| `update_fixture` | `{ fixtureId, width?, depth?, enclosure?, mount?, planVersion }` | The updated fixture as `object`. Resize non-toilet fixtures, set a shower's enclosure, or move a wall-backed fixture with `mount: { wallId, offset, side }`. |
 | `set_plan_label` | `{ labelId?, position?, text?, planVersion }` | The saved label as `object`. New labels require position and nonblank single-line text. |
 | `add_cabinet` | `{ a, b, depth, side, upperCabinets?, planVersion }` | The new cabinet run as `object`. The two points define its back edge. |
 | `update_cabinet` | `{ cabinetId, length?, depth?, upperCabinets?, planVersion }` | The resized or restyled cabinet run as `object`. |
@@ -130,7 +130,10 @@ the host and its door openings and checks the footprint against painted walls.
 `width`, a `back` point at the midpoint of the back edge, and an `angle` in
 radians. Their local positive y axis points toward the front of the fixture.
 Wall-backed fixtures use `wallAttach.length` for their width. Both shapes
-include `depth` in cm. Use the editor to place the new symbols, snap fixtures
+include `depth` in cm. Toilets have a fixed footprint of 40 × 70 cm.
+Showers include an optional boolean `enclosure` setting. Omit it or set it to
+`false` for an open shower. The setting affects the symbol, and both modes
+use the same footprint. Use the editor to place the new symbols, snap fixtures
 into cabinets, or move independent fixtures. Remaining tool parity is tracked
 in [#160](https://github.com/MahyarJ/spacory/issues/160).
 

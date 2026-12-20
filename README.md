@@ -19,7 +19,7 @@ connected room structures.
 
 - **Drawing tools** — open **Structure** for Wall, Outline, and Stairs,
   **Openings** for Door and Window, or **Objects** for Sink, Cabinets, Toilet,
-  Shower, Hob (cooktop), and Electrical unit.
+  Shower, Cooktop, and Electrical unit.
   The icon next to each menu activates its last-chosen tool.
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
@@ -82,13 +82,15 @@ connected room structures.
   wall as it moves and resizes. Blocked edits show recovery steps by **Width**
   or below the drawing tools if the field is closed or placement was blocked.
 - 🚰 **Fixtures** — place a **Sink** (60 × 60 cm), **Toilet**, or **Shower**
-  against a wall face. A **Sink**, **Hob (cooktop)**, or **Electrical unit**
+  against a wall face. A **Sink**, **Cooktop**, or **Electrical unit**
   snaps inside a cabinet run or island that fits it. Slide along the run to
   preview the position before releasing. The fixture stays in place if you
   edit the cabinet, and the dashed **Upper cabinets** line shows through it.
   Place an **Electrical unit** against a wall or in open space to mark a
-  washer, dishwasher, dryer, or other equipment. Use **Properties** to change
-  **Width** and **Depth**, duplicate, or remove a fixture. Drag wall-backed
+  washer, dishwasher, dryer, or other equipment. Use **Properties** to duplicate
+  or remove fixtures and edit **Width** and **Depth** where available. Toilets
+  have a fixed 40 × 70 cm footprint. Showers start open. Turn on **Enclosure**
+  to draw the shower boundary. Drag wall-backed
   fixtures along the wall or onto another face. Selected fixtures on parallel
   walls keep their spacing, and selected labels can move with them. Placement
   and edits preview in blue when valid and red when blocked. Fit, autosave,
