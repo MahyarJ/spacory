@@ -5,10 +5,12 @@ import {
   CABINET_UPPER_DASH,
   getCabinetGeometry,
 } from "./cabinets";
+import { getFixtureSymbol } from "./fixtureSymbols";
 import {
   FIXTURE_STROKE_WIDTH,
+  fixtureHost,
+  fixtureWidth,
   getFixtureGeometry,
-  getSinkSymbol,
 } from "./fixtures";
 import {
   DOOR_HINGE_RADIUS,
@@ -194,20 +196,24 @@ export function buildExportSvg(
     .join("");
   const fixtureShapes = plan.fixtures
     ?.map((fixture) => {
-      const wall = wallsById.get(fixture.wallAttach.wallId);
-      if (!wall) return "";
-      const { transform } = getFixtureGeometry(fixture, wall);
-      const { rim, basin, drain, tap } = getSinkSymbol(
-        fixture.wallAttach.length,
+      const geometry = getFixtureGeometry(
+        fixture,
+        fixtureHost(fixture, wallsById),
+      );
+      if (!geometry) return "";
+      const symbol = getFixtureSymbol(
+        fixture.type,
+        fixtureWidth(fixture),
         fixture.depth,
-      );
-      return (
-        `<g data-fixture="${fixture.type}" transform="${transform}" stroke="${EXPORT_WALL_COLOR}" stroke-width="${FIXTURE_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">` +
-        `<rect x="${rim.x}" y="${rim.y}" width="${rim.width}" height="${rim.height}" fill="${EXPORT_BACKGROUND}" />` +
-        `<rect x="${basin.x}" y="${basin.y}" width="${basin.width}" height="${basin.height}" rx="${basin.rx}" fill="none" />` +
-        `<circle cx="${drain.cx}" cy="${drain.cy}" r="${drain.r}" fill="none" />` +
-        `<path d="${tap}" fill="none" /></g>`
-      );
+      )
+        .map(({ tag, attrs }) => {
+          const attributes = Object.entries(attrs)
+            .map(([name, value]) => `${name}="${value}"`)
+            .join(" ");
+          return `<${tag} ${attributes} />`;
+        })
+        .join("");
+      return `<g data-fixture="${fixture.type}" transform="${geometry.transform}" fill="none" stroke="${EXPORT_WALL_COLOR}" stroke-width="${FIXTURE_STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">${symbol}</g>`;
     })
     .join("");
 

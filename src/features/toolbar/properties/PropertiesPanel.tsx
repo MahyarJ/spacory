@@ -9,6 +9,7 @@ import {
   selectOpeningForProperties,
   useApp,
 } from "@app/store";
+import { fixtureWidth } from "@geometry/fixtures";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
@@ -212,7 +213,7 @@ export function PropertiesPanel() {
               <LengthField
                 id="fixture-width-input"
                 label="Width"
-                lengthCm={selectedFixture.wallAttach.length}
+                lengthCm={fixtureWidth(selectedFixture)}
                 minCm={MIN_FIXTURE_DIMENSION}
                 system={system}
                 precise

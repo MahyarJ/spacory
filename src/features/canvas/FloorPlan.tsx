@@ -1,10 +1,12 @@
-import type {
-  Fixture,
-  Outline,
-  PlanLabel,
-  Point,
-  Staircase,
-  Wall,
+import {
+  type Fixture,
+  isFixtureType,
+  isWallFixture,
+  type Outline,
+  type PlanLabel,
+  type Point,
+  type Staircase,
+  type Wall,
 } from "@app/schema";
 import {
   getFixtureLabelSelection,
@@ -36,19 +38,17 @@ import {
 import {
   dragFixtureMount,
   type FixtureFootprint,
-  type FixtureMount,
   type FixtureMoveConflict,
+  fixtureHost,
   fixturesHaveDifferentWalls,
   getFixtureConflict,
   getFixtureGeometry,
   hitFixture,
-  MIN_SINK_TARGET_PX,
+  MIN_FIXTURE_TARGET_PX,
   moveFixtureGroup,
   nearestFixtureCenter,
-  pickFixtureMount,
-  SINK_DEPTH,
-  SINK_WIDTH,
-  slideFixtureGroup,
+  pickFixturePlacement,
+  translateFixtureGroup,
 } from "@geometry/fixtures";
 import { hitConnectionPoint, hitItem, hitWall } from "@geometry/hit";
 import {
@@ -120,7 +120,7 @@ import {
   connectionPointStrokeWidth,
 } from "./ConnectionPointsLayer";
 import { DimensionsLayer } from "./DimensionsLayer";
-import { FixturesLayer, SinkPreview } from "./FixturesLayer";
+import { FixturePreview, FixturesLayer } from "./FixturesLayer";
 import styles from "./FloorPlan.module.css";
 import { GridLayer } from "./GridLayer";
 import { InlineLabelEditor } from "./InlineLabelEditor";
@@ -157,7 +157,7 @@ type Opening = {
 };
 
 type FixtureDrag =
-  | { kind: "sinks"; grabbed: Fixture; group: Fixture[] }
+  | { kind: "fixtures"; grabbed: Fixture; group: Fixture[] }
   | {
       kind: "mixed";
       selection: NonNullable<ReturnType<typeof getFixtureLabelSelection>>;
@@ -167,7 +167,7 @@ type FixtureDrag =
     };
 
 type FixtureProposal = {
-  placement: FixtureMount | null;
+  placement: FixtureFootprint | null;
   moved: Fixture[];
   labels?: LabelMove;
   conflict?: FixtureMoveConflict;
@@ -517,6 +517,8 @@ export function FloorPlan() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the preview when the active tool changes.
   useEffect(() => {
+    if (fixturePress.current?.drag) useApp.getState().cancelLiveDrag();
+    fixturePress.current = null;
     setFixturePointer(null);
   }, [tool]);
 
@@ -829,17 +831,11 @@ export function FloorPlan() {
   };
 
   const fixtureProposalAt = (world: Point): FixtureProposal | null => {
-    const minTargetSize = MIN_SINK_TARGET_PX / view.scale;
+    const minTargetSize = MIN_FIXTURE_TARGET_PX / view.scale;
     const press = fixturePress.current;
-    if (tool === "sink") {
-      const mount = pickFixtureMount(
-        world,
-        plan.walls,
-        SINK_WIDTH,
-        SINK_DEPTH,
-        minTargetSize,
-      );
-      return mount && { placement: mount, moved: [] };
+    if (isFixtureType(tool)) {
+      const placement = pickFixturePlacement(world, tool, plan, minTargetSize);
+      return placement && { placement, moved: [] };
     }
     if (
       tool !== "select" ||
@@ -857,42 +853,46 @@ export function FloorPlan() {
     const targetPoint = labelGrab
       ? { x: labelGrab.x + travel.x, y: labelGrab.y + travel.y }
       : world;
-    const differentWalls = fixturesHaveDifferentWalls(group);
-    const target = dragFixtureMount(
-      targetPoint,
-      labelGrab ?? press.start,
-      drag.grabbed,
-      plan.walls,
-      minTargetSize,
-    );
-    const targetWallId = target?.wallAttach.wallId;
-    const hasWallTarget =
-      targetWallId !== undefined &&
-      (!differentWalls ||
-        group.some(({ wallAttach }) => wallAttach.wallId === targetWallId));
-    const mount = differentWalls ? null : target;
-    const changesFace =
-      mount &&
-      (mount.wallAttach.wallId !== drag.grabbed.wallAttach.wallId ||
-        mount.side !== drag.grabbed.side);
-    if (mount && (drag.kind === "sinks" || changesFace)) {
-      const move = moveFixtureGroup(group, drag.grabbed, mount, wallsById);
-      return (
-        move && {
-          placement: null,
-          moved: move.moved,
-          labels:
-            drag.kind === "mixed"
-              ? { ids: drag.selection.labelIds, movePoint: move.movePoint }
-              : undefined,
-        }
+    const mounted = group.filter(isWallFixture);
+    let hasWallTarget = false;
+    if (mounted.length === group.length && "wallAttach" in drag.grabbed) {
+      const differentWalls = fixturesHaveDifferentWalls(mounted);
+      const target = dragFixtureMount(
+        targetPoint,
+        labelGrab ?? press.start,
+        drag.grabbed,
+        plan.walls,
+        minTargetSize,
       );
+      const targetWallId = target?.wallAttach.wallId;
+      hasWallTarget =
+        targetWallId !== undefined &&
+        (!differentWalls ||
+          mounted.some(({ wallAttach }) => wallAttach.wallId === targetWallId));
+      const mount = differentWalls ? null : target;
+      const changesFace =
+        mount &&
+        (mount.wallAttach.wallId !== drag.grabbed.wallAttach.wallId ||
+          mount.side !== drag.grabbed.side);
+      if (mount && (drag.kind === "fixtures" || changesFace)) {
+        const move = moveFixtureGroup(mounted, drag.grabbed, mount, wallsById);
+        return (
+          move && {
+            placement: null,
+            moved: move.moved,
+            labels:
+              drag.kind === "mixed"
+                ? { ids: drag.selection.labelIds, movePoint: move.movePoint }
+                : undefined,
+          }
+        );
+      }
     }
-    const { moved, delta, conflict } = slideFixtureGroup(
+    const { moved, delta, conflict } = translateFixtureGroup(
       group,
       travel,
       wallsById,
-      { clampToWallSpans: !hasWallTarget },
+      !hasWallTarget,
     );
     return {
       placement: null,
@@ -1090,7 +1090,7 @@ export function FloorPlan() {
       return;
     }
 
-    if (tool === "sink" && e.button === 0) {
+    if (isFixtureType(tool) && e.button === 0) {
       fixturePress.current = { pointerId: e.pointerId, start: world };
       setFixturePointer(toCanvas(e.clientX, e.clientY));
       return;
@@ -1265,18 +1265,16 @@ export function FloorPlan() {
       const fixture =
         !hitHighlight &&
         e.button === 0 &&
-        useApp.getState().plan.fixtures?.findLast((item) => {
-          const wall = wallsById.get(item.wallAttach.wallId);
-          return (
-            wall &&
+        useApp
+          .getState()
+          .plan.fixtures?.findLast((item) =>
             hitFixture(
               world,
               item,
-              wall,
+              fixtureHost(item, wallsById),
               (e.pointerType === "touch" ? 10 : 2) / view.scale,
-            )
+            ),
           );
-        });
       if (
         fixture &&
         !(hitCabinet && hitCabinetFront(world, hitCabinet, view.scale))
@@ -1299,7 +1297,7 @@ export function FloorPlan() {
           drag: mixed
             ? { kind: "mixed", selection: mixed, grabbed: fixture }
             : {
-                kind: "sinks",
+                kind: "fixtures",
                 grabbed: fixture,
                 group: state.plan.fixtures?.filter(({ id }) =>
                   state.selectedFixtures.has(id),
@@ -1531,7 +1529,8 @@ export function FloorPlan() {
 
     const world = toWorld(e.clientX, e.clientY);
     if (
-      cabinets.activePointer === e.pointerId &&
+      (cabinets.activePointer === e.pointerId ||
+        fixturePress.current?.pointerId === e.pointerId) &&
       e.pointerType === "mouse" &&
       !(e.buttons & 1)
     ) {
@@ -1608,7 +1607,7 @@ export function FloorPlan() {
       return;
     }
     if (
-      tool === "sink" &&
+      isFixtureType(tool) &&
       (e.pointerType !== "touch" || basinPress?.pointerId === e.pointerId)
     ) {
       setFixturePointer(local);
@@ -1809,16 +1808,7 @@ export function FloorPlan() {
         ) {
           selectLabels([basinPress.drag.labelOnTap]);
         }
-      } else if (
-        tool === "sink" &&
-        (e.pointerType === "touch" ||
-          Math.hypot(
-            world.x - basinPress.start.x,
-            world.y - basinPress.start.y,
-          ) *
-            view.scale <=
-            TAP_THRESHOLD)
-      ) {
+      } else if (isFixtureType(tool)) {
         const conflict =
           proposal?.placement && state.placeFixture(proposal.placement);
         setFixturePointer(conflict ? toCanvas(e.clientX, e.clientY) : null);
@@ -1932,8 +1922,11 @@ export function FloorPlan() {
           selectCabinet(run.id, true);
       }
       for (const fixture of plan.fixtures ?? []) {
-        const wall = wallsById.get(fixture.wallAttach.wallId);
-        if (wall && pointInRect(getFixtureGeometry(fixture, wall).center, r))
+        const geometry = getFixtureGeometry(
+          fixture,
+          fixtureHost(fixture, wallsById),
+        );
+        if (geometry && pointInRect(geometry.center, r))
           selectFixture(fixture.id, true);
       }
       const labels = labelFrames.filter(({ rect }) => rectsIntersect(rect, r));
@@ -2015,13 +2008,13 @@ export function FloorPlan() {
     incompatibleWalls
       ? []
       : fixtureProposal?.placement
-        ? [{ ...fixtureProposal.placement, depth: SINK_DEPTH }]
+        ? [fixtureProposal.placement]
         : (fixtureProposal?.moved ??
           (resizePreview ? [resizePreview.fixture] : []));
-  const fixturePreviews = previewFootprints.flatMap((footprint) => {
-    const wall = wallsById.get(footprint.wallAttach.wallId);
-    return wall ? [{ footprint, wall }] : [];
-  });
+  const fixturePreviews = previewFootprints.map((footprint) => ({
+    footprint,
+    wall: fixtureHost(footprint, wallsById),
+  }));
   const pointerConflict = fixtureProposal
     ? (fixtureProposal.conflict ??
       fixturePreviews
@@ -2292,7 +2285,7 @@ export function FloorPlan() {
           {wallPreview}
           {openingPreview}
           {fixturePreviews.map(({ footprint, wall }) => (
-            <SinkPreview
+            <FixturePreview
               key={footprint.id ?? "placement"}
               footprint={footprint}
               wall={wall}

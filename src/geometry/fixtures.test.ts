@@ -1,5 +1,6 @@
-import type { Fixture, Item, Wall } from "@app/schema";
+import type { CabinetRun, Fixture, Item, Wall } from "@app/schema";
 import { describe, expect, it } from "vitest";
+import { getCabinetGeometry } from "./cabinets";
 import {
   dragFixtureMount,
   findFixtureDuplicateSpan,
@@ -9,9 +10,11 @@ import {
   hitFixture,
   moveFixtureGroup,
   pickFixtureMount,
+  pickFixturePlacement,
   slideFixtureGroup,
 } from "./fixtures";
 import { computeWallGeometry, paintedWallPolygons } from "./junction";
+import { pointInPolygon } from "./polygon";
 
 const wall: Wall = {
   id: "divider",
@@ -26,6 +29,115 @@ const sink: Fixture = {
   depth: 40,
   side: 1,
 };
+
+describe("starter fixture placement", () => {
+  const run: CabinetRun = {
+    id: "run",
+    a: { x: 100, y: 120 },
+    b: { x: 300, y: 120 },
+    depth: 80,
+    side: 1,
+    upperCabinets: true,
+  };
+
+  it.each([
+    1, -1,
+  ] as const)("fits a full-size electrical unit at either end of an angled run (side %d)", (side) => {
+    const angled = { ...run, b: { x: 260, y: 240 }, side, depth: 60 };
+    const { corners } = getCabinetGeometry(angled);
+    for (const end of [0, 1]) {
+      const rear = corners[end];
+      const front = corners[3 - end];
+      const fixture = pickFixturePlacement(
+        { x: (rear.x + front.x) / 2, y: (rear.y + front.y) / 2 },
+        "electrical",
+        { walls: [], cabinets: [angled] },
+        32,
+      );
+      if (!fixture || !("back" in fixture))
+        throw new Error("Expected a cabinet snap");
+      expect(fixture).toMatchObject({ width: 60, depth: 60 });
+      const { back, along, outward } = getFixtureGeometry(fixture);
+      expect(Math.abs(along.x)).toBeCloseTo(0.8);
+      expect(Math.abs(along.y)).toBeCloseTo(0.6);
+      for (const x of [-29.99, 29.99]) {
+        for (const y of [0.01, 59.99]) {
+          expect(
+            pointInPolygon(
+              {
+                x: back.x + x * along.x + y * outward.x,
+                y: back.y + x * along.y + y * outward.y,
+              },
+              corners,
+            ),
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("uses a fitting cabinet before a wall, then falls back for short or shallow runs", () => {
+    const host = { ...wall, a: { x: 0, y: 115 }, b: { x: 400, y: 115 } };
+    const point = { x: 130, y: 141 };
+    const place = (cabinet: CabinetRun) =>
+      pickFixturePlacement(
+        point,
+        "sink",
+        { walls: [host], cabinets: [cabinet] },
+        32,
+      );
+    expect(place(run)).toEqual({
+      type: "sink",
+      back: { x: 130, y: 130 },
+      angle: 0,
+      width: 60,
+      depth: 60,
+    });
+    for (const tooSmall of [
+      { ...run, b: { x: 150, y: 120 } },
+      { ...run, depth: 50 },
+    ]) {
+      expect(place(tooSmall)).toMatchObject({
+        wallAttach: { wallId: host.id, offset: 100, length: 60 },
+        side: 1,
+      });
+      expect(
+        pickFixturePlacement(
+          point,
+          "hob",
+          {
+            walls: [],
+            cabinets: [tooSmall],
+          },
+          32,
+        ),
+      ).toBeNull();
+    }
+  });
+
+  it.each([
+    "toilet",
+    "shower",
+  ] as const)("aligns a %s to the chosen face of an angled wall", (type) => {
+    const host = { ...wall, b: { x: 240, y: 180 } };
+    const point = { x: 132, y: 74 };
+    const fixture = pickFixturePlacement(point, type, { walls: [host] }, 32);
+    if (!fixture || !("wallAttach" in fixture))
+      throw new Error("Expected a wall mount");
+    const frame = getFixtureGeometry(fixture, host);
+    expect(fixture.side).toBe(-1);
+    expect(frame.along).toEqual({ x: 0.8, y: 0.6 });
+    expect(frame.outward).toEqual({ x: 0.6, y: -0.8 });
+    expect(
+      getFixtureConflict(
+        fixture,
+        host,
+        [],
+        paintedWallPolygons(computeWallGeometry([host])),
+      ),
+    ).toBeNull();
+  });
+});
 
 describe("wall-backed basin geometry", () => {
   it("derives the orientation and places the back edge on either angled face", () => {

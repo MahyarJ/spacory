@@ -1,9 +1,11 @@
+import { FIXTURE_TYPES } from "@app/schema";
 import { type Tool, useApp } from "@app/store";
+import { FIXTURES } from "@geometry/fixtures";
 import { IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
+import { FixtureIcon } from "@ui/FixtureSymbol";
 import { FloatingBar } from "@ui/FloatingBar";
 import { Menu } from "@ui/Menu";
-import { SinkIcon } from "@ui/SinkSymbol";
 import {
   BrickWall,
   createLucideIcon,
@@ -52,8 +54,19 @@ const openingTools: ToolFamily = [
 ];
 
 const objectTools: ToolFamily = [
-  { tool: "sink", label: "Sink", icon: SinkIcon },
+  {
+    tool: "sink",
+    label: FIXTURES.sink.label,
+    icon: (props) => <FixtureIcon type="sink" {...props} />,
+  },
   { tool: "cabinets", label: "Cabinets", icon: CabinetIcon },
+  ...FIXTURE_TYPES.filter((type) => type !== "sink").map(
+    (type): DrawingTool => ({
+      tool: type,
+      label: FIXTURES[type].label,
+      icon: (props) => <FixtureIcon type={type} {...props} />,
+    }),
+  ),
 ];
 
 function ToolButton({

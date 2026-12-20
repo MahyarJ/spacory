@@ -4,6 +4,7 @@ import {
   type FixtureMount,
   fitFixtureSpan,
   fixtureConflictMessage,
+  fixtureWidth,
   SINK_WIDTH,
 } from "@geometry/fixtures";
 import { getWallLength } from "@geometry/wall";
@@ -82,7 +83,7 @@ export const fixtureTools = [
     {
       name: "update_fixture",
       description:
-        "Resize a wall-backed sink using width and/or depth in cm, or move it by supplying a new host mount. Resize and move are separate edits. Both use the editor's wall and door-swing checks.",
+        "Resize a fixture using width and/or depth in cm. For a wall-backed fixture, supply a new host mount to move it. Resize and move are separate edits and use the editor's placement checks.",
       execute(input) {
         if (
           !isObject(input) ||
@@ -103,6 +104,11 @@ export const fixtureTools = [
           };
         const { mount, width, depth } = input;
         if (mount !== undefined) {
+          if (!("wallAttach" in fixture))
+            return {
+              ok: false,
+              error: "Use the editor to move an independent fixture.",
+            };
           if (
             !isObject(mount) ||
             !hasOnlyKeys(mount, Object.keys(mountFields)) ||
@@ -114,7 +120,7 @@ export const fixtureTools = [
               error:
                 "To move the fixture, supply only its ID and mount {wallId, offset, side}.",
             };
-          const placement = readMount(mount, fixture.wallAttach.length);
+          const placement = readMount(mount, fixtureWidth(fixture));
           if (!placement)
             return {
               ok: false,
@@ -137,7 +143,10 @@ export const fixtureTools = [
               ok: false,
               error: "Supply a width or depth of at least 1 cm.",
             };
-          if (!plan.walls.some(({ id }) => id === fixture.wallAttach.wallId))
+          if (
+            "wallAttach" in fixture &&
+            !plan.walls.some(({ id }) => id === fixture.wallAttach.wallId)
+          )
             return {
               ok: false,
               error:

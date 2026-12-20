@@ -1,6 +1,6 @@
 import { isDoor, type Plan } from "@app/schema";
 import { CABINET_STROKE_WIDTH, getCabinetGeometry } from "./cabinets";
-import { getFixtureBounds } from "./fixtures";
+import { fixtureHost, getFixtureBounds } from "./fixtures";
 import { getDoorGeometry, getDoorSweepPoints } from "./itemGeometry";
 import { OUTLINE_STROKE_WIDTH } from "./outlines";
 import { type MeasurePlanLabel, planLabelRect } from "./planLabels";
@@ -101,9 +101,9 @@ export function getPlanBounds(
   }
 
   for (const fixture of plan.fixtures ?? []) {
-    const wall = wallsById.get(fixture.wallAttach.wallId);
-    if (!wall) continue;
-    const { minX, minY, maxX, maxY } = getFixtureBounds(fixture, wall);
+    const bounds = getFixtureBounds(fixture, fixtureHost(fixture, wallsById));
+    if (!bounds) continue;
+    const { minX, minY, maxX, maxY } = bounds;
     include(minX, minY, 0);
     include(maxX, maxY, 0);
   }

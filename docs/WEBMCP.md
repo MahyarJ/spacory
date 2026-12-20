@@ -36,7 +36,7 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
 | `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
 | `add_fixture` | `{ wallId, offset, side, width?, planVersion }` | The created wall-backed sink as `object`. Width defaults to 60 cm. |
-| `update_fixture` | `{ fixtureId, width?, depth?, mount?, planVersion }` | The updated sink as `object`. Choose dimensions or a mount `{ wallId, offset, side }` per call. |
+| `update_fixture` | `{ fixtureId, width?, depth?, mount?, planVersion }` | The updated fixture as `object`. Supply dimensions for any fixture, or a mount `{ wallId, offset, side }` to move a wall-backed fixture. |
 | `set_plan_label` | `{ labelId?, position?, text?, planVersion }` | The saved label as `object`. New labels require position and nonblank single-line text. |
 | `add_cabinet` | `{ a, b, depth, side, upperCabinets?, planVersion }` | The new cabinet run as `object`. The two points define its back edge. |
 | `update_cabinet` | `{ cabinetId, length?, depth?, upperCabinets?, planVersion }` | The resized or restyled cabinet run as `object`. |
@@ -119,11 +119,20 @@ entity ID and actual geometry. Plan labels use the baseline start as their
 position. A closed outline closes implicitly, so omit a final vertex equal to
 the first one. Staircases, cabinet runs, and outlines have their own geometry.
 
-A sink uses the continuous host wall for its back edge. An offset runs from
+A wall-backed fixture uses its host wall for its back edge. An offset runs from
 endpoint `a` toward `b`, and `side: 1` extends toward the directed wall's
 normal `(-dy, dx)`. Use `side: -1` for the other side. The same side convention
-applies to a cabinet's directed back edge. The editor checks a fixture's span
-against the host, other walls and door openings.
+applies to a cabinet's directed back edge. The editor checks the span against
+the host and its door openings and checks the footprint against painted walls.
+
+`get_plan` and JSON export report fixtures with type `sink`, `toilet`,
+`shower`, `hob`, or `electrical`. Independent fixtures have an explicit
+`width`, a `back` point at the midpoint of the back edge, and an `angle` in
+radians. Their local positive y axis points toward the front of the fixture.
+Wall-backed fixtures use `wallAttach.length` for their width. Both shapes
+include `depth` in cm. Use the editor to place the new symbols, snap fixtures
+into cabinets, or move independent fixtures. Remaining tool parity is tracked
+in [#160](https://github.com/MahyarJ/spacory/issues/160).
 
 For stairs, branch `a` or `b` extends outward from that end of the original
 flight. Use the zero-based `index` within the branch for an attached flight or

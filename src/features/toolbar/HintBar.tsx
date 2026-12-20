@@ -118,7 +118,22 @@ export function HintBar() {
       );
     }
   } else if (tool === "sink") {
-    text = <span>Click or tap near a wall face to place a sink.</span>;
+    text = (
+      <span>
+        Click or tap near a wall face to place a sink, or place it inside
+        cabinets.
+      </span>
+    );
+  } else if (tool === "toilet" || tool === "shower") {
+    text = <span>Click or tap near a wall face to place the fixture.</span>;
+  } else if (tool === "hob") {
+    text = <span>Click or tap inside a cabinet run to place the hob.</span>;
+  } else if (tool === "electrical") {
+    text = (
+      <span>
+        Click or tap inside cabinets, near a wall face, or in open space.
+      </span>
+    );
   } else if (tool === "label") {
     text = (
       <span>

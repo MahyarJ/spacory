@@ -1,6 +1,5 @@
 import { isValidCabinet } from "@geometry/cabinets";
-import { pickFixtureMount } from "@geometry/fixtures";
-import { reconcileItemsToWalls } from "@geometry/itemGeometry";
+import { pickFixtureMount, reconcileFixtureMounts } from "@geometry/fixtures";
 import { isValidOutline } from "@geometry/outlines";
 import { isValidStair } from "@geometry/stairs";
 import { findDuplicatePlanId } from "./planIds";
@@ -11,6 +10,7 @@ import {
   DEFAULT_PLAN_NAME,
   type Fixture,
   type Item,
+  isFixtureType,
   MIN_FIXTURE_DIMENSION,
   type Outline,
   type Plan,
@@ -225,8 +225,8 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
   if (typeof v.id !== "string" || !v.id.trim()) {
     throw new PlanParseError(`${where}.id must be a non-empty string`);
   }
-  if (v.type !== "sink") {
-    throw new PlanParseError(`${where}.type must be "sink"`);
+  if (!isFixtureType(v.type)) {
+    throw new PlanParseError(`${where}.type is not a supported fixture type`);
   }
   const { depth, side } = v;
   if (!isFiniteNumber(depth) || depth < MIN_FIXTURE_DIMENSION) {
@@ -234,9 +234,33 @@ function asFixture(v: unknown, i: number, walls: Wall[]): Fixture | null {
       `${where}.depth must be at least ${MIN_FIXTURE_DIMENSION} cm`,
     );
   }
+  if (v.back !== undefined) {
+    if (v.wallAttach !== undefined) {
+      throw new PlanParseError(
+        `${where} has both a wall attachment and an independent position`,
+      );
+    }
+    if (!isFiniteNumber(v.width) || v.width < MIN_FIXTURE_DIMENSION) {
+      throw new PlanParseError(
+        `${where}.width must be at least ${MIN_FIXTURE_DIMENSION} cm`,
+      );
+    }
+    if (!isFiniteNumber(v.angle)) {
+      throw new PlanParseError(`${where}.angle must be a finite number`);
+    }
+    return {
+      id: v.id,
+      type: v.type,
+      depth,
+      width: v.width,
+      back: asPoint(v.back, `${where}.back`),
+      angle: v.angle,
+    };
+  }
   // An earlier draft stored free-standing sinks. Reuse their position wherever
   // a wall can host the sink, and keep the rest of the plan in either case.
   if (
+    v.type === "sink" &&
     v.wallAttach === undefined &&
     isFiniteNumber(v.rotation) &&
     isFiniteNumber(v.width) &&
@@ -421,6 +445,6 @@ export function coercePlan(raw: unknown): Plan {
     ...(planLabels === undefined ? {} : { labels: planLabels }),
     ...(planFixtures === undefined
       ? {}
-      : { fixtures: reconcileItemsToWalls(walls, planFixtures) }),
+      : { fixtures: reconcileFixtureMounts(walls, planFixtures) }),
   };
 }

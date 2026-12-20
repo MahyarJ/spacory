@@ -1,4 +1,10 @@
-import type { DoorItem, Fixture, Plan, Wall } from "@app/schema";
+import {
+  type DoorItem,
+  type Fixture,
+  isWallFixture,
+  type Plan,
+  type Wall,
+} from "@app/schema";
 import { getPlanBounds } from "@geometry/bounds";
 import { findConnectedEndpoints } from "@geometry/connectivity";
 import { getFixtureGeometry } from "@geometry/fixtures";
@@ -86,7 +92,7 @@ describe("basin attachments during wall edits", () => {
     depth: 50,
   };
   const state = useApp.getState;
-  const fixture = () => state().plan.fixtures![0];
+  const fixture = () => state().plan.fixtures!.filter(isWallFixture)[0];
   const host = () =>
     state().plan.walls.find(
       (candidate) => candidate.id === fixture().wallAttach.wallId,
@@ -108,10 +114,11 @@ describe("basin attachments during wall edits", () => {
       expect(
         new Set([walls[0].id, ...fixtures!.map(({ id }) => id)]).size,
       ).toBe(3);
-      expect(fixtures?.map(({ wallAttach }) => wallAttach.wallId)).toEqual([
-        wallId,
-        wallId,
-      ]);
+      expect(
+        fixtures
+          ?.filter(isWallFixture)
+          .map(({ wallAttach }) => wallAttach.wallId),
+      ).toEqual([wallId, wallId]);
     } finally {
       random.mockRestore();
     }

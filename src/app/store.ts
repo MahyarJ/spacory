@@ -22,9 +22,15 @@ import {
   fitFixtureSpan,
   fixtureConflictMessage,
   fixtureMountEquals,
+  fixtureWidth,
   getFixtureConflict,
+  getFixtureGeometry,
+  reconcileFixtureMounts,
+  replaceMountedFixtures,
   SINK_DEPTH,
   slideFixtureGroup,
+  translateFixtureGroup,
+  translateFreeFixture,
 } from "@geometry/fixtures";
 import {
   reconcileItemsToWalls,
@@ -86,8 +92,11 @@ import {
   createInitialPlan,
   type Fixture,
   type FixtureType,
+  type FreeFixture,
   type Item,
   isDoor,
+  isFixtureType,
+  isWallFixture,
   type MeasurementSystem,
   MIN_FIXTURE_DIMENSION,
   type Outline,
@@ -96,6 +105,7 @@ import {
   type Point,
   type Staircase,
   type Wall,
+  type WallFixture,
   type WallMountedObject,
 } from "./schema";
 import {
@@ -137,6 +147,7 @@ export type Tool =
   | FixtureType;
 
 type FixtureEdit = { width?: number; depth?: number };
+type FixtureMove = (FixtureMount | Pick<FreeFixture, "back">) & { id: string };
 export type PlanObjectCollection =
   | "fixtures"
   | "labels"
@@ -230,9 +241,11 @@ interface AppState {
     collection: PlanObjectCollection,
     id: string,
   ) => EditResult;
-  placeFixture: (mount: FixtureMount) => FixtureConflict | undefined;
+  placeFixture: (
+    placement: FixtureFootprint | FixtureMount,
+  ) => FixtureConflict | undefined;
   addFixture: (
-    mount: FixtureMount,
+    placement: FixtureFootprint | FixtureMount,
     select?: boolean,
   ) =>
     | EditResult<{ id: string }>
@@ -242,7 +255,7 @@ interface AppState {
   setFixtureResizePreview: (preview: FixtureResizePreview) => void;
   duplicateFixture: (id: string) => void;
   moveFixtureSelection: (
-    moves: Array<FixtureMount & { id: string }>,
+    moves: FixtureMove[],
     labels?: LabelMove,
   ) => FixtureConflict | undefined;
   setView: (fn: (v: ViewState) => ViewState) => void;
@@ -409,17 +422,21 @@ function persist() {
 }
 
 function mountedObjects(plan: Plan): WallMountedObject[] {
-  return plan.fixtures?.length ? [...plan.items, ...plan.fixtures] : plan.items;
+  const mounts = plan.fixtures?.filter(isWallFixture);
+  return mounts?.length ? [...plan.items, ...mounts] : plan.items;
 }
 
 function separateMountedObjects(objects: WallMountedObject[], plan: Plan) {
   return {
-    items: objects.filter((item): item is Item => item.type !== "sink"),
+    items: objects.filter((item): item is Item => !isFixtureType(item.type)),
     ...(plan.fixtures === undefined
       ? {}
       : {
-          fixtures: objects.filter(
-            (item): item is Fixture => item.type === "sink",
+          fixtures: replaceMountedFixtures(
+            plan.fixtures,
+            objects.filter((item): item is WallFixture =>
+              isFixtureType(item.type),
+            ),
           ),
         }),
   };
@@ -699,7 +716,11 @@ function withoutWalls(plan: Plan, ids: Set<string>) {
     ...plan,
     walls: withoutIds(plan.walls, ids),
     items: plan.items.filter(keepAttachment),
-    ...(plan.fixtures && { fixtures: plan.fixtures.filter(keepAttachment) }),
+    ...(plan.fixtures && {
+      fixtures: plan.fixtures.filter(
+        (fixture) => !("wallAttach" in fixture) || keepAttachment(fixture),
+      ),
+    }),
   };
 }
 
@@ -839,14 +860,16 @@ function fixtureConflict(
   fixture: FixtureFootprint,
   paintedWalls = paintedWallPolygons(computeWallGeometry(plan.walls)),
 ) {
-  const wall = plan.walls.find(({ id }) => id === fixture.wallAttach.wallId);
-  if (!wall) return "width";
+  const wall =
+    "wallAttach" in fixture
+      ? plan.walls.find(({ id }) => id === fixture.wallAttach.wallId)
+      : undefined;
   return getFixtureConflict(fixture, wall, plan.items, paintedWalls);
 }
 
 function moveFixtureSelectionInPlan(
   plan: Plan,
-  moves: Array<FixtureMount & { id: string }>,
+  moves: FixtureMove[],
   labels?: LabelMove,
 ): { next: Plan; conflict?: FixtureConflict } {
   if (!plan.fixtures || moves.length === 0) return { next: plan };
@@ -856,22 +879,26 @@ function moveFixtureSelectionInPlan(
   let changed = false;
   for (const fixture of plan.fixtures) {
     const move = byId.get(fixture.id);
-    if (!move) {
+    let candidate = fixture;
+    if (move && "wallAttach" in fixture && "wallAttach" in move) {
+      if (!fixtureMountEquals(fixture, move))
+        candidate = {
+          ...fixture,
+          wallAttach: move.wallAttach,
+          side: move.side,
+        };
+    } else if (move && "back" in fixture && "back" in move) {
+      if (fixture.back.x !== move.back.x || fixture.back.y !== move.back.y)
+        candidate = { ...fixture, back: move.back };
+    }
+    if (candidate === fixture) {
       fixtures.push(fixture);
       continue;
     }
-    const candidate = {
-      ...fixture,
-      wallAttach: move.wallAttach,
-      side: move.side,
-    };
     const conflict = fixtureConflict(plan, candidate, paintedWalls);
     if (conflict) return { next: plan, conflict };
-    if (fixtureMountEquals(fixture, move)) fixtures.push(fixture);
-    else {
-      changed = true;
-      fixtures.push(candidate);
-    }
+    changed = true;
+    fixtures.push(candidate);
   }
   const movedLabels = labels
     ? plan.labels?.map((label) => {
@@ -895,7 +922,7 @@ export function previewFixtureResize(
   fixture: Fixture,
   edit: FixtureEdit,
 ): { fixture: Fixture; conflict: FixtureConflict | null } | null {
-  const { offset, length, wallId } = fixture.wallAttach;
+  const length = fixtureWidth(fixture);
   const width = edit.width ?? length;
   const depth = edit.depth ?? fixture.depth;
   if (
@@ -907,6 +934,11 @@ export function previewFixtureResize(
   )
     return null;
 
+  if ("back" in fixture) {
+    const candidate = { ...fixture, width, depth };
+    return { fixture: candidate, conflict: fixtureConflict(plan, candidate) };
+  }
+  const { offset, wallId } = fixture.wallAttach;
   const wall = plan.walls.find((candidate) => candidate.id === wallId);
   if (!wall) return null;
 
@@ -925,9 +957,20 @@ export function previewFixtureResize(
   };
 }
 
-function previewMountedFixtures(walls: Wall[]) {
+function fixturesBeforeWallDrag(moved?: Fixture[]) {
   const { fixtures } = history.present;
-  return fixtures ? { fixtures: reconcileItemsToWalls(walls, fixtures) } : {};
+  if (!fixtures || !moved) return fixtures;
+  const independent = new Map(
+    moved
+      .filter((fixture) => !isWallFixture(fixture))
+      .map((fixture) => [fixture.id, fixture]),
+  );
+  return fixtures.map((fixture) => independent.get(fixture.id) ?? fixture);
+}
+
+function previewMountedFixtures(walls: Wall[], moved?: Fixture[]) {
+  const fixtures = fixturesBeforeWallDrag(moved);
+  return fixtures ? { fixtures: reconcileFixtureMounts(walls, fixtures) } : {};
 }
 
 // Throttle viewport autosave so continuous wheel/drag stays smooth while still
@@ -1057,7 +1100,7 @@ function translateCabinetGroupMounts(
 ) {
   const objects = mountedObjects(plan);
   const mounts = objects.filter((object) =>
-    object.type === "sink"
+    isFixtureType(object.type)
       ? selectedFixtures.has(object.id)
       : selectedItems.has(object.id),
   );
@@ -1151,7 +1194,7 @@ function translateCabinetGroupMounts(
 
   const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
   for (const object of byOriginal.values()) {
-    if (object.type !== "sink") continue;
+    if (object.type === "door" || object.type === "window") continue;
     const conflict = fixtureConflict(next, object, paintedWalls);
     if (conflict) return { plan, delta: { x: 0, y: 0 }, conflict };
   }
@@ -1240,11 +1283,11 @@ function translatePlanSelection(
       : undefined;
   if (fixtureGroup?.length) {
     const walls = new Map(plan.walls.map((wall) => [wall.id, wall]));
-    const { moved, delta, conflict } = slideFixtureGroup(
+    const { moved, delta, conflict } = translateFixtureGroup(
       fixtureGroup,
       { x: dx, y: dy },
       walls,
-      { clampToWallSpans: hasFreeGeometry },
+      hasFreeGeometry,
     );
     if (conflict) return { next: plan, conflict };
     const result = moveFixtureSelectionInPlan(
@@ -1260,64 +1303,52 @@ function translatePlanSelection(
           next: moveDrawnGeometry(result.next, delta) ?? plan,
         };
   }
-  let conflict: FixtureConflict | undefined;
-  const fixtures =
-    !group && selectedWalls.size === 0 && selectedFixtures.size
-      ? plan.fixtures?.map((fixture) => {
-          if (!selectedFixtures.has(fixture.id)) return fixture;
-          const { wallId, offset, length } = fixture.wallAttach;
-          const wall = plan.walls.find((candidate) => candidate.id === wallId);
-          if (!wall) return fixture;
-          const along = getWallDirection(wall);
-          const wallAttach = fitFixtureSpan(
-            wall,
-            length,
-            offset + length / 2 + dx * along.x + dy * along.y,
-          );
-          if (wallAttach.offset === offset) return fixture;
-          const candidate = { ...fixture, wallAttach };
-          const reason = fixtureConflict(plan, candidate);
-          if (!reason) return candidate;
-          conflict = reason;
-          return fixture;
-        })
-      : plan.fixtures;
-  const fixturesMoved = fixtures?.some(
-    (fixture, index) => fixture !== plan.fixtures?.[index],
-  );
-  const withDrawnGeometry = moveDrawnGeometry(plan, delta);
+  const nextWalls =
+    selectedWalls.size && plan.walls === state.plan.walls
+      ? translateSelectedWallsFollowing(
+          plan.walls,
+          selectedWalls,
+          delta.x,
+          delta.y,
+        )
+      : plan.walls;
+  const moves = plan.fixtures?.flatMap((fixture): FixtureMove[] => {
+    if (!selectedFixtures.has(fixture.id)) return [];
+    if ("back" in fixture) return [translateFreeFixture(fixture, delta)];
+    if (group || selectedWalls.size) return [];
+    const { wallId, offset, length } = fixture.wallAttach;
+    const wall = plan.walls.find((candidate) => candidate.id === wallId);
+    if (!wall) return [];
+    const along = getWallDirection(wall);
+    const wallAttach = fitFixtureSpan(
+      wall,
+      length,
+      offset + length / 2 + dx * along.x + dy * along.y,
+    );
+    return [{ ...fixture, wallAttach }];
+  });
+  const withWalls =
+    nextWalls === plan.walls ? plan : { ...plan, walls: nextWalls };
+  const fixtureMove = moveFixtureSelectionInPlan(withWalls, moves ?? []);
+  if (fixtureMove.conflict)
+    return { next: state.plan, conflict: fixtureMove.conflict };
+  const withDrawnGeometry = moveDrawnGeometry(fixtureMove.next, delta);
   if (!withDrawnGeometry) return { next: state.plan };
-  if (!selectedWalls.size && !selectedLabels.size && !fixturesMoved)
-    return { next: withDrawnGeometry, conflict };
+  if (!selectedLabels.size || !plan.labels) return { next: withDrawnGeometry };
   return {
-    conflict,
     next: {
       ...withDrawnGeometry,
-      walls:
-        selectedWalls.size && plan.walls === state.plan.walls
-          ? translateSelectedWallsFollowing(
-              plan.walls,
-              selectedWalls,
-              delta.x,
-              delta.y,
-            )
-          : plan.walls,
-      ...(selectedLabels.size && plan.labels
-        ? {
-            labels: plan.labels.map((label) =>
-              selectedLabels.has(label.id)
-                ? {
-                    ...label,
-                    position: {
-                      x: label.position.x + delta.x,
-                      y: label.position.y + delta.y,
-                    },
-                  }
-                : label,
-            ),
-          }
-        : {}),
-      ...(fixturesMoved ? { fixtures } : {}),
+      labels: plan.labels.map((label) =>
+        selectedLabels.has(label.id)
+          ? {
+              ...label,
+              position: {
+                x: label.position.x + delta.x,
+                y: label.position.y + delta.y,
+              },
+            }
+          : label,
+      ),
     },
   };
 }
@@ -1348,7 +1379,7 @@ export const useApp = create<AppState>((set, get) => ({
     };
     if (
       tool === "label" ||
-      tool === "sink" ||
+      isFixtureType(tool) ||
       tool === "outline" ||
       tool === "stairs" ||
       tool === "cabinets"
@@ -1962,21 +1993,20 @@ export const useApp = create<AppState>((set, get) => ({
     const result = get().addFixture(mount, true);
     return "conflict" in result ? result.conflict : undefined;
   },
-  addFixture: (mount, select = false) => {
+  addFixture: (placement, select = false) => {
     const state = get();
     if (state.liveDragItems)
       return { ok: false, error: "Finish the current drag and try again." };
-    const conflict = fixtureConflict(state.plan, {
-      ...mount,
-      depth: SINK_DEPTH,
-    });
+    const footprint: FixtureFootprint =
+      "type" in placement
+        ? placement
+        : { ...placement, type: "sink", depth: SINK_DEPTH };
+    const conflict = fixtureConflict(state.plan, footprint);
     if (conflict)
       return { ok: false, error: fixtureConflictMessage(conflict), conflict };
     const fixture: Fixture = {
-      ...mount,
+      ...footprint,
       id: newPlanId(state.plan, "fixture"),
-      type: "sink",
-      depth: SINK_DEPTH,
     };
     set({
       ...commitFixtures([...(history.present.fixtures ?? []), fixture], state),
@@ -2014,23 +2044,41 @@ export const useApp = create<AppState>((set, get) => ({
     const { fixtures, items, meta, walls } = history.present;
     const fixture = fixtures?.find((item) => item.id === id);
     if (state.liveDragItems || !fixtures || !fixture) return;
-    const { wallId } = fixture.wallAttach;
-    const wall = walls.find((candidate) => candidate.id === wallId);
-    if (!wall) return;
-    const wallAttach = findFixtureDuplicateSpan(
-      fixture,
-      wall,
-      fixtures,
-      items,
-      paintedWallPolygons(computeWallGeometry(walls)),
-      meta.gridSize,
-    );
-    if (!wallAttach) return;
-    const copy = {
-      ...fixture,
-      wallAttach,
-      id: newPlanId(state.plan, "fixture"),
-    };
+    const paintedWalls = paintedWallPolygons(computeWallGeometry(walls));
+    let candidate: Fixture | undefined;
+    if ("wallAttach" in fixture) {
+      const wall = walls.find(({ id }) => id === fixture.wallAttach.wallId);
+      if (!wall) return;
+      const wallAttach = findFixtureDuplicateSpan(
+        fixture,
+        wall,
+        fixtures,
+        items,
+        paintedWalls,
+        meta.gridSize,
+      );
+      if (wallAttach) candidate = { ...fixture, wallAttach };
+    } else {
+      const { along, outward } = getFixtureGeometry(fixture);
+      candidate = (
+        [
+          [along, fixture.width],
+          [outward, fixture.depth],
+        ] as const
+      )
+        .flatMap(([axis, size]) =>
+          [1, -1].map((sign) => {
+            const distance = sign * (size + meta.gridSize);
+            return translateFreeFixture(fixture, {
+              x: axis.x * distance,
+              y: axis.y * distance,
+            });
+          }),
+        )
+        .find((copy) => !fixtureConflict(state.plan, copy, paintedWalls));
+    }
+    if (!candidate) return;
+    const copy = { ...candidate, id: newPlanId(state.plan, "fixture") };
     set({
       ...commitFixtures([...fixtures, copy], state),
       ...emptySelection(),
@@ -2649,7 +2697,7 @@ export const useApp = create<AppState>((set, get) => ({
           ? next
           : {
               ...next,
-              ...previewMountedFixtures(next.walls),
+              ...previewMountedFixtures(next.walls, next.fixtures),
               items: reconcileItemsToWalls(
                 next.walls,
                 liveDragItems ?? plan.items,
@@ -2778,10 +2826,10 @@ export const useApp = create<AppState>((set, get) => ({
     }
     const next: Plan = {
       ...plan,
-      // Rebase the original basin attachments when dropping a wall drag. A
+      // Rebase the original fixture attachments when dropping a wall drag. A
       // live clamp must not hide the span from the split or merge that follows.
       ...(plan.walls !== committed.walls && committed.fixtures
-        ? { fixtures: committed.fixtures }
+        ? { fixtures: fixturesBeforeWallDrag(plan.fixtures) }
         : {}),
       meta: { ...plan.meta, updatedAt: new Date().toISOString() },
     };

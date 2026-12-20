@@ -729,7 +729,7 @@ it.each(
     offset: 20,
     length: 60,
   });
-  expect(fixtures?.[0].wallAttach).toEqual({
+  expect(fixtures?.[0]).toHaveProperty("wallAttach", {
     wallId: newSegment.id,
     offset: 100,
     length: 60,
@@ -1101,6 +1101,39 @@ it("places, edits and removes plan objects through their shared editor operation
   });
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   expect(useApp.getState().plan.stairs?.[0].id).toBe(stair.object!.id);
+});
+
+it("reports independent fixture geometry and resizes it through the fixture tool", () => {
+  const { registered } = installBrowserContext();
+  const fixture = {
+    id: "island-hob",
+    type: "hob",
+    width: 60,
+    depth: 52,
+    angle: Math.PI / 4,
+    back: { x: 110, y: 120 },
+  } as const;
+  useApp.getState().loadPlan({ ...createInitialPlan(), fixtures: [fixture] });
+  render(<App />);
+  const inspected = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  expect(inspected).toMatchObject({ ok: true, plan: { fixtures: [fixture] } });
+
+  const updated = { ...fixture, width: 68 };
+  act(() => {
+    expect(
+      registered.get("update_fixture")!.execute({
+        fixtureId: fixture.id,
+        width: 68,
+        planVersion: inspected.planVersion,
+      }),
+    ).toMatchObject({ ok: true, object: updated });
+  });
+  const exported = registered.get("export_plan_data")!.execute({
+    format: "json",
+  }) as { text: string };
+  expect(JSON.parse(exported.text)).toMatchObject({ fixtures: [updated] });
 });
 
 it("shares manual history and viewport behavior and returns export data through tools", () => {

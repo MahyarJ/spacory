@@ -5,6 +5,15 @@ A lightweight log of notable decisions and the reasoning behind them, so the
 
 ---
 
+## Persist cabinet-aligned fixtures in world coordinates
+
+The cabinet footprint determines the placement preview. A cabinet-aligned
+fixture saves its own back-edge midpoint, orientation, width, and depth so it
+stays put when a run moves, changes size, or is removed. Wall-backed fixtures
+keep their existing wall spans, which lets old sink plans and saved undo
+patches retain their geometry. The explicit back edge also lets the importer
+distinguish new independent sinks from older drafts that need migration.
+
 ## Use native WebMCP at the editor boundary
 
 The editor registers two imperative tools through `document.modelContext`.

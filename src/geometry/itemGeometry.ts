@@ -280,7 +280,7 @@ export function reconcileItemsToWalls<T extends WallMountedObject>(
   for (const item of items) {
     const wall = wallsById.get(item.wallAttach.wallId);
     if (!wall) {
-      if (item.type !== "sink") result.push(item);
+      if (item.type === "door" || item.type === "window") result.push(item);
       continue;
     }
     const wallLength = getWallLength(wall);
