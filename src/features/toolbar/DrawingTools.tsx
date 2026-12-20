@@ -51,11 +51,7 @@ const objectTools: ToolFamily = [
     label: FIXTURES.sink.label,
     icon: (props) => <FixtureIcon type="sink" {...props} />,
   },
-  {
-    tool: "cabinets",
-    label: "Cabinets",
-    icon: (props) => <CabinetIcon {...props} strokeWidth={1.6} />,
-  },
+  { tool: "cabinets", label: "Cabinets", icon: CabinetIcon },
   ...FIXTURE_TYPES.filter((type) => type !== "sink").map(
     (type): DrawingTool => ({
       tool: type,

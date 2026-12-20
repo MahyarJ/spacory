@@ -382,6 +382,22 @@ describe("FloorPlan touch gestures", () => {
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
+  it("uses the Door icon's stroke width for all Objects icons", () => {
+    setupEditor();
+    const door = openToolMenu("Openings", "Door");
+    const stroke = door.querySelector("svg")?.getAttribute("stroke-width");
+    expect(stroke).toBeTruthy();
+    fireEvent.click(door);
+    openToolMenu("Objects", "Sink");
+    const objects = screen.getAllByRole("menuitemradio");
+    expect(objects).toHaveLength(6);
+    for (const object of objects) {
+      expect(object.querySelector("svg")?.getAttribute("stroke-width")).toBe(
+        stroke,
+      );
+    }
+  });
+
   it.each([
     "mouse",
     "touch",
