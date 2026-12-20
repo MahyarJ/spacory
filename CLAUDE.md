@@ -49,6 +49,9 @@ push/PR to `main`.
 - Do work on a **branch**, open a **PR**, and make sure **CI is green** before
   merging. Delete the branch after merge (don't leave stale merged branches).
   The `/ship` skill (`.claude/skills/ship`) automates this loop.
+- Use the GitHub-native [issue templates](.github/ISSUE_TEMPLATE/) and
+  [PR template](.github/pull_request_template.md) for consistent artifacts.
+  CLI/API authors must read and fill the relevant template explicitly.
 - Commit messages: concise, imperative subject + a short body explaining why.
 - When you make a non-obvious design choice, add an entry to
   [`docs/DECISIONS.md`](docs/DECISIONS.md) so the reasoning isn't lost.

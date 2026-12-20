@@ -194,7 +194,7 @@ catch its absence, the change isn't done.
 
 ### Step 5 — Open a PR that references the issue
 
-Write the description using **PR descriptions** in `spacory-conventions`; keep
+Read and fill `.github/pull_request_template.md` as required by **PR descriptions** in `spacory-conventions`; keep
 `Closes #<ISSUE_NUMBER>` in the body. Save the exact text to a temporary Markdown
 file, then pass it with `--body-file`:
 

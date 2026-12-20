@@ -96,8 +96,8 @@ gh issue create --title "Idea: <one line>" --body "<why it'd help / rough sketch
 ```
 
 The Product Agent judges it against `project-memory.md` and either **enriches** it
-into a proper issue (User story · Acceptance criteria · Technical context · Out of
-scope) — landing it in the backlog just like a `cycle`-created issue — or
+into a proper issue using the [feature template](../.github/ISSUE_TEMPLATE/feature.md)
+— landing it in the backlog just like a `cycle`-created issue — or
 **rejects** it with a rationale and closes it. An enriched idea waits in the
 backlog until **you** promote it with `agent:ready` — triage never pushes work into
 the build loop on its own.
