@@ -15,6 +15,31 @@ export function translateLabelSelection(
   };
 }
 
+export function selectionUsesDragOrigin({
+  plan,
+  selectedOutlines,
+  selectedStairs,
+  selectedCabinets,
+  selectedFixtures,
+}: {
+  plan: Plan;
+  selectedOutlines: ReadonlySet<string>;
+  selectedStairs: ReadonlySet<string>;
+  selectedCabinets: ReadonlySet<string>;
+  selectedFixtures: ReadonlySet<string>;
+}) {
+  return (
+    selectedOutlines.size > 0 ||
+    selectedStairs.size > 0 ||
+    selectedCabinets.size > 0 ||
+    Boolean(
+      plan.fixtures?.some(
+        (fixture) => "back" in fixture && selectedFixtures.has(fixture.id),
+      ),
+    )
+  );
+}
+
 export function getFixtureLabelSelection({
   plan,
   selectedWalls,

@@ -4,6 +4,7 @@ import {
   type FixtureMount,
   fitFixtureSpan,
   fixtureConflictMessage,
+  fixtureWidth,
   SINK_WIDTH,
 } from "@geometry/fixtures";
 import { getWallLength } from "@geometry/wall";
@@ -82,17 +83,23 @@ export const fixtureTools = [
     {
       name: "update_fixture",
       description:
-        "Resize a wall-backed sink using width and/or depth in cm, or move it by supplying a new host mount. Resize and move are separate edits. Both use the editor's wall and door-swing checks.",
+        "Resize a fixture other than a toilet using width and/or depth in cm, set a shower's enclosure, or move a wall-backed fixture by supplying a new host mount. Supply a mount separately from dimensions or enclosure.",
       execute(input) {
         if (
           !isObject(input) ||
-          !hasOnlyKeys(input, ["fixtureId", "width", "depth", "mount"]) ||
+          !hasOnlyKeys(input, [
+            "fixtureId",
+            "width",
+            "depth",
+            "enclosure",
+            "mount",
+          ]) ||
           !isId(input.fixtureId)
         )
           return {
             ok: false,
             error:
-              "Provide a fixtureId and either width/depth or a host mount.",
+              "Provide a fixtureId and dimensions, a shower enclosure setting, or a host mount.",
           };
         const { plan, updateFixture, moveFixtureSelection } = useApp.getState();
         const fixture = plan.fixtures?.find(({ id }) => id === input.fixtureId);
@@ -101,20 +108,26 @@ export const fixtureTools = [
             ok: false,
             error: "Call get_plan and use an existing fixture ID.",
           };
-        const { mount, width, depth } = input;
+        const { mount, width, depth, enclosure } = input;
         if (mount !== undefined) {
+          if (!("wallAttach" in fixture))
+            return {
+              ok: false,
+              error: "Use the editor to move an independent fixture.",
+            };
           if (
             !isObject(mount) ||
             !hasOnlyKeys(mount, Object.keys(mountFields)) ||
             width !== undefined ||
-            depth !== undefined
+            depth !== undefined ||
+            enclosure !== undefined
           )
             return {
               ok: false,
               error:
                 "To move the fixture, supply only its ID and mount {wallId, offset, side}.",
             };
-          const placement = readMount(mount, fixture.wallAttach.length);
+          const placement = readMount(mount, fixtureWidth(fixture));
           if (!placement)
             return {
               ok: false,
@@ -128,22 +141,45 @@ export const fixtureTools = [
             return { ok: false, error: fixtureConflictMessage(conflict) };
         } else {
           if (
-            (width === undefined && depth === undefined) ||
+            fixture.type === "toilet" &&
+            (width !== undefined || depth !== undefined)
+          )
+            return { ok: false, error: "Toilets have a fixed footprint." };
+          if (
+            enclosure !== undefined &&
+            (fixture.type !== "shower" || typeof enclosure !== "boolean")
+          )
+            return {
+              ok: false,
+              error: "Supply a boolean enclosure setting for a shower.",
+            };
+          if (
+            (width === undefined &&
+              depth === undefined &&
+              enclosure === undefined) ||
             (width !== undefined &&
               !isDimension(width, MIN_FIXTURE_DIMENSION)) ||
             (depth !== undefined && !isDimension(depth, MIN_FIXTURE_DIMENSION))
           )
             return {
               ok: false,
-              error: "Supply a width or depth of at least 1 cm.",
+              error:
+                "Supply a width or depth of at least 1 cm, or a shower enclosure setting.",
             };
-          if (!plan.walls.some(({ id }) => id === fixture.wallAttach.wallId))
+          if (
+            "wallAttach" in fixture &&
+            !plan.walls.some(({ id }) => id === fixture.wallAttach.wallId)
+          )
             return {
               ok: false,
               error:
-                "Move this fixture onto an existing host wall before resizing.",
+                "Move this fixture onto an existing host wall before editing.",
             };
-          const conflict = updateFixture(fixture.id, { width, depth });
+          const conflict = updateFixture(fixture.id, {
+            width,
+            depth,
+            enclosure,
+          });
           if (conflict)
             return { ok: false, error: fixtureConflictMessage(conflict) };
         }
@@ -154,6 +190,10 @@ export const fixtureTools = [
       fixtureId: idSchema,
       width: dimension,
       depth: dimension,
+      enclosure: {
+        type: "boolean",
+        description: "Draw the enclosure around a shower.",
+      },
       mount: {
         type: "object",
         properties: mountFields,

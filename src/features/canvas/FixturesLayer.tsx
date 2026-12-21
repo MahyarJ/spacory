@@ -1,70 +1,50 @@
 import type { Fixture, Wall } from "@app/schema";
+import { fixtureOutline } from "@geometry/fixtureSymbols";
 import {
   FIXTURE_STROKE_WIDTH,
   type FixtureFootprint,
+  fixtureHost,
+  fixtureWidth,
   getFixtureGeometry,
-  getSinkSymbol,
 } from "@geometry/fixtures";
-import { SinkSymbol } from "@ui/SinkSymbol";
+import { FixtureSymbol } from "@ui/FixtureSymbol";
 
-function CanvasSinkSymbol({
-  footprint,
-  filling,
-  preview = false,
-  selected = false,
-}: {
-  footprint: FixtureFootprint;
-  filling: string;
-  preview?: boolean;
-  selected?: boolean;
-}) {
-  const symbol = getSinkSymbol(footprint.wallAttach.length, footprint.depth);
-  return (
-    <>
-      <SinkSymbol
-        symbol={symbol}
-        rimStyle={{
-          fill: filling,
-          fillOpacity: preview ? 0.2 : undefined,
-          strokeWidth: preview ? 2 : undefined,
-          vectorEffect: preview ? "non-scaling-stroke" : undefined,
-        }}
-      />
-      {selected && (
-        <rect
-          {...symbol.rim}
-          data-fixture-selection=""
-          fill="none"
-          stroke="var(--sp-accent)"
-          strokeWidth={2}
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
-    </>
-  );
-}
-
-export function SinkPreview({
+export function FixturePreview({
   footprint,
   wall,
   blocked,
 }: {
   footprint: FixtureFootprint;
-  wall: Wall;
+  wall?: Wall;
   blocked: boolean;
 }) {
+  const geometry = getFixtureGeometry(footprint, wall);
+  if (!geometry) return null;
   const color = blocked ? "var(--sp-preview-blocked)" : "var(--sp-accent)";
+  const width = fixtureWidth(footprint);
   return (
     <g
       data-fixture-preview={blocked ? "blocked" : "valid"}
-      transform={getFixtureGeometry(footprint, wall).transform}
+      transform={geometry.transform}
+      fill="none"
       stroke={color}
       strokeWidth={FIXTURE_STROKE_WIDTH}
       strokeLinecap="round"
       strokeLinejoin="round"
       pointerEvents="none"
     >
-      <CanvasSinkSymbol footprint={footprint} filling={color} preview />
+      <FixtureSymbol
+        type={footprint.type}
+        width={width}
+        depth={footprint.depth}
+        enclosure={footprint.enclosure}
+      />
+      <rect
+        {...fixtureOutline(width, footprint.depth)}
+        strokeDasharray={footprint.type === "shower" ? "5 4" : undefined}
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
     </g>
   );
 }
@@ -83,23 +63,40 @@ export function FixturesLayer({
   return (
     <g data-layer="fixtures" pointerEvents="none">
       {fixtures?.map((fixture) => {
-        const wall = wallsById.get(fixture.wallAttach.wallId);
-        if (!wall || hiddenIds.has(fixture.id)) return null;
+        if (hiddenIds.has(fixture.id)) return null;
+        const geometry = getFixtureGeometry(
+          fixture,
+          fixtureHost(fixture, wallsById),
+        );
+        if (!geometry) return null;
+        const width = fixtureWidth(fixture);
         return (
           <g
             key={fixture.id}
             data-fixture={fixture.type}
-            transform={getFixtureGeometry(fixture, wall).transform}
+            transform={geometry.transform}
+            fill="none"
             stroke="var(--sp-wall)"
             strokeWidth={FIXTURE_STROKE_WIDTH}
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <CanvasSinkSymbol
-              footprint={fixture}
-              filling="var(--sp-bg)"
-              selected={selectedIds.has(fixture.id)}
+            <FixtureSymbol
+              type={fixture.type}
+              width={width}
+              depth={fixture.depth}
+              enclosure={fixture.enclosure}
             />
+            {selectedIds.has(fixture.id) && (
+              <rect
+                {...fixtureOutline(width, fixture.depth)}
+                data-fixture-selection=""
+                stroke="var(--sp-accent)"
+                strokeDasharray={fixture.type === "shower" ? "5 4" : undefined}
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
           </g>
         );
       })}

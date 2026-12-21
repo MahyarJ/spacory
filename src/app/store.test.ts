@@ -1,4 +1,10 @@
-import type { DoorItem, Fixture, Plan, Wall } from "@app/schema";
+import {
+  type DoorItem,
+  type Fixture,
+  isWallFixture,
+  type Plan,
+  type Wall,
+} from "@app/schema";
 import { getPlanBounds } from "@geometry/bounds";
 import { findConnectedEndpoints } from "@geometry/connectivity";
 import { getFixtureGeometry } from "@geometry/fixtures";
@@ -86,7 +92,7 @@ describe("basin attachments during wall edits", () => {
     depth: 50,
   };
   const state = useApp.getState;
-  const fixture = () => state().plan.fixtures![0];
+  const fixture = () => state().plan.fixtures!.filter(isWallFixture)[0];
   const host = () =>
     state().plan.walls.find(
       (candidate) => candidate.id === fixture().wallAttach.wallId,
@@ -108,10 +114,11 @@ describe("basin attachments during wall edits", () => {
       expect(
         new Set([walls[0].id, ...fixtures!.map(({ id }) => id)]).size,
       ).toBe(3);
-      expect(fixtures?.map(({ wallAttach }) => wallAttach.wallId)).toEqual([
-        wallId,
-        wallId,
-      ]);
+      expect(
+        fixtures
+          ?.filter(isWallFixture)
+          .map(({ wallAttach }) => wallAttach.wallId),
+      ).toEqual([wallId, wallId]);
     } finally {
       random.mockRestore();
     }
@@ -178,6 +185,48 @@ describe("basin attachments during wall edits", () => {
 });
 
 describe("translateSelection", () => {
+  it("keeps a moved cooktop inside a cabinet while preserving independent cabinet edits", () => {
+    const state = useApp.getState;
+    const cooktop = {
+      id: "cooktop",
+      type: "hob",
+      back: { x: 80, y: 120 },
+      width: 60,
+      depth: 52,
+      angle: 0,
+    } as const;
+    const cabinet = {
+      id: "run",
+      a: { x: 10, y: 120 },
+      b: { x: 150, y: 120 },
+      depth: 52,
+      side: 1,
+      upperCabinets: false,
+    } as const;
+    state().loadPlan({
+      ...planWith([]),
+      fixtures: [cooktop],
+      cabinets: [cabinet],
+    });
+    state().selectFixture(cooktop.id);
+    expect(state().translateSelection(0, 20)).toBe("cabinet");
+    expect(state().plan.fixtures).toEqual([cooktop]);
+
+    state().selectCabinet(cabinet.id, true);
+    expect(state().translateSelection(0, 20)).toBeUndefined();
+    expect(state().plan.fixtures?.[0]).toMatchObject({
+      back: { x: 80, y: 140 },
+    });
+    expect(state().plan.cabinets?.[0].a.y).toBe(140);
+
+    state().selectCabinet(cabinet.id);
+    state().translateSelection(0, 20);
+    expect(state().plan.fixtures?.[0]).toMatchObject({
+      back: { x: 80, y: 140 },
+    });
+    expect(state().plan.cabinets?.[0].a.y).toBe(160);
+  });
+
   it("moves a connected non-selected wall's shared endpoint along", () => {
     // w1: (0,0)-(100,0), w2 joined at (100,0): (100,0)-(100,100)
     loadWithSelection(

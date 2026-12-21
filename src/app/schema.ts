@@ -105,19 +105,48 @@ export interface WindowItem extends ItemBase {
 
 export type Item = DoorItem | WindowItem;
 
-export interface WallBasin {
+export const FIXTURE_TYPES = [
+  "sink",
+  "toilet",
+  "shower",
+  "hob",
+  "electrical",
+] as const;
+export type FixtureType = (typeof FIXTURE_TYPES)[number];
+
+export function isFixtureType(value: unknown): value is FixtureType {
+  return FIXTURE_TYPES.some((type) => type === value);
+}
+
+interface FixtureBase {
   id: string;
-  type: "sink";
+  type: FixtureType;
+  depth: number;
+  /** Show the shower enclosure. An omitted setting leaves it open. */
+  enclosure?: boolean;
+}
+
+export interface WallFixture extends FixtureBase {
   /** Span of the back edge along the host wall. */
   wallAttach: WallAttachment;
   /** Sign of the perpendicular to the wall's a → b direction. */
   side: 1 | -1;
-  depth: number;
 }
 
-export type Fixture = WallBasin;
-export type FixtureType = Fixture["type"];
-export type WallMountedObject = Item | WallBasin;
+export interface FreeFixture extends FixtureBase {
+  /** Midpoint of the back edge in world coordinates. */
+  back: Point;
+  /** Angle in radians, with local positive y pointing from back to front. */
+  angle: number;
+  width: number;
+}
+
+export type Fixture = WallFixture | FreeFixture;
+export type WallMountedObject = Item | WallFixture;
+
+export function isWallFixture(fixture: Fixture): fixture is WallFixture {
+  return "wallAttach" in fixture;
+}
 
 export const MIN_FIXTURE_DIMENSION = 1;
 

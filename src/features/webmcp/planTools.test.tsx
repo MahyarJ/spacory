@@ -729,7 +729,7 @@ it.each(
     offset: 20,
     length: 60,
   });
-  expect(fixtures?.[0].wallAttach).toEqual({
+  expect(fixtures?.[0]).toHaveProperty("wallAttach", {
     wallId: newSegment.id,
     offset: 100,
     length: 60,
@@ -1101,6 +1101,101 @@ it("places, edits and removes plan objects through their shared editor operation
   });
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
   expect(useApp.getState().plan.stairs?.[0].id).toBe(stair.object!.id);
+});
+
+it("keeps toilets fixed and restricts enclosure edits to showers through WebMCP", () => {
+  const { registered } = installBrowserContext();
+  const host = { ...wall, id: "host", a: { x: 0, y: 0 }, b: { x: 400, y: 0 } };
+  useApp.getState().loadPlan({
+    ...createInitialPlan(),
+    walls: [host],
+    fixtures: [
+      {
+        id: "toilet",
+        type: "toilet",
+        depth: 70,
+        side: 1,
+        wallAttach: { wallId: host.id, offset: 25, length: 40 },
+      },
+      {
+        id: "shower",
+        type: "shower",
+        depth: 90,
+        side: 1,
+        wallAttach: { wallId: host.id, offset: 190, length: 90 },
+      },
+    ],
+  });
+  render(<App />);
+  const update = (fixtureId: string, input: object) => {
+    const { planVersion } = registered.get("get_plan")!.execute({}) as {
+      planVersion: string;
+    };
+    let result: unknown;
+    act(() => {
+      result = registered
+        .get("update_fixture")!
+        .execute({ fixtureId, planVersion, ...input });
+    });
+    return result;
+  };
+  const original = useApp.getState().plan;
+  expect(update("toilet", { width: 50 })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("fixed"),
+  });
+  expect(update("toilet", { depth: 90 })).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("fixed"),
+  });
+  expect(update("toilet", { enclosure: true })).toMatchObject({ ok: false });
+  expect(update("shower", { enclosure: "true" })).toMatchObject({ ok: false });
+  expect(useApp.getState().plan).toBe(original);
+  expect(
+    update("toilet", { mount: { wallId: host.id, side: -1, offset: 60 } }),
+  ).toMatchObject({
+    ok: true,
+    object: { side: -1, depth: 70, wallAttach: { offset: 60, length: 40 } },
+  });
+  expect(update("shower", { enclosure: true, depth: 105 })).toMatchObject({
+    ok: true,
+    object: { enclosure: true, depth: 105 },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(useApp.getState().plan.fixtures?.[1]).toEqual(original.fixtures?.[1]);
+});
+
+it("reports independent fixture geometry and resizes it through the fixture tool", () => {
+  const { registered } = installBrowserContext();
+  const fixture = {
+    id: "island-hob",
+    type: "hob",
+    width: 60,
+    depth: 52,
+    angle: Math.PI / 4,
+    back: { x: 110, y: 120 },
+  } as const;
+  useApp.getState().loadPlan({ ...createInitialPlan(), fixtures: [fixture] });
+  render(<App />);
+  const inspected = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  expect(inspected).toMatchObject({ ok: true, plan: { fixtures: [fixture] } });
+
+  const updated = { ...fixture, width: 68 };
+  act(() => {
+    expect(
+      registered.get("update_fixture")!.execute({
+        fixtureId: fixture.id,
+        width: 68,
+        planVersion: inspected.planVersion,
+      }),
+    ).toMatchObject({ ok: true, object: updated });
+  });
+  const exported = registered.get("export_plan_data")!.execute({
+    format: "json",
+  }) as { text: string };
+  expect(JSON.parse(exported.text)).toMatchObject({ fixtures: [updated] });
 });
 
 it("shares manual history and viewport behavior and returns export data through tools", () => {

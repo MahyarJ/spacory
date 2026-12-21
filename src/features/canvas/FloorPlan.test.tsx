@@ -4,6 +4,7 @@ import { loadPersistedHistory } from "@app/persistence";
 import { MAX_ROOM_NAME_LENGTH } from "@app/roomName";
 import {
   createInitialPlan,
+  isWallFixture,
   type Plan,
   type Staircase,
   type StairFlight,
@@ -17,7 +18,7 @@ import { PropertiesPanel } from "@features/toolbar/properties/PropertiesPanel";
 import { getPlanBounds } from "@geometry/bounds";
 import { getCabinetGeometry } from "@geometry/cabinets";
 import { buildExportSvg } from "@geometry/exportSvg";
-import { getFixtureBounds } from "@geometry/fixtures";
+import { getFixtureBounds, getFixtureGeometry } from "@geometry/fixtures";
 import { planLabelRect } from "@geometry/planLabels";
 import { detectRooms, findRoomAt } from "@geometry/rooms";
 import {
@@ -103,7 +104,7 @@ function openToolMenu(family: string, name: string) {
 }
 
 function openSinkMenu() {
-  return openToolMenu("Objects", "Sink");
+  return openToolMenu("Fixtures", "Sink");
 }
 
 /**
@@ -381,6 +382,728 @@ describe("FloorPlan touch gestures", () => {
 
   const fixturePreview = () => canvas.querySelector("[data-fixture-preview]");
 
+  it("keeps a wall and electrical unit at the drag origin while the target remains blocked", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        wall(100, 100, 100, 300, "moving"),
+        wall(320, 100, 320, 300, "stop"),
+      ],
+      fixtures: [
+        {
+          id: "unit",
+          type: "electrical",
+          back: { x: 220, y: 145 },
+          width: 60,
+          depth: 60,
+          angle: 0,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "select" });
+    const state = useApp.getState;
+    act(() => {
+      state().selectWall("moving");
+      state().selectFixture("unit", true);
+    });
+    down(1, 100, 200);
+    move(1, 220, 200);
+    expect(state().plan).toBe(plan);
+    move(1, 200, 200);
+    expect(state().plan).toBe(plan);
+    up(1, 200, 200);
+    expect(state().plan).toBe(plan);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(1, 100, 200);
+    move(1, 220, 200);
+    move(1, 200, 200);
+    move(1, 140, 200);
+    expect(state().plan.walls[0].a.x).toBe(140);
+    expect(state().plan.fixtures?.[0]).toMatchObject({
+      back: { x: 260, y: 145 },
+    });
+    up(1, 140, 200);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(state().plan.walls).toEqual(plan.walls);
+    expect(state().plan.fixtures).toEqual(plan.fixtures);
+  });
+
+  it("preserves Redo after a wall and electrical unit drag becomes blocked after a valid preview", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [
+        wall(100, 100, 100, 300, "moving"),
+        wall(320, 100, 320, 300, "stop"),
+      ],
+      fixtures: [
+        {
+          id: "unit",
+          type: "electrical",
+          back: { x: 220, y: 145 },
+          width: 60,
+          depth: 60,
+          angle: 0,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "select" });
+    const state = useApp.getState;
+    act(() => {
+      state().selectWall("moving");
+      state().selectFixture("unit", true);
+      state().translateSelection(20, 0);
+      state().undo();
+    });
+    const original = state().plan;
+    const future = loadPersistedHistory()?.future;
+    expect(future).toHaveLength(1);
+
+    down(1, 100, 200);
+    move(1, 140, 200);
+    expect(state().plan.walls[0].a.x).toBe(140);
+    move(1, 220, 200);
+    expect(state().plan).toBe(original);
+    up(1, 220, 200);
+    expect(state().plan).toBe(original);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+    expect(loadPersistedHistory()?.future).toEqual(future);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(state().plan.walls[0].a.x).toBe(120);
+    expect(state().plan.fixtures?.[0]).toMatchObject({
+      back: { x: 240, y: 145 },
+    });
+  });
+
+  it("duplicates a cooktop toward the inside of its cabinet when the forward copy would be outside", () => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      cabinets: [
+        {
+          id: "island",
+          a: { x: 100, y: 210 },
+          b: { x: 300, y: 210 },
+          depth: 70,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "hob" });
+    down(1, 265, 245);
+    up(1, 265, 245);
+    const state = useApp.getState;
+    const original = state().plan.fixtures?.[0];
+    expect(original).toMatchObject({ back: { x: 265, y: 219 } });
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    const [existing, copy] = state().plan.fixtures ?? [];
+    expect(existing).toEqual(original);
+    expect(copy).toMatchObject({
+      type: "hob",
+      back: { x: 185, y: 219 },
+      width: 60,
+      depth: 52,
+      angle: 0,
+    });
+    expect(copy.id).not.toBe(original?.id);
+    expect(state().selectedFixtures).toEqual(new Set([copy.id]));
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
+  it.each([
+    { length: 125, positions: [195, 130] },
+    { length: 119, positions: [189] },
+  ])("duplicates a cooktop only where another fits in a $length cm run", ({
+    length,
+    positions,
+  }) => {
+    setupEditor({
+      tool: "hob",
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "island",
+            a: { x: 100, y: 210 },
+            b: { x: 100 + length, y: 210 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    down(1, 100 + length - 10, 240);
+    up(1, 100 + length - 10, 240);
+    const duplicate = screen.getByRole("button", { name: "Duplicate" });
+    fireEvent.click(duplicate);
+    fireEvent.click(duplicate);
+    expect(useApp.getState().plan.fixtures).toEqual(
+      positions.map((x) =>
+        expect.objectContaining({
+          type: "hob",
+          width: 60,
+          depth: 52,
+          back: { x, y: 214 },
+        }),
+      ),
+    );
+    expect(loadPersistedHistory()?.past).toHaveLength(positions.length);
+  });
+
+  it("tries the opposite direction when a preferred cooktop copy partially overlaps another cooktop", () => {
+    setupEditor({
+      tool: "select",
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "run",
+            a: { x: 100, y: 210 },
+            b: { x: 450, y: 210 },
+            depth: 60,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+        fixtures: [
+          {
+            id: "source",
+            type: "hob",
+            width: 60,
+            depth: 52,
+            angle: 0,
+            back: { x: 250, y: 214 },
+          },
+          {
+            id: "other",
+            type: "hob",
+            width: 60,
+            depth: 52,
+            angle: Math.PI,
+            back: { x: 360, y: 266 },
+          },
+        ],
+      },
+    });
+    down(1, 250, 240);
+    up(1, 250, 240);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(useApp.getState().plan.fixtures?.[2]).toMatchObject({
+      type: "hob",
+      back: { x: 170, y: 214 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("uses the Door icon's stroke width for all Fixtures icons", () => {
+    setupEditor();
+    const door = openToolMenu("Openings", "Door");
+    const stroke = door.querySelector("svg")?.getAttribute("stroke-width");
+    expect(stroke).toBeTruthy();
+    fireEvent.click(door);
+    openToolMenu("Fixtures", "Sink");
+    const objects = screen.getAllByRole("menuitemradio");
+    expect(objects).toHaveLength(6);
+    for (const object of objects) {
+      expect(object.querySelector("svg")?.getAttribute("stroke-width")).toBe(
+        stroke,
+      );
+    }
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("confines cooktop drags to fitting cabinet runs with %s", (pointerType) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 550, 100, "wall")],
+      cabinets: [
+        {
+          id: "counter",
+          a: { x: 100, y: 200 },
+          b: { x: 300, y: 200 },
+          depth: 80,
+          side: 1,
+          upperCabinets: false,
+        },
+        {
+          id: "angled",
+          a: { x: 360, y: 300 },
+          b: { x: 520, y: 420 },
+          depth: 70,
+          side: 1,
+          upperCabinets: false,
+        },
+        {
+          id: "shallow",
+          a: { x: 350, y: 105 },
+          b: { x: 510, y: 105 },
+          depth: 40,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "hob" });
+    const state = useApp.getState;
+    const fixture = () => state().plan.fixtures?.[0];
+    const symbol = () => canvas.querySelector('[data-fixture="hob"]');
+    const pointer = { pointerType };
+    const steps = () => loadPersistedHistory()?.past.length;
+    down(1, 190, 240, pointer);
+    up(1, 190, 240, pointerType);
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    fireEvent.change(width, { target: { value: "76" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    const original = fixture();
+
+    down(1, 190, 240, pointer);
+    move(1, 110, 240, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(138 214) rotate(0)",
+    );
+    move(1, 90, 240, pointer);
+    expect(fixturePreview()).toBeNull();
+    expect(symbol()?.getAttribute("transform")).toBe(
+      "translate(190 214) rotate(0)",
+    );
+    up(1, 90, 240, pointerType);
+    expect(fixture()).toBe(original);
+    expect(steps()).toBe(2);
+
+    down(1, 190, 240, pointer);
+    move(1, 110, 240, pointer);
+    up(1, 110, 240, pointerType);
+    const slid = fixture();
+    expect(slid).toMatchObject({
+      id: original?.id,
+      back: { x: 138, y: 214 },
+      width: 76,
+      depth: 52,
+    });
+
+    down(1, 138, 240, pointer);
+    move(1, 425, 380, pointer);
+    const preview = fixturePreview()?.getAttribute("transform");
+    expect(Number(preview?.match(/rotate\(([^)]+)/)?.[1])).toBeCloseTo(36.87);
+    up(1, 425, 380, pointerType);
+    expect(symbol()?.getAttribute("transform")).toBe(preview);
+    const angled = fixture();
+    if (!angled || !("back" in angled))
+      throw new Error("Expected an independently stored cooktop");
+    expect(angled).toMatchObject({ id: original?.id, width: 76, depth: 52 });
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+
+    const { center } = getFixtureGeometry(angled);
+    for (const [x, y] of [
+      [420, 133],
+      [245, 128],
+    ]) {
+      down(1, center.x, center.y, pointer);
+      move(1, x, y, pointer);
+      expect(fixturePreview()).toBeNull();
+      up(1, x, y, pointerType);
+      expect(fixture()).toBe(angled);
+    }
+    expect(steps()).toBe(4);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(fixture()).toEqual(slid);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(fixture()).toEqual(angled);
+  });
+
+  it.each([
+    "mouse",
+    "touch",
+  ])("re-snaps an electrical unit from walls, open space, and cabinets with %s", (pointerType) => {
+    const plan: Plan = {
+      ...createInitialPlan(),
+      walls: [wall(0, 100, 550, 100, "host")],
+      items: [
+        {
+          id: "door",
+          type: "door",
+          wallAttach: { wallId: "host", offset: 200, length: 90 },
+          thickness: 10,
+          props: { hingeEdge: "start", swingSide: "inside" },
+        },
+      ],
+      cabinets: [
+        {
+          id: "angled",
+          a: { x: 350, y: 210 },
+          b: { x: 510, y: 330 },
+          depth: 80,
+          side: 1,
+          upperCabinets: false,
+        },
+      ],
+    };
+    setupEditor({ plan, tool: "electrical" });
+    const state = useApp.getState;
+    const fixture = () => state().plan.fixtures?.[0];
+    const symbol = () => canvas.querySelector('[data-fixture="electrical"]');
+    const pointer = { pointerType };
+    const savedSteps = () => loadPersistedHistory()?.past.length;
+    const { getByRole } = screen;
+    down(1, 120, 132, pointer);
+    up(1, 120, 132, pointerType);
+    for (const [name, value] of [
+      ["Width", "70"],
+      ["Depth", "54"],
+    ]) {
+      const field = getByRole("spinbutton", { name });
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key: "Enter" });
+    }
+    const mounted = fixture();
+    expect(mounted).toMatchObject({
+      wallAttach: { wallId: "host", offset: 85, length: 70 },
+      depth: 54,
+    });
+
+    down(1, 120, 132, pointer);
+    move(1, 120, 300, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(120 273) rotate(0)",
+    );
+    expect(fixture()).toBe(mounted);
+    cancel(1, 120, 300);
+    expect(fixture()).toBe(mounted);
+    expect(fixturePreview()).toBeNull();
+    expect(savedSteps()).toBe(3);
+
+    down(1, 120, 132, pointer);
+    move(1, 120, 300, pointer);
+    up(1, 120, 300, pointerType);
+    const detached = fixture();
+    expect(detached).toEqual({
+      id: mounted?.id,
+      type: "electrical",
+      back: { x: 120, y: 273 },
+      angle: 0,
+      width: 70,
+      depth: 54,
+    });
+    expect(savedSteps()).toBe(4);
+    fireEvent.click(getByRole("button", { name: "Undo" }));
+    expect(fixture()).toEqual(mounted);
+    fireEvent.click(getByRole("button", { name: "Redo" }));
+    expect(fixture()).toEqual(detached);
+
+    down(1, 120, 300, pointer);
+    move(1, 414, 300, pointer);
+    const preview = fixturePreview()?.getAttribute("transform");
+    expect(Number(preview?.match(/rotate\(([^)]+)/)?.[1])).toBeCloseTo(36.87);
+    up(1, 414, 300, pointerType);
+    expect(symbol()?.getAttribute("transform")).toBe(preview);
+    const snapped = fixture();
+    if (!snapped || !("back" in snapped))
+      throw new Error("Expected an independent cabinet snap");
+    expect(snapped).toMatchObject({ id: mounted?.id, width: 70, depth: 54 });
+    expect(state().plan.cabinets).toEqual(plan.cabinets);
+
+    const { center } = getFixtureGeometry(snapped);
+    down(1, center.x, center.y, pointer);
+    move(1, 245, 132, pointer);
+    expect(fixturePreview()?.getAttribute("data-fixture-preview")).toBe(
+      "blocked",
+    );
+    up(1, 245, 132, pointerType);
+    expect(fixture()).toBe(snapped);
+    expect(savedSteps()).toBe(5);
+
+    down(1, center.x, center.y, pointer);
+    move(1, 360, 132, pointer);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(360 105) rotate(0)",
+    );
+    up(1, 360, 132, pointerType);
+    expect(fixture()).toEqual({
+      id: mounted?.id,
+      type: "electrical",
+      depth: 54,
+      side: 1,
+      wallAttach: { wallId: "host", offset: 325, length: 70 },
+    });
+    expect(savedSteps()).toBe(6);
+  });
+
+  it("moves, duplicates and removes a toilet with its fixed footprint", () => {
+    setupEditor({
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(40, 100, 550, 100, "host")],
+      },
+    });
+    const fixtures = () => useApp.getState().plan.fixtures;
+    fireEvent.click(openToolMenu("Fixtures", "Toilet"));
+    down(1, 145, 137);
+    up(1, 145, 137);
+    expect(fixtures()?.[0]).toMatchObject({
+      type: "toilet",
+      depth: 70,
+      wallAttach: { offset: 85, length: 40 },
+    });
+    expect(
+      screen.queryByRole("spinbutton", { name: /width|depth/i }),
+    ).toBeNull();
+    down(1, 145, 137);
+    move(1, 185, 137);
+    up(1, 185, 137);
+    expect(fixtures()?.[0]).toMatchObject({
+      wallAttach: { offset: 125, length: 40 },
+      depth: 70,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(fixtures()).toHaveLength(2);
+    expect(fixtures()?.[1]).toMatchObject({
+      type: "toilet",
+      wallAttach: { length: 40 },
+      depth: 70,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(fixtures()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(fixtures()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(fixtures()).toHaveLength(1);
+  });
+
+  it("toggles the shower enclosure while retaining its full selectable and editable footprint", () => {
+    setupEditor({
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(40, 100, 550, 100, "host")],
+      },
+    });
+    const showerTool = openToolMenu("Fixtures", "Shower");
+    const icon = showerTool.querySelector("svg");
+    expect(
+      Array.from(icon?.children ?? [], (shape) => shape.localName),
+    ).toEqual(["path"]);
+    fireEvent.click(showerTool);
+    down(1, 185, 135);
+    up(1, 185, 135);
+    const state = useApp.getState;
+    const button = (name: string) => screen.getByRole("button", { name });
+    const enclosureSwitch = () =>
+      screen.getByRole("switch", { name: "Enclosure" });
+    const footprint = () =>
+      canvas.querySelector('[data-fixture="shower"] [data-fixture-selection]');
+    const slab = () =>
+      canvas.querySelector(
+        '[data-fixture="shower"] rect:not([data-fixture-selection])',
+      );
+    expect(enclosureSwitch()).toHaveProperty("checked", false);
+    expect(slab()).toBeNull();
+    expect(canvas.querySelector('[data-fixture="shower"] circle')).toBeNull();
+    expect(footprint()?.getAttribute("height")).toBe("90");
+    const open = state().plan.fixtures?.[0];
+
+    down(1, 460, 255);
+    up(1, 460, 255);
+    expect(footprint()).toBeNull();
+    down(1, 222, 186);
+    up(1, 222, 186);
+    expect(state().selectedFixtures).toEqual(new Set([open?.id]));
+
+    fireEvent.click(enclosureSwitch());
+    expect(enclosureSwitch()).toHaveProperty("checked", true);
+    expect(slab()?.getAttribute("height")).toBe("90");
+    expect(canvas.querySelector('[data-fixture="shower"] circle')).toBeNull();
+    const enclosed = { ...open, enclosure: true };
+    expect(state().plan.fixtures).toEqual([enclosed]);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+    expect(loadPersistedHistory()?.present.fixtures).toEqual([enclosed]);
+    fireEvent.click(button("Undo"));
+    expect(slab()).toBeNull();
+    fireEvent.click(button("Redo"));
+    expect(slab()?.getAttribute("width")).toBe("90");
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    fireEvent.change(width, { target: { value: "105" } });
+    fireEvent.keyDown(width, { key: "Enter" });
+    expect(slab()?.getAttribute("width")).toBe("105");
+    expect(footprint()?.getAttribute("width")).toBe("105");
+    fireEvent.click(enclosureSwitch());
+    expect(slab()).toBeNull();
+    expect(footprint()?.getAttribute("width")).toBe("105");
+  });
+
+  it("snaps a transparent sink over upper cabinets, keeping both objects independently editable", () => {
+    const plan = enclosedPlan();
+    plan.cabinets = [
+      {
+        id: "counter",
+        a: { x: 70, y: 5 },
+        b: { x: 360, y: 5 },
+        depth: 80,
+        side: 1,
+        upperCabinets: true,
+      },
+    ];
+    setupEditor({ plan, tool: "sink" });
+    const state = useApp.getState;
+    const mouse = { pointerType: "mouse" };
+    const hover = (x: number, y: number) =>
+      move(1, x, y, { ...mouse, buttons: 0 });
+    const fixture = () => state().plan.fixtures?.[0];
+    hover(190, 43);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(190 15) rotate(0)",
+    );
+    expect(fixturePreview()?.getAttribute("fill")).toBe("none");
+    hover(55, 30);
+    expect(fixturePreview()?.getAttribute("transform")).toBe(
+      "translate(55 5) rotate(0)",
+    );
+    hover(190, 43);
+    down(1, 190, 43, mouse);
+    move(1, 230, 43, mouse);
+    const preview = fixturePreview()?.getAttribute("transform");
+    up(1, 230, 43, "mouse");
+    expect(fixture()).toMatchObject({
+      type: "sink",
+      width: 60,
+      depth: 60,
+      back: { x: 230, y: 15 },
+    });
+    const saved = fixture();
+    const symbol = canvas.querySelector('[data-fixture="sink"]');
+    expect(symbol?.getAttribute("transform")).toBe(preview);
+    expect(symbol?.getAttribute("fill")).toBe("none");
+    expect(
+      canvas
+        .querySelector("[data-cabinet-upper]")
+        ?.getAttribute("stroke-dasharray"),
+    ).toBe("6 4");
+    expect(detectRooms(state().plan.walls)).toEqual(detectRooms(plan.walls));
+    const history = loadPersistedHistory();
+    expect(history?.past).toHaveLength(1);
+    expect(history?.present.fixtures).toEqual([saved]);
+    expect(parsePlan(serializePlan(history!.present)).fixtures).toEqual([
+      saved,
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(fixture()).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(fixture()).toEqual(saved);
+
+    down(1, 230, 45, mouse);
+    up(1, 230, 45, "mouse");
+    expect(state().selectedFixtures).toEqual(new Set([saved!.id]));
+    down(1, 230, 74, mouse);
+    move(1, 260, 74, mouse);
+    up(1, 260, 74, "mouse");
+    expect(state().selectedCabinets).toEqual(new Set(["counter"]));
+    expect(state().plan.cabinets?.[0].a.x).toBe(100);
+    const depth = screen.getByRole("spinbutton", { name: "Depth" });
+    fireEvent.change(depth, { target: { value: "65" } });
+    fireEvent.keyDown(depth, { key: "Enter" });
+    expect(state().plan.cabinets?.[0].depth).toBe(65);
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(state().plan.cabinets).toEqual([]);
+    expect(fixture()).toEqual(saved);
+  });
+
+  it("lets a touch user slide a cooktop across an island and cancel or commit the same preview", () => {
+    setupEditor({
+      plan: {
+        ...createInitialPlan(),
+        cabinets: [
+          {
+            id: "island",
+            a: { x: 185, y: 220 },
+            b: { x: 415, y: 220 },
+            depth: 90,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    fireEvent.click(openToolMenu("Fixtures", "Cooktop"));
+    down(1, 100, 250);
+    expect(fixturePreview()).toBeNull();
+    move(1, 250, 245);
+    expect(fixturePreview()?.getAttribute("data-fixture-preview")).toBe(
+      "valid",
+    );
+    cancel(1, 250, 245);
+    expect(fixturePreview()).toBeNull();
+    expect(useApp.getState().plan.fixtures).toBeUndefined();
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    down(2, 250, 245);
+    move(2, 407, 245);
+    const preview = fixturePreview()?.getAttribute("transform");
+    expect(preview).toBe("translate(385 239) rotate(0)");
+    up(2, 407, 245);
+    const hob = canvas.querySelector('[data-fixture="hob"]');
+    expect(hob?.getAttribute("transform")).toBe(preview);
+    expect(hob?.querySelectorAll("circle")).toHaveLength(4);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it("snaps an electrical unit on an angled run and blocks enlargement into a painted junction", () => {
+    const right = wall(300, 225, 300, 400, "return");
+    setupEditor({
+      tool: "electrical",
+      plan: {
+        ...createInitialPlan(),
+        walls: [wall(300, 225, 530, 225, "cross"), right],
+        cabinets: [
+          {
+            id: "angled",
+            a: { x: 100, y: 120 },
+            b: { x: 260, y: 240 },
+            depth: 70,
+            side: 1,
+            upperCabinets: false,
+          },
+        ],
+      },
+    });
+    const fixtures = () => useApp.getState().plan.fixtures;
+    down(1, 210, 230);
+    const transform = fixturePreview()?.getAttribute("transform");
+    expect(fixturePreview()?.getAttribute("data-fixture-preview")).toBe(
+      "valid",
+    );
+    expect(Number(transform?.match(/rotate\(([^)]+)/)?.[1])).toBeCloseTo(36.87);
+    up(1, 210, 230);
+    expect(
+      canvas
+        .querySelector('[data-fixture="electrical"]')
+        ?.getAttribute("transform"),
+    ).toBe(transform);
+    const first = fixtures()?.[0];
+    const width = screen.getByRole("spinbutton", { name: "Width" });
+    fireEvent.change(width, { target: { value: "320" } });
+    expect(fixturePreview()?.getAttribute("data-fixture-preview")).toBe(
+      "blocked",
+    );
+    fireEvent.keyDown(width, { key: "Enter" });
+    expect(fixtures()).toEqual([first]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+
+    down(1, 210, 230);
+    move(1, 185, 265);
+    up(1, 185, 265);
+    expect(fixtures()?.[0]).toMatchObject({
+      type: "electrical",
+      width: 60,
+      angle: expect.any(Number),
+    });
+    expect(fixtures()?.[0]).not.toEqual(first);
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
   beforeEach(() => {
     // jsdom has no pointer capture; the canvas takes it on every pointerdown.
     for (const name of [
@@ -477,7 +1200,7 @@ describe("FloorPlan touch gestures", () => {
     const proposedFace = () => canvas.querySelector("[data-cabinet-face]");
     const options = { pointerType };
 
-    fireEvent.click(openToolMenu("Objects", "Cabinets"));
+    fireEvent.click(openToolMenu("Fixtures", "Cabinets"));
     tap(100, 7);
     down(1, 299, 7, options);
     move(1, 403, 7, options);
@@ -3923,7 +4646,10 @@ describe("FloorPlan touch gestures", () => {
     down(1, 310, 135, { pointerType: "mouse" });
     move(1, 369, 175, { pointerType: "mouse" });
     up(1, 369, 175, "mouse");
-    expect(useApp.getState().plan.fixtures?.[0].wallAttach.offset).toBe(340);
+    expect(
+      useApp.getState().plan.fixtures?.filter(isWallFixture)[0].wallAttach
+        .offset,
+    ).toBe(340);
     expect(useApp.getState().plan.outdoorOutlines?.[0].points).toEqual([
       { x: 160, y: 240 },
       { x: 460, y: 240 },
@@ -4693,7 +5419,8 @@ describe("FloorPlan touch gestures", () => {
     });
     setupEditor({ plan: original });
     const button = (name: string) => screen.getByRole("button", { name });
-    const fixture = () => useApp.getState().plan.fixtures?.[0];
+    const fixture = () =>
+      useApp.getState().plan.fixtures?.filter(isWallFixture)[0];
     const selection = () => canvas.querySelector("[data-fixture-selection]");
 
     const sink = openSinkMenu();
@@ -4701,7 +5428,8 @@ describe("FloorPlan touch gestures", () => {
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(
       Array.from(icon?.children ?? [], (shape) => shape.localName),
-    ).toEqual(["rect", "rect", "circle", "path"]);
+    ).toEqual(["rect", "circle", "path"]);
+    expect(icon?.querySelector("rect")?.hasAttribute("rx")).toBe(true);
     fireEvent.click(sink);
     down(1, 500, 160, { pointerType: "mouse" });
     up(1, 500, 160, "mouse");
@@ -4864,7 +5592,9 @@ describe("FloorPlan touch gestures", () => {
     );
     up(1, 290, 180);
     const mountedPlan = state().plan;
-    expect(mountedPlan.fixtures?.[0]?.wallAttach.offset).toBe(240);
+    expect(
+      mountedPlan.fixtures?.filter(isWallFixture)[0]?.wallAttach.offset,
+    ).toBe(240);
     const width = screen.getByRole<HTMLInputElement>("spinbutton", {
       name: "Width",
     });
@@ -5016,9 +5746,11 @@ describe("FloorPlan touch gestures", () => {
     expect(state().plan).toBe(plan);
     up(1, 175, 195, pointerType);
     const moved = state().plan;
-    expect(moved.fixtures?.map((fixture) => fixture.wallAttach.offset)).toEqual(
-      [145, 305],
-    );
+    expect(
+      moved.fixtures
+        ?.filter(isWallFixture)
+        .map((fixture) => fixture.wallAttach.offset),
+    ).toEqual([145, 305]);
     expect(state().selectedFixtures).toEqual(selection);
     expect(loadPersistedHistory()?.past).toHaveLength(1);
 
@@ -5085,7 +5817,9 @@ describe("FloorPlan touch gestures", () => {
 
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(
-      state().plan.fixtures?.map(({ wallAttach }) => wallAttach.offset),
+      state()
+        .plan.fixtures?.filter(isWallFixture)
+        .map(({ wallAttach }) => wallAttach.offset),
     ).toEqual([80, 240]);
     expect(state().plan.items).toEqual(plan.items);
     expect(state().selectedFixtures).toEqual(selected);
@@ -5139,7 +5873,9 @@ describe("FloorPlan touch gestures", () => {
     ]);
     up(1, 160, 246);
     const moved = state().plan;
-    expect(moved.fixtures?.map(({ wallAttach }) => wallAttach)).toEqual([
+    expect(
+      moved.fixtures?.filter(isWallFixture).map(({ wallAttach }) => wallAttach),
+    ).toEqual([
       { wallId: "upper", offset: 130, length: 60 },
       { wallId: "lower", offset: 40, length: 60 },
     ]);
@@ -5295,7 +6031,9 @@ describe("FloorPlan touch gestures", () => {
     up(1, x + 600, y + 240, pointerType);
     expect(state().plan.labels?.[0].position).toEqual({ x: 300, y: 255 });
     expect(
-      state().plan.fixtures?.map(({ wallAttach }) => wallAttach.offset),
+      state()
+        .plan.fixtures?.filter(isWallFixture)
+        .map(({ wallAttach }) => wallAttach.offset),
     ).toEqual([220, 420]);
     expect(loadPersistedHistory()?.past).toHaveLength(1);
     act(() => state().undo());
@@ -5369,7 +6107,11 @@ describe("FloorPlan touch gestures", () => {
     ).toBe("translate(515 175)");
     expect(state().plan).toBe(plan);
     up(1, x + 475, y - 30, pointerType);
-    expect(state().plan.fixtures?.map(({ wallAttach }) => wallAttach)).toEqual([
+    expect(
+      state()
+        .plan.fixtures?.filter(isWallFixture)
+        .map(({ wallAttach }) => wallAttach),
+    ).toEqual([
       { wallId: "target", offset: 55, length: 60 },
       { wallId: "target", offset: 235, length: 60 },
     ]);
@@ -5395,13 +6137,18 @@ describe("FloorPlan touch gestures", () => {
     act(() => width.focus());
     fireEvent.change(width, { target: { value: "85.5" } });
     down(1, 120, 120, { pointerType: "mouse" });
-    expect(useApp.getState().plan.fixtures?.[0].wallAttach.length).toBe(85.5);
+    expect(
+      useApp.getState().plan.fixtures?.filter(isWallFixture)[0].wallAttach
+        .length,
+    ).toBe(85.5);
     move(1, 180, 120, { pointerType: "mouse" });
     expect(fixturePreview()?.querySelector("rect")?.getAttribute("width")).toBe(
       "85.5",
     );
     up(1, 180, 120, "mouse");
-    expect(useApp.getState().plan.fixtures?.[0].wallAttach).toEqual({
+    expect(
+      useApp.getState().plan.fixtures?.filter(isWallFixture)[0].wallAttach,
+    ).toEqual({
       wallId: "host",
       offset: 137.25,
       length: 85.5,
@@ -5423,7 +6170,9 @@ describe("FloorPlan touch gestures", () => {
     down(1, 315, 285);
     up(1, 315, 285);
 
-    const [first, second] = useApp.getState().plan.fixtures!;
+    const [first, second] = useApp
+      .getState()
+      .plan.fixtures!.filter(isWallFixture);
     expect(first.wallAttach).toEqual(second.wallAttach);
     expect([first.side, second.side]).toEqual([1, -1]);
     const basins = canvas.querySelectorAll('[data-fixture="sink"]');
@@ -5453,14 +6202,14 @@ describe("FloorPlan touch gestures", () => {
     down(1, 280, 195, { pointerType: "mouse" });
     up(1, 280, 195, "mouse");
     const state = useApp.getState;
-    const original = state().plan.fixtures?.[0];
+    const original = state().plan.fixtures?.filter(isWallFixture)[0];
     expect(original?.wallAttach.offset).toBe(250);
     expect(loadPersistedHistory()?.past).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
 
     expect(canvas.querySelectorAll('[data-fixture="sink"]')).toHaveLength(2);
-    const copy = state().plan.fixtures![1];
+    const copy = state().plan.fixtures!.filter(isWallFixture)[1];
     expect(copy.id).not.toBe(original?.id);
     expect(copy).toMatchObject({
       wallAttach: { wallId: "host", offset: 430, length: 60 },
@@ -5486,7 +6235,8 @@ describe("FloorPlan touch gestures", () => {
       },
     });
     const button = (name: string) => screen.getByRole("button", { name });
-    const fixtures = () => useApp.getState().plan.fixtures;
+    const fixtures = () =>
+      useApp.getState().plan.fixtures?.filter(isWallFixture);
     fireEvent.click(openSinkMenu());
     down(1, 200, 180);
     down(2, 300, 180);

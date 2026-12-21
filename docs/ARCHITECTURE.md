@@ -81,6 +81,11 @@ and rehydrated on startup. Saving keys off **discrete history commits**, so the
 live wall-drag preview (which deliberately doesn't commit) is naturally excluded
 — no debounce needed. `present` is validated through `io.ts` on load; a corrupt
 or outdated payload is ignored. A quota failure falls back to saving present-only.
+A preview shares the live editor's autosave only while the current plan and
+both history stacks use fixture geometry the live editor supports. Once a
+preview saves a separate fixture draft, later edits stay in that draft.
+The live editor uses its own fixture history key and records when a shared
+save replaces that history, so a reload can recover from interrupted cleanup.
 
 ### Serialization boundary (`app/io.ts`)
 

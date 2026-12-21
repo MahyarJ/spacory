@@ -230,9 +230,77 @@ describe("stored fixtures", () => {
     expect(parsePlan(serializePlan(plan))).not.toHaveProperty("fixtures");
   });
 
+  it("round-trips independent and mounted fixtures in drawing order", () => {
+    const fixtures: Fixture[] = [
+      {
+        id: "island-sink",
+        type: "sink",
+        back: { x: 1200, y: 1200 },
+        angle: Math.PI / 4,
+        width: 60,
+        depth: 60,
+      },
+      sink,
+      {
+        ...sink,
+        id: "toilet",
+        type: "toilet",
+        depth: 70,
+        wallAttach: { ...sink.wallAttach, length: 40 },
+      },
+      { ...sink, id: "shower", type: "shower", depth: 90, enclosure: true },
+      {
+        id: "hob",
+        type: "hob",
+        back: { x: 1100, y: 1200 },
+        angle: 0,
+        width: 60,
+        depth: 52,
+      },
+      {
+        id: "washer",
+        type: "electrical",
+        back: { x: 1300, y: 1200 },
+        angle: -1,
+        width: 62,
+        depth: 60,
+      },
+    ];
+    expect(parsePlan(serializePlan({ ...plan, fixtures })).fixtures).toEqual(
+      fixtures,
+    );
+  });
+
+  it.each([
+    { ...sink, enclosure: true },
+    { ...sink, type: "shower", enclosure: "true" },
+  ])("rejects an invalid enclosure setting", (fixture) => {
+    expect(() => coercePlan({ ...plan, fixtures: [fixture] })).toThrow(
+      /enclosure/,
+    );
+  });
+
+  it.each([
+    [{ width: 0 }, /width/],
+    [{ angle: Infinity }, /angle/],
+    [{ back: { x: 1, y: "2" } }, /back/],
+    [{ wallAttach: sink.wallAttach }, /attachment/],
+  ])("rejects malformed independent fixture placement %#", (edit, message) => {
+    const fixture = {
+      id: "hob",
+      type: "hob",
+      back: { x: 10, y: 20 },
+      angle: 0,
+      width: 60,
+      depth: 52,
+      ...edit,
+    };
+    expect(() => coercePlan({ ...plan, fixtures: [fixture] })).toThrow(message);
+  });
+
   it.each([
     [{ ...sink, id: " " }, /id/],
-    [{ ...sink, type: "toilet" }, /type/],
+    [{ ...sink, type: "unknown" }, /type/],
     [
       { ...sink, wallAttach: { ...sink.wallAttach, offset: Infinity } },
       /offset/,

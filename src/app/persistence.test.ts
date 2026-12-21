@@ -3,15 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commit, createHistory, type History, redo, undo } from "./history";
 import {
   clearPersistedHistory,
+  FIXTURE_HISTORY_STORAGE_KEY,
   HISTORY_STORAGE_KEY,
   loadPersistedHistory,
+  PREVIEW_FIXTURE_HISTORY_STORAGE_KEY,
   savePersistedHistory,
 } from "./persistence";
 import {
   createInitialPlan,
+  type FreeFixture,
   type Plan,
   type Staircase,
   type StairFlight,
+  type WallFixture,
 } from "./schema";
 
 /** Minimal in-memory localStorage stand-in for the node test environment. */
@@ -59,6 +63,15 @@ function sampleHistory(): History {
   };
 }
 
+const electrical: FreeFixture = {
+  id: "electrical",
+  type: "electrical",
+  width: 60,
+  depth: 60,
+  angle: 0,
+  back: { x: 150, y: 120 },
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -76,6 +89,296 @@ describe("savePersistedHistory / loadPersistedHistory", () => {
     expect(loaded?.present.walls).toEqual(sampleHistory().present.walls);
     expect(loaded?.past).toEqual([undoPatch]);
     expect(loaded?.future).toEqual([redoPatch]);
+  });
+
+  it("writes the live editor's format for an autosaved wall plan", () => {
+    savePersistedHistory(sampleHistory());
+    const saved = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY)!);
+    expect(saved.format).toBe(3);
+    expect(saved.present.walls).toEqual(sampleHistory().present.walls);
+    expect(saved.past).toEqual([undoPatch]);
+    expect(saved.future).toEqual([redoPatch]);
+  });
+
+  it("converts preview-format wall autosaves back to the shared format on load", () => {
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 4, ...sampleHistory() }),
+    );
+    const loaded = loadPersistedHistory()!;
+    expect(loaded.present.walls).toEqual(sampleHistory().present.walls);
+    expect(undo(loaded).present.walls[0].b.x).toBe(100);
+    expect(redo(loaded).present.walls[0].b.x).toBe(300);
+    const shared = JSON.parse(localStorage.getItem(HISTORY_STORAGE_KEY)!);
+    expect(shared.format).toBe(3);
+    expect(shared.past).toEqual([undoPatch]);
+    expect(shared.future).toEqual([redoPatch]);
+  });
+
+  it("keeps an undone electrical placement out of the live save and restores it in the fixture editor", () => {
+    const shared = sampleHistory();
+    savePersistedHistory(shared);
+    const liveSave = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const placed = commit(shared, {
+      ...shared.present,
+      fixtures: [electrical],
+    });
+    const undone = undo(placed);
+    expect(undone.present.fixtures).toBeUndefined();
+    savePersistedHistory(undone);
+
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+    expect(localStorage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).not.toBeNull();
+    const reloaded = loadPersistedHistory()!;
+    expect(reloaded.future).toEqual(undone.future);
+    expect(redo(reloaded).present.fixtures).toEqual([electrical]);
+    savePersistedHistory(createHistory(reloaded.present));
+    expect(localStorage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBeNull();
+    expect(loadPersistedHistory()?.future).toEqual([]);
+  });
+
+  it("keeps later live edits across the upgrade while a preview can resume its fixture draft", () => {
+    const shared = sampleHistory();
+    savePersistedHistory(shared);
+    vi.stubGlobal("location", { pathname: "/spacory/preview/pr-170/" });
+    const draft = undo(
+      commit(shared, { ...shared.present, fixtures: [electrical] }),
+    );
+    savePersistedHistory(draft);
+    const isolated = localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY);
+    expect(isolated).not.toBeNull();
+    vi.stubGlobal("location", { pathname: "/spacory/" });
+    const liveEdit = commit(shared, planNamed("Extended live wall", 460));
+    // The deployed live editor writes format 3 without preview metadata.
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 3, ...liveEdit }),
+    );
+    const live = loadPersistedHistory()!;
+    expect(live.present.walls[0].b.x).toBe(460);
+    savePersistedHistory(
+      commit(live, {
+        ...live.present,
+        meta: { ...live.present.meta, name: "Renamed live plan" },
+      }),
+    );
+    const liveSave = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY)).toBe(
+      isolated,
+    );
+
+    vi.stubGlobal("location", { pathname: "/spacory/preview/pr-170/" });
+    const resumed = loadPersistedHistory()!;
+    expect(redo(resumed).present.fixtures).toEqual([electrical]);
+    savePersistedHistory(
+      commit(resumed, {
+        ...resumed.present,
+        meta: { ...resumed.present.meta, name: "Renamed preview plan" },
+      }),
+    );
+    expect(loadPersistedHistory()?.present.meta.name).toBe(
+      "Renamed preview plan",
+    );
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+    clearPersistedHistory();
+    expect(
+      localStorage.getItem(PREVIEW_FIXTURE_HISTORY_STORAGE_KEY),
+    ).toBeNull();
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(liveSave);
+  });
+
+  it("honors a committed shared save when deleting the replaced fixture history is interrupted", () => {
+    const storage = makeStorage();
+    vi.stubGlobal("localStorage", storage);
+    const removeItem = vi.spyOn(storage, "removeItem");
+    const isolated = createHistory({
+      ...planNamed("Earlier fixture plan", 200),
+      fixtures: [electrical],
+    });
+    savePersistedHistory(isolated);
+    const stale = storage.getItem(FIXTURE_HISTORY_STORAGE_KEY);
+    expect(stale).not.toBeNull();
+    removeItem.mockImplementation(() => {
+      throw new Error("Interrupted after writing");
+    });
+
+    const replacement = createHistory(planNamed("Replacement", 410));
+    savePersistedHistory(replacement);
+    expect(storage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBe(stale);
+    const restored = loadPersistedHistory()!;
+    expect(restored.present.walls[0].b.x).toBe(410);
+    expect(restored.present.fixtures).toBeUndefined();
+    expect(storage.getItem(FIXTURE_HISTORY_STORAGE_KEY)).toBe(stale);
+
+    const newerDraft = commit(restored, {
+      ...restored.present,
+      fixtures: [electrical],
+    });
+    savePersistedHistory(newerDraft);
+    expect(loadPersistedHistory()?.present.fixtures).toEqual([electrical]);
+    expect(loadPersistedHistory()?.present.walls[0].b.x).toBe(410);
+  });
+
+  it.each([
+    3, 4,
+  ])("moves a format %d autosave with preview-only Redo out of the shared key", (format) => {
+    const shared = sampleHistory();
+    const undone = undo(
+      commit(shared, { ...shared.present, fixtures: [electrical] }),
+    );
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format, ...undone }),
+    );
+    const reloaded = loadPersistedHistory()!;
+    expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBeNull();
+    expect(reloaded.past).toEqual(undone.past);
+    expect(redo(reloaded).present.fixtures).toEqual([electrical]);
+    expect(loadPersistedHistory()?.future).toEqual(undone.future);
+  });
+
+  it("checks nested fixture edits in both history directions and shares wall-backed sink-only saves", () => {
+    const wallSink: WallFixture = {
+      id: "sink",
+      type: "sink",
+      depth: 60,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 75, length: 60 },
+    };
+    const independentSink = {
+      ...electrical,
+      id: wallSink.id,
+      type: wallSink.type,
+    };
+    const plan = { ...planNamed("Sink", 300), fixtures: [wallSink] };
+    const safe = commit(createHistory(plan), {
+      ...plan,
+      fixtures: [
+        { ...wallSink, wallAttach: { ...wallSink.wallAttach, offset: 95 } },
+      ],
+    });
+    savePersistedHistory(safe);
+    const shared = localStorage.getItem(HISTORY_STORAGE_KEY);
+    expect(shared).not.toBeNull();
+    expect(loadPersistedHistory()?.past).toEqual(safe.past);
+
+    const detached = commit(safe, { ...plan, fixtures: [independentSink] });
+    for (const unsafe of [detached, undo(detached), commit(detached, plan)]) {
+      savePersistedHistory(unsafe);
+      expect(localStorage.getItem(HISTORY_STORAGE_KEY)).toBe(shared);
+      const restored = loadPersistedHistory();
+      expect(restored?.past).toEqual(unsafe.past);
+      expect(restored?.future).toEqual(unsafe.future);
+    }
+  });
+
+  it("restores fixed toilet geometry from preview data and its saved undo patches", () => {
+    const plan = planNamed("Bathroom", 300);
+    const fixed: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 70,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 100, length: 40 },
+    };
+    const legacy = {
+      ...fixed,
+      depth: 80,
+      wallAttach: { ...fixed.wallAttach, offset: 85, length: 70 },
+    };
+    const edited = {
+      ...legacy,
+      depth: 90,
+      wallAttach: { ...legacy.wallAttach, offset: 75, length: 90 },
+    };
+    const first = commit(createHistory(plan), { ...plan, fixtures: [legacy] });
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({
+        format: 3,
+        ...commit(first, { ...plan, fixtures: [edited] }),
+      }),
+    );
+
+    const restored = loadPersistedHistory()!;
+    expect(restored.present.fixtures).toEqual([fixed]);
+    const previous = undo(restored);
+    expect(previous.present.fixtures).toEqual([fixed]);
+    expect(redo(previous).present.fixtures).toEqual([fixed]);
+  });
+
+  it("preserves toilet centers in both directions across a preview autosave reload", () => {
+    const plan = planNamed("Bathroom", 300);
+    const toilet: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 80,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 115, length: 70 },
+    };
+    const present = { ...plan, fixtures: [toilet] };
+    const moveTo = (offset: number): Operation[] => [
+      { op: "replace", path: "/fixtures/0/wallAttach/offset", value: offset },
+    ];
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({
+        format: 3,
+        present,
+        past: [moveTo(85)],
+        future: [moveTo(145)],
+      }),
+    );
+
+    const restored = loadPersistedHistory()!;
+    const fixedAt = (offset: number) => [
+      {
+        ...toilet,
+        depth: 70,
+        wallAttach: { ...toilet.wallAttach, offset, length: 40 },
+      },
+    ];
+    expect(restored.present.fixtures).toEqual(fixedAt(130));
+    const undone = undo(restored);
+    expect(undone.present.fixtures).toEqual(fixedAt(100));
+    savePersistedHistory(undone);
+    const reloaded = loadPersistedHistory()!;
+    expect(redo(reloaded).present.fixtures).toEqual(fixedAt(130));
+    expect(redo(redo(reloaded)).present.fixtures).toEqual(fixedAt(160));
+  });
+
+  it("migrates a deleted toilet and its earlier moves even when the current plan has none", () => {
+    const plan = planNamed("Bathroom", 300);
+    const toilet: WallFixture = {
+      id: "toilet",
+      type: "toilet",
+      depth: 80,
+      side: 1,
+      wallAttach: { wallId: "w1", offset: 85, length: 70 },
+    };
+    const placed = commit(createHistory(plan), { ...plan, fixtures: [toilet] });
+    const moved = commit(placed, {
+      ...plan,
+      fixtures: [
+        { ...toilet, wallAttach: { ...toilet.wallAttach, offset: 115 } },
+      ],
+    });
+    const deleted = commit(moved, { ...plan, fixtures: [] });
+    localStorage.setItem(
+      HISTORY_STORAGE_KEY,
+      JSON.stringify({ format: 3, ...deleted }),
+    );
+    const restored = loadPersistedHistory()!;
+    const beforeDelete = undo(restored);
+    expect(beforeDelete.present.fixtures?.[0]).toMatchObject({
+      depth: 70,
+      wallAttach: { offset: 130, length: 40 },
+    });
+    expect(undo(beforeDelete).present.fixtures?.[0]).toMatchObject({
+      depth: 70,
+      wallAttach: { offset: 100, length: 40 },
+    });
+    expect(redo(beforeDelete).present.fixtures).toEqual([]);
   });
 
   it.each([

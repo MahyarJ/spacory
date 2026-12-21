@@ -9,6 +9,7 @@ import {
   selectOpeningForProperties,
   useApp,
 } from "@app/store";
+import { fixtureWidth } from "@geometry/fixtures";
 import { MIN_OPENING_WIDTH } from "@geometry/opening";
 import { detectRooms, findRoomAt, resolveRoomNames } from "@geometry/rooms";
 import { getWallLength, MIN_WALL_LENGTH } from "@geometry/wall";
@@ -207,12 +208,12 @@ export function PropertiesPanel() {
             </Fragment>
           )}
 
-          {selectedFixture && (
+          {selectedFixture && selectedFixture.type !== "toilet" && (
             <Fragment key={selectedFixture.id}>
               <LengthField
                 id="fixture-width-input"
                 label="Width"
-                lengthCm={selectedFixture.wallAttach.length}
+                lengthCm={fixtureWidth(selectedFixture)}
                 minCm={MIN_FIXTURE_DIMENSION}
                 system={system}
                 precise
@@ -248,6 +249,22 @@ export function PropertiesPanel() {
                 )}
               />
             </Fragment>
+          )}
+          {selectedFixture?.type === "shower" && (
+            <label className={styles.optionSwitch}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={selectedFixture.enclosure ?? false}
+                checked={selectedFixture.enclosure ?? false}
+                onChange={(event) =>
+                  updateFixture(selectedFixture.id, {
+                    enclosure: event.target.checked,
+                  })
+                }
+              />
+              Enclosure
+            </label>
           )}
           {actions.length > 0 && (
             <SelectionActionButtons

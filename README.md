@@ -18,7 +18,8 @@ connected room structures.
   **Settings**.
 
 - **Drawing tools** — open **Structure** for Wall, Outline, and Stairs,
-  **Openings** for Door and Window, or **Objects** for Sink and Cabinets.
+  **Openings** for Door and Window, or **Fixtures** for Sink, Cabinets, Toilet,
+  Shower, Cooktop, and Electrical unit.
   The icon next to each menu activates its last-chosen tool.
 - 🧱 **Walls** — click-to-chain or drag to draw, with grid snapping and
   thickness presets (10 / 15 / 30 cm or 4½″ / 6½″ / 12″) and custom overall thickness
@@ -80,16 +81,22 @@ connected room structures.
   dragging; toggle a door's hinge edge and swing side. Openings follow their
   wall as it moves and resizes. Blocked edits show recovery steps by **Width**
   or below the drawing tools if the field is closed or placement was blocked.
-- 🚰 **Fixtures** — choose **Sink** to preview a 60 × 60 cm basin against a
-  wall face. Click or tap to place it, or touch and slide before releasing.
-  Drag a basin or a selected group along the wall or to another face. Set
-  **Width** along the wall and **Depth** out from it, or use **Properties** to
-  duplicate or remove the basin.
-  Sinks on separate parallel walls keep their spacing when dragged together.
-  Selected sinks and plan labels slide together and can move from a shared
-  wall onto another face.
-  Placement, dragging, and dimension edits preview in blue when valid and
-  red when blocked. Fit, autosave, JSON, SVG, and PNG include the basin.
+- 🚰 **Fixtures** — place a **Sink** (60 × 60 cm), **Toilet**, or **Shower**
+  against a wall face. A **Sink**, **Cooktop**, or **Electrical unit**
+  snaps inside a cabinet run or island that fits it. Slide along the run to
+  preview the position before releasing. Drag a **Cooktop** within a run or
+  onto another one that fits. The fixture stays in place if you
+  edit the cabinet, and the dashed **Upper cabinets** line shows through it.
+  Place an **Electrical unit** against a wall or in open space to mark a
+  washer, dishwasher, dryer, or other equipment. Drag an electrical unit
+  between wall faces, cabinets, and open space to place it again. Use **Properties**
+  to duplicate or remove fixtures and edit **Width** and **Depth** where available. Toilets
+  have a fixed 40 × 70 cm footprint. Showers start open. Turn on **Enclosure**
+  to draw the shower boundary. Drag wall-backed
+  fixtures along the wall or onto another face. Selected fixtures on parallel
+  walls keep their spacing, and selected labels can move with them. Placement
+  and edits preview in blue when valid and red when blocked. Fit, autosave,
+  JSON, SVG, and PNG include the fixtures.
 - 🏠 **Rooms** — enclosed wall layouts automatically show a subtle room fill and
   area in the plan’s units. With Select active, choose a room and edit **Room name**
   in the **Properties** panel. Press Enter or click away to save. Leave the field

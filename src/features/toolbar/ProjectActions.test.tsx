@@ -273,14 +273,17 @@ describe("ProjectActions — Export menu", () => {
       b: { x: 400, y: 0 },
     });
     expect(drawn.items[0].wallAttach).toMatchObject({ offset: 50, length: 80 });
+    const fixture = drawn.fixtures?.[0];
+    if (!fixture || !("wallAttach" in fixture))
+      throw new Error("Expected a mounted sink");
     const fixtureHost = drawn.walls.find(
-      ({ id }) => id === drawn.fixtures?.[0].wallAttach.wallId,
+      ({ id }) => id === fixture.wallAttach.wallId,
     );
     expect(fixtureHost).toMatchObject({
       a: { x: 200, y: 300 },
       b: { x: 0, y: 300 },
     });
-    expect(drawn.fixtures?.[0].wallAttach).toMatchObject({
+    expect(fixture.wallAttach).toMatchObject({
       offset: 35,
       length: 60,
     });
@@ -396,7 +399,7 @@ describe("ProjectActions — Export menu", () => {
     expect(markup).toContain('<polygon points="400,300 600,300 600,460"');
   });
 
-  it("exports the cabinet footprint and dashed upper mark in SVG and the PNG source", async () => {
+  it("exports transparent fixture symbols over the cabinet's dashed upper mark in SVG and PNG", async () => {
     useApp.getState().loadPlan({
       ...createInitialPlan(),
       cabinets: [
@@ -407,6 +410,57 @@ describe("ProjectActions — Export menu", () => {
           depth: 60,
           side: -1,
           upperCabinets: true,
+        },
+      ],
+      fixtures: [
+        {
+          id: "sink",
+          type: "sink",
+          back: { x: 55, y: 120 },
+          angle: Math.PI,
+          width: 60,
+          depth: 60,
+        },
+        {
+          id: "hob",
+          type: "hob",
+          back: { x: 155, y: 116 },
+          angle: Math.PI,
+          width: 60,
+          depth: 52,
+        },
+        {
+          id: "toilet",
+          type: "toilet",
+          back: { x: 310, y: 70 },
+          angle: 0,
+          width: 40,
+          depth: 70,
+        },
+        {
+          id: "open-shower",
+          type: "shower",
+          back: { x: 390, y: 70 },
+          angle: 0,
+          width: 90,
+          depth: 90,
+        },
+        {
+          id: "enclosed-shower",
+          type: "shower",
+          enclosure: true,
+          back: { x: 390, y: 180 },
+          angle: 0,
+          width: 90,
+          depth: 90,
+        },
+        {
+          id: "electrical",
+          type: "electrical",
+          back: { x: 500, y: 70 },
+          angle: 0,
+          width: 60,
+          depth: 60,
         },
       ],
     });
@@ -424,6 +478,44 @@ describe("ProjectActions — Export menu", () => {
     expect(await readBlobText(rasterSource[0] as Blob)).toBe(markup);
     expect(markup).toContain('<polygon points="10,120 210,120 210,60 10,60"');
     expect(markup).toContain('points="10,90 210,90" stroke-dasharray="6 4"');
+    const svg = new DOMParser().parseFromString(
+      markup,
+      "image/svg+xml",
+    ).documentElement;
+    for (const [type, selector] of [
+      ["sink", "rect, circle, path"],
+      ["hob", "circle"],
+      ["toilet", "rect, ellipse, path"],
+      ["electrical", "rect, path"],
+    ]) {
+      const fixture = svg.querySelector(`[data-fixture="${type}"]`);
+      expect(fixture?.getAttribute("fill")).toBe("none");
+      expect(fixture?.querySelectorAll(selector).length).toBeGreaterThan(1);
+      expect(fixture?.querySelector('[fill]:not([fill="none"])')).toBeNull();
+    }
+    expect(
+      svg.querySelector('[data-fixture="hob"]')?.querySelectorAll("circle"),
+    ).toHaveLength(4);
+    const [open, enclosed] = svg.querySelectorAll('[data-fixture="shower"]');
+    expect(Array.from(open.children, (shape) => shape.localName)).toEqual([
+      "path",
+    ]);
+    expect(Array.from(enclosed.children, (shape) => shape.localName)).toEqual([
+      "rect",
+      "path",
+    ]);
+    expect(open.getAttribute("fill")).toBe("none");
+    expect(enclosed.getAttribute("fill")).toBe("none");
+    expect(enclosed?.querySelector("rect")?.getAttribute("height")).toBe("90");
+    expect(open?.querySelector("path")?.getAttribute("d")).toBe(
+      enclosed?.querySelector("path")?.getAttribute("d"),
+    );
+    const [x, y, width, height] = svg
+      .getAttribute("viewBox")!
+      .split(" ")
+      .map(Number);
+    expect(x + width).toBeGreaterThan(530);
+    expect(y + height).toBeGreaterThan(160);
   });
 
   it("preserves the stair footprint, treads and reversed arrow in SVG and PNG", async () => {
