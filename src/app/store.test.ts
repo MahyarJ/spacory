@@ -184,6 +184,46 @@ describe("basin attachments during wall edits", () => {
   });
 });
 
+it("can move a wall-backed cooktop from an older save onto a fitting cabinet", () => {
+  const state = useApp.getState;
+  const wall = {
+    id: "host",
+    a: { x: 0, y: 0 },
+    b: { x: 200, y: 0 },
+    thickness: 10,
+  };
+  const cooktop = {
+    id: "cooktop",
+    type: "hob",
+    depth: 52,
+    side: 1,
+    wallAttach: { wallId: wall.id, offset: 40, length: 60 },
+  } as const;
+  state().loadPlan({
+    ...planWith([wall]),
+    fixtures: [cooktop],
+    cabinets: [
+      {
+        id: "island",
+        a: { x: 0, y: 100 },
+        b: { x: 200, y: 100 },
+        depth: 70,
+        side: 1,
+        upperCabinets: false,
+      },
+    ],
+  });
+
+  const move = { id: cooktop.id, back: { x: 80, y: 109 }, angle: 0 };
+  expect(state().moveFixtureSelection([move])).toBeUndefined();
+  const independent = { ...move, type: "hob", depth: 52, width: 60 };
+  expect(state().plan.fixtures).toEqual([independent]);
+  state().undo();
+  expect(state().plan.fixtures).toEqual([cooktop]);
+  state().redo();
+  expect(state().plan.fixtures).toEqual([independent]);
+});
+
 describe("translateSelection", () => {
   it("keeps a moved cooktop inside a cabinet while preserving independent cabinet edits", () => {
     const state = useApp.getState;

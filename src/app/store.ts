@@ -869,6 +869,8 @@ function fixtureConflict(
   fixture: FixtureFootprint,
   paintedWalls = paintedWallPolygons(computeWallGeometry(plan.walls)),
 ) {
+  if (fixture.type === "hob" && !fixtureFitsCabinet(fixture, plan.cabinets))
+    return "cabinet";
   const wall =
     "wallAttach" in fixture
       ? plan.walls.find(({ id }) => id === fixture.wallAttach.wallId)
@@ -891,8 +893,9 @@ function moveFixtureSelectionInPlan(
     let candidate = fixture;
     if (
       move &&
-      fixture.type === "electrical" &&
-      "wallAttach" in fixture !== "wallAttach" in move
+      "wallAttach" in fixture !== "wallAttach" in move &&
+      (fixture.type === "electrical" ||
+        (fixture.type === "hob" && "back" in move))
     ) {
       const { id, type, depth } = fixture;
       candidate =
@@ -925,11 +928,6 @@ function moveFixtureSelectionInPlan(
       fixtures.push(fixture);
       continue;
     }
-    if (
-      candidate.type === "hob" &&
-      !fixtureFitsCabinet(candidate, plan.cabinets)
-    )
-      return { next: plan, conflict: "cabinet" };
     const conflict = fixtureConflict(plan, candidate, paintedWalls);
     if (conflict) return { next: plan, conflict };
     changed = true;
@@ -2112,16 +2110,10 @@ export const useApp = create<AppState>((set, get) => ({
           : [];
       const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
       const fits = (copy: FreeFixture) =>
-        (copy.type !== "hob" ||
-          (fixtureFitsCabinet(copy, cabinets) &&
-            !cooktops.some((other) =>
-              fixtureFootprintsOverlap(
-                copy,
-                other,
-                fixtureHost(other, wallsById),
-              ),
-            ))) &&
-        !fixtureConflict(state.plan, copy, paintedWalls);
+        !fixtureConflict(state.plan, copy, paintedWalls) &&
+        !cooktops.some((other) =>
+          fixtureFootprintsOverlap(copy, other, fixtureHost(other, wallsById)),
+        );
       const preferred = (
         [
           [along, fixture.width],

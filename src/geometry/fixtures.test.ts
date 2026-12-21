@@ -4,6 +4,8 @@ import { getCabinetGeometry } from "./cabinets";
 import {
   dragFixtureMount,
   findFixtureDuplicateSpan,
+  fixtureFitsCabinet,
+  fixtureInCabinet,
   getFixtureBounds,
   getFixtureConflict,
   getFixtureGeometry,
@@ -39,6 +41,22 @@ describe("starter fixture placement", () => {
     side: 1,
     upperCabinets: true,
   };
+
+  it.each([
+    1, -1,
+  ] as const)("aligns a cabinet-relative cooktop on an angled run (side %d)", (side) => {
+    const angled = { ...run, b: { x: 260, y: 240 }, side };
+    const size = { width: 60, depth: 52 };
+    const fixture = fixtureInCabinet(angled, 75, "hob", size)!;
+    expect(fixture.back.x).toBeCloseTo(160 - side * 8.4);
+    expect(fixture.back.y).toBeCloseTo(165 + side * 11.2);
+    expect(fixtureFitsCabinet(fixture, [angled])).toBe(true);
+    expect(fixtureInCabinet(angled, 29, "hob", size)).toBeNull();
+    expect(fixtureInCabinet(angled, 171, "hob", size)).toBeNull();
+    expect(
+      fixtureInCabinet({ ...angled, depth: 50 }, 75, "hob", size),
+    ).toBeNull();
+  });
 
   it.each([
     1, -1,

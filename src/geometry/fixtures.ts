@@ -194,6 +194,35 @@ export function pickFixturePlacement(
   );
 }
 
+/** Align a fixture at a specified midpoint along the run's back edge. */
+export function fixtureInCabinet(
+  run: CabinetRun,
+  offset: number,
+  type: FixtureType,
+  { width, depth }: { width: number; depth: number },
+): FreeFootprint | null {
+  const length = getWallLength(run);
+  if (
+    offset - width / 2 < -CONTACT_EPSILON ||
+    offset + width / 2 > length + CONTACT_EPSILON ||
+    depth > run.depth
+  )
+    return null;
+  const along = getWallDirection(run);
+  const outward = { x: -along.y * run.side, y: along.x * run.side };
+  const inset = (run.depth - depth) / 2;
+  return {
+    type,
+    width,
+    depth,
+    angle: Math.atan2(-outward.x, outward.y) || 0,
+    back: {
+      x: run.a.x + along.x * offset + outward.x * inset,
+      y: run.a.y + along.y * offset + outward.y * inset,
+    },
+  };
+}
+
 function pickFixtureSnap(
   point: Point,
   type: FixtureType,
@@ -227,17 +256,7 @@ function pickFixtureSnap(
       )
         continue;
       const center = Math.max(width / 2, Math.min(offset, length - width / 2));
-      const inset = (run.depth - depth) / 2;
-      return {
-        type,
-        width,
-        depth,
-        angle: Math.atan2(-outward.x, outward.y) || 0,
-        back: {
-          x: a.x + along.x * center + outward.x * inset,
-          y: a.y + along.y * center + outward.y * inset,
-        },
-      };
+      return fixtureInCabinet(run, center, type, { width, depth });
     }
   }
   if (type === "hob") return null;

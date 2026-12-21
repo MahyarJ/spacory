@@ -1167,3 +1167,19 @@ edit is linked to its Width field while that opening is selected. If clicking
 away commits the draft and closes the field, the notice moves below the
 drawing tools. It stays there alongside the active tool's controls. The notice
 clears on dismissal, successful placement or resize, or project replacement.
+
+## Resolve WebMCP fixture placement to saved geometry
+
+A wall offset addresses the start of the fixture span for compatibility
+with the original sink tool. A cabinet offset addresses the midpoint so
+the tool and pointer placement can use the same alignment. The tool
+checks the exact location requested, which lets callers correct an
+out-of-bounds offset without silently committing at a different location.
+Cabinet placement leaves a fixture in world coordinates, so moving a
+cabinet leaves the fixture in place.
+
+Cooktop placement, movement and resizing require a fitting cabinet.
+JSON import converts older wall-backed cooktops to independent geometry
+at the same pose so they can be moved onto a cabinet. Autosave restoration
+retains the old geometry for existing undo patches. A move onto a fitting
+cabinet repairs those cooktops in one undoable edit.

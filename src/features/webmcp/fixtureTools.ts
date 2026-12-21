@@ -1,11 +1,18 @@
-import { MIN_FIXTURE_DIMENSION } from "@app/schema";
+import {
+  FIXTURE_TYPES,
+  type FixtureType,
+  isFixtureType,
+  MIN_FIXTURE_DIMENSION,
+  type Plan,
+} from "@app/schema";
 import { useApp } from "@app/store";
 import {
-  type FixtureMount,
+  FIXTURES,
+  type FixtureFootprint,
   fitFixtureSpan,
   fixtureConflictMessage,
+  fixtureInCabinet,
   fixtureWidth,
-  SINK_WIDTH,
 } from "@geometry/fixtures";
 import { getWallLength } from "@geometry/wall";
 import { objectResult } from "./objectResult";
@@ -17,6 +24,8 @@ import {
   isDimension,
   isId,
   isObject,
+  isPoint,
+  pointSchema,
 } from "./toolContract";
 
 const mountFields = {
@@ -32,74 +41,241 @@ const mountFields = {
       "1 is toward the normal (-dy, dx) of the directed wall a to b. -1 is the opposite.",
   },
 };
+const cabinetFields = {
+  cabinetId: { ...idSchema, description: "Existing cabinet run or island ID." },
+  offset: {
+    ...dimensionSchema,
+    description:
+      "Fixture midpoint along the run, measured in cm from endpoint a toward b. The fixture is centered across the depth.",
+  },
+};
+const freeFields = {
+  back: {
+    ...pointSchema,
+    description: "World-space midpoint of the back edge, in cm.",
+  },
+  angle: {
+    type: "number",
+    description:
+      "Angle in radians. The local positive y axis points toward the front of the fixture.",
+  },
+};
 
-function readMount(
-  input: Record<string, unknown>,
-  width: number,
-): FixtureMount | undefined {
-  const { wallId, offset, side } = input;
-  if (!isId(wallId) || !isDimension(offset) || (side !== 1 && side !== -1))
-    return;
-  const wall = useApp.getState().plan.walls.find(({ id }) => id === wallId);
-  if (!wall || offset + width > getWallLength(wall)) return;
-  return { wallAttach: fitFixtureSpan(wall, width, offset + width / 2), side };
+function placementShape(kind: string, fields: Record<string, object>) {
+  return {
+    type: "object",
+    properties: { kind: { type: "string", enum: [kind] }, ...fields },
+    required: ["kind", ...Object.keys(fields)],
+    additionalProperties: false,
+  };
 }
 
+const placementSchema = {
+  type: "object",
+  description:
+    "Wall: sink, toilet, shower or electrical. Cabinet: sink, hob or electrical. Free: electrical.",
+  oneOf: [
+    placementShape("wall", mountFields),
+    placementShape("cabinet", cabinetFields),
+    placementShape("free", freeFields),
+  ],
+};
+
 const dimension = { ...dimensionSchema, minimum: MIN_FIXTURE_DIMENSION };
+const editFields = {
+  width: dimension,
+  depth: dimension,
+  enclosure: {
+    type: "boolean",
+    description: "Draw the enclosure around a shower. Defaults to open.",
+  },
+};
+
+function readFixtureEdit(
+  type: FixtureType,
+  { width, depth, enclosure }: Record<string, unknown>,
+) {
+  if (type === "toilet" && (width !== undefined || depth !== undefined))
+    return { error: "Toilets have a fixed 40 × 70 cm footprint." };
+  if (
+    enclosure !== undefined &&
+    (type !== "shower" || typeof enclosure !== "boolean")
+  )
+    return { error: "Supply a boolean enclosure setting for a shower." };
+  if (
+    (width !== undefined && !isDimension(width, MIN_FIXTURE_DIMENSION)) ||
+    (depth !== undefined && !isDimension(depth, MIN_FIXTURE_DIMENSION))
+  )
+    return {
+      error: `Width and depth must each be at least ${MIN_FIXTURE_DIMENSION} cm when supplied.`,
+    };
+  return { width, depth, enclosure };
+}
+
+function readPlacement(
+  plan: Plan,
+  type: FixtureType,
+  { width, depth }: { width: number; depth: number },
+  placement: unknown,
+): FixtureFootprint | { error: string } {
+  if (!isObject(placement))
+    return { error: "Supply a placement with kind wall, cabinet, or free." };
+  const { kind, ...fields } = placement;
+  switch (kind) {
+    case "wall": {
+      if (type === "hob")
+        return { error: "Place a cooktop in a cabinet run that fits it." };
+      const { wallId, offset, side } = fields;
+      if (
+        !hasOnlyKeys(fields, Object.keys(mountFields)) ||
+        !isId(wallId) ||
+        !isDimension(offset) ||
+        (side !== 1 && side !== -1)
+      )
+        return {
+          error: "Supply a wallId, nonnegative offset in cm, and side 1 or -1.",
+        };
+      const wall = plan.walls.find(({ id }) => id === wallId);
+      if (!wall || offset + width > getWallLength(wall))
+        return { error: fixtureConflictMessage("width") };
+      return {
+        type,
+        depth,
+        wallAttach: fitFixtureSpan(wall, width, offset + width / 2),
+        side,
+      };
+    }
+    case "cabinet": {
+      if (type === "toilet" || type === "shower")
+        return { error: "Toilets and showers require a wall face." };
+      const { cabinetId, offset } = fields;
+      if (
+        !hasOnlyKeys(fields, Object.keys(cabinetFields)) ||
+        !isId(cabinetId) ||
+        !isDimension(offset)
+      )
+        return {
+          error: "Supply a cabinetId and a nonnegative midpoint offset in cm.",
+        };
+      const run = plan.cabinets?.find(({ id }) => id === cabinetId);
+      if (!run)
+        return { error: "Call get_plan and use an existing cabinet ID." };
+      return (
+        fixtureInCabinet(run, offset, type, { width, depth }) ?? {
+          error:
+            "Choose a cabinet and midpoint offset that fit the fixture's width and depth.",
+        }
+      );
+    }
+    case "free": {
+      if (type !== "electrical")
+        return {
+          error: "Open-space placement is available for electrical units.",
+        };
+      const { back, angle } = fields;
+      if (
+        !hasOnlyKeys(fields, Object.keys(freeFields)) ||
+        !isPoint(back) ||
+        typeof angle !== "number" ||
+        !Number.isFinite(angle)
+      )
+        return {
+          error:
+            "Supply a world-space back point in cm and a finite angle in radians.",
+        };
+      return { type, width, depth, back, angle };
+    }
+    default:
+      return { error: "Set placement.kind to wall, cabinet, or free." };
+  }
+}
 
 export const fixtureTools = [
   editTool(
     {
       name: "add_fixture",
       description:
-        "Place a wall-backed sink basin. Use a current host wall ID, an offset in cm, and a side relative to the directed host. Width defaults to the editor's 60 cm and can be supplied for placement on a shorter host. The fixture uses the editor's door-swing and wall checks.",
+        "Create a sink, toilet, shower, cooktop (hob), or electrical unit using a wall face, cabinet run, or open-space placement as supported by its type. Supply placement or the legacy wallId, offset, and side fields. Type defaults to sink and dimensions default to the editor's size for that type. Toilets measure 40 × 70 cm. Enclosure is for showers.",
       execute(input) {
         if (
           !isObject(input) ||
-          !hasOnlyKeys(input, ["wallId", "offset", "side", "width"]) ||
-          (input.width !== undefined &&
-            !isDimension(input.width, MIN_FIXTURE_DIMENSION))
+          !hasOnlyKeys(input, [
+            "type",
+            "placement",
+            ...Object.keys(editFields),
+            ...Object.keys(mountFields),
+          ])
         )
           return {
             ok: false,
             error:
-              "Provide wallId, offset in cm, side 1 or -1, and optionally a positive width in cm.",
+              "Supply a fixture type, placement, and optional dimensions or enclosure.",
           };
-        const mount = readMount(input, input.width ?? SINK_WIDTH);
-        if (!mount)
+        const { type = "sink", placement, wallId, offset, side } = input;
+        if (!isFixtureType(type))
           return {
             ok: false,
-            error:
-              "Use an existing host and a nonnegative offset and width that fit on it. Specify side 1 or -1.",
+            error: "Use type sink, toilet, shower, hob, or electrical.",
           };
-        const result = useApp.getState().addFixture(mount);
+        if (
+          placement !== undefined &&
+          (wallId !== undefined || offset !== undefined || side !== undefined)
+        )
+          return {
+            ok: false,
+            error: "Use placement or the top-level wall fields, separately.",
+          };
+        const edit = readFixtureEdit(type, input);
+        if (edit.error !== undefined) return { ok: false, error: edit.error };
+        const { plan, addFixture } = useApp.getState();
+        const footprint = readPlacement(
+          plan,
+          type,
+          {
+            width: edit.width ?? FIXTURES[type].width,
+            depth: edit.depth ?? FIXTURES[type].depth,
+          },
+          placement === undefined
+            ? { kind: "wall", wallId, offset, side }
+            : placement,
+        );
+        if ("error" in footprint) return { ok: false, error: footprint.error };
+        const result = addFixture(
+          edit.enclosure === undefined
+            ? footprint
+            : { ...footprint, enclosure: edit.enclosure },
+        );
         return result.ok ? objectResult("fixtures", result.id) : result;
       },
     },
-    { ...mountFields, width: dimension },
-    ["wallId", "offset", "side"],
+    {
+      type: { type: "string", enum: FIXTURE_TYPES, default: "sink" },
+      placement: placementSchema,
+      ...editFields,
+      ...mountFields,
+    },
+    [],
   ),
   editTool(
     {
       name: "update_fixture",
       description:
-        "Resize a fixture other than a toilet using width and/or depth in cm, set a shower's enclosure, or move a wall-backed fixture by supplying a new host mount. Supply a mount separately from dimensions or enclosure.",
+        "Move a fixture with placement or the legacy wall mount. Electrical units can move between wall, cabinet, and open space. Move a cooktop or cabinet sink to a fitting cabinet, and a wall-backed sink, toilet, or shower to a wall face. In a separate call, resize a non-toilet fixture or set a shower's enclosure.",
       execute(input) {
         if (
           !isObject(input) ||
           !hasOnlyKeys(input, [
             "fixtureId",
-            "width",
-            "depth",
-            "enclosure",
+            "placement",
             "mount",
+            ...Object.keys(editFields),
           ]) ||
           !isId(input.fixtureId)
         )
           return {
             ok: false,
             error:
-              "Provide a fixtureId and dimensions, a shower enclosure setting, or a host mount.",
+              "Provide a fixtureId and a placement, dimensions, or shower enclosure setting.",
           };
         const { plan, updateFixture, moveFixtureSelection } = useApp.getState();
         const fixture = plan.fixtures?.find(({ id }) => id === input.fixtureId);
@@ -108,16 +284,10 @@ export const fixtureTools = [
             ok: false,
             error: "Call get_plan and use an existing fixture ID.",
           };
-        const { mount, width, depth, enclosure } = input;
-        if (mount !== undefined) {
-          if (!("wallAttach" in fixture))
-            return {
-              ok: false,
-              error: "Use the editor to move an independent fixture.",
-            };
+        const { mount, placement, width, depth, enclosure } = input;
+        if (mount !== undefined || placement !== undefined) {
           if (
-            !isObject(mount) ||
-            !hasOnlyKeys(mount, Object.keys(mountFields)) ||
+            (mount !== undefined && placement !== undefined) ||
             width !== undefined ||
             depth !== undefined ||
             enclosure !== undefined
@@ -125,46 +295,50 @@ export const fixtureTools = [
             return {
               ok: false,
               error:
-                "To move the fixture, supply only its ID and mount {wallId, offset, side}.",
+                "Move a fixture separately from changing its dimensions or enclosure. Use one placement or mount.",
             };
-          const placement = readMount(mount, fixtureWidth(fixture));
-          if (!placement)
+          if (
+            mount !== undefined &&
+            (!isObject(mount) || !hasOnlyKeys(mount, Object.keys(mountFields)))
+          )
+            return {
+              ok: false,
+              error: "Supply mount {wallId, offset, side} for a wall move.",
+            };
+          const footprint = readPlacement(
+            plan,
+            fixture.type,
+            { width: fixtureWidth(fixture), depth: fixture.depth },
+            mount === undefined ? placement : { ...mount, kind: "wall" },
+          );
+          if ("error" in footprint)
+            return { ok: false, error: footprint.error };
+          if (
+            fixture.type !== "electrical" &&
+            fixture.type !== "hob" &&
+            "wallAttach" in footprint !== "wallAttach" in fixture
+          )
             return {
               ok: false,
               error:
-                "Choose an existing host wall and an offset and side that fit the fixture.",
+                "Choose a destination with the fixture's existing placement mode.",
             };
           const conflict = moveFixtureSelection([
-            { id: fixture.id, ...placement },
+            { ...footprint, id: fixture.id },
           ]);
           if (conflict)
             return { ok: false, error: fixtureConflictMessage(conflict) };
         } else {
+          const edit = readFixtureEdit(fixture.type, input);
+          if (edit.error !== undefined) return { ok: false, error: edit.error };
           if (
-            fixture.type === "toilet" &&
-            (width !== undefined || depth !== undefined)
-          )
-            return { ok: false, error: "Toilets have a fixed footprint." };
-          if (
-            enclosure !== undefined &&
-            (fixture.type !== "shower" || typeof enclosure !== "boolean")
+            width === undefined &&
+            depth === undefined &&
+            enclosure === undefined
           )
             return {
               ok: false,
-              error: "Supply a boolean enclosure setting for a shower.",
-            };
-          if (
-            (width === undefined &&
-              depth === undefined &&
-              enclosure === undefined) ||
-            (width !== undefined &&
-              !isDimension(width, MIN_FIXTURE_DIMENSION)) ||
-            (depth !== undefined && !isDimension(depth, MIN_FIXTURE_DIMENSION))
-          )
-            return {
-              ok: false,
-              error:
-                "Supply a width or depth of at least 1 cm, or a shower enclosure setting.",
+              error: "Supply width, depth, enclosure, or a placement.",
             };
           if (
             "wallAttach" in fixture &&
@@ -172,14 +346,9 @@ export const fixtureTools = [
           )
             return {
               ok: false,
-              error:
-                "Move this fixture onto an existing host wall before editing.",
+              error: "Move this fixture onto an existing host before editing.",
             };
-          const conflict = updateFixture(fixture.id, {
-            width,
-            depth,
-            enclosure,
-          });
+          const conflict = updateFixture(fixture.id, edit);
           if (conflict)
             return { ok: false, error: fixtureConflictMessage(conflict) };
         }
@@ -188,12 +357,8 @@ export const fixtureTools = [
     },
     {
       fixtureId: idSchema,
-      width: dimension,
-      depth: dimension,
-      enclosure: {
-        type: "boolean",
-        description: "Draw the enclosure around a shower.",
-      },
+      ...editFields,
+      placement: placementSchema,
       mount: {
         type: "object",
         properties: mountFields,

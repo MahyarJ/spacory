@@ -223,6 +223,21 @@ describe("stored fixtures", () => {
     depth: 45,
   };
 
+  it("imports a legacy wall-backed cooktop at the same pose as an independent fixture", () => {
+    const hob = { ...sink, type: "hob", side: -1 } as const;
+    const imported = parsePlan(serializePlan({ ...plan, fixtures: [hob] }));
+    expect(imported.fixtures).toEqual([
+      {
+        id: sink.id,
+        type: "hob",
+        width: sink.wallAttach.length,
+        depth: sink.depth,
+        back: { x: sink.wallAttach.offset + sink.wallAttach.length / 2, y: -5 },
+        angle: Math.PI,
+      },
+    ]);
+  });
+
   it("round-trips a mounted basin and keeps the field absent on older plans", () => {
     expect(
       parsePlan(serializePlan({ ...plan, fixtures: [sink] })).fixtures,
