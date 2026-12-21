@@ -142,7 +142,8 @@ the first one. Staircases, cabinet runs, and outlines have their own geometry.
 - `{ kind: "free", back: { x, y }, angle }` positions an electrical unit by
   the midpoint of its back edge in world centimeters. The angle is in
   radians. At zero, the back edge points along the x axis and the fixture
-  extends toward positive y.
+  extends toward positive y. Angles outside ±2π are saved as equivalent
+  angles within ±π.
 
 Width and depth must be at least 1 cm. Omit both for toilets. For showers,
 omit `enclosure` or set it to `false` for an open shower. The enclosure

@@ -1393,6 +1393,53 @@ it("creates and moves residential fixtures through registered tools", () => {
   expect(read()).toMatchObject({ plan: { fixtures: [] } });
 });
 
+it("renders and exports free electrical placements with very large angles", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  const back = { x: 120, y: 80 };
+  const angle = 1e308;
+  let created!: { object: { id: string; angle: number }; planVersion: string };
+  act(() => {
+    created = registered.get("add_fixture")!.execute({
+      type: "electrical",
+      placement: { kind: "free", back, angle: -angle },
+      planVersion,
+    }) as typeof created;
+  });
+  expect(created).toMatchObject({
+    ok: true,
+    object: { angle: expect.any(Number) },
+  });
+
+  let moved!: { object: { id: string; angle: number } };
+  act(() => {
+    moved = registered.get("update_fixture")!.execute({
+      fixtureId: created.object.id,
+      placement: { kind: "free", back, angle },
+      planVersion: created.planVersion,
+    }) as typeof moved;
+  });
+  expect(moved).toMatchObject({ ok: true, object: { id: created.object.id } });
+  const symbol = screen
+    .getByLabelText("Floor plan canvas")
+    .querySelector('[data-fixture="electrical"]');
+  const transform = symbol?.getAttribute("transform");
+  expect(transform).toMatch(/^translate\(120 80\) rotate\([-\d.]+\)$/);
+  const svg = registered
+    .get("export_plan_data")!
+    .execute({ format: "svg" }) as {
+    text: string;
+  };
+  expect(svg.text).toContain(`transform="${transform}"`);
+  expect(Math.abs(created.object.angle)).toBeLessThanOrEqual(Math.PI);
+  expect(Math.abs(moved.object.angle)).toBeLessThanOrEqual(Math.PI);
+  expect(Math.cos(moved.object.angle)).toBeCloseTo(Math.cos(angle));
+  expect(Math.sin(moved.object.angle)).toBeCloseTo(Math.sin(angle));
+});
+
 it("shares manual history and viewport behavior and returns export data through tools", () => {
   const { registered } = installBrowserContext();
   render(<App />);

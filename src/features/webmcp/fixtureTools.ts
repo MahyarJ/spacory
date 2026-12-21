@@ -57,7 +57,7 @@ const freeFields = {
   angle: {
     type: "number",
     description:
-      "Angle in radians. The local positive y axis points toward the front of the fixture.",
+      "Angle in radians. The local positive y axis points toward the front. Angles outside ±2π are saved as equivalent angles within ±π.",
   },
 };
 
@@ -183,7 +183,12 @@ function readPlacement(
           error:
             "Supply a world-space back point in cm and a finite angle in radians.",
         };
-      return { type, width, depth, back, angle };
+      // Reduce large angles using their direction before converting to SVG degrees.
+      const savedAngle =
+        Math.abs(angle) <= 2 * Math.PI
+          ? angle
+          : Math.atan2(Math.sin(angle), Math.cos(angle));
+      return { type, width, depth, back, angle: savedAngle };
     }
     default:
       return { error: "Set placement.kind to wall, cabinet, or free." };
