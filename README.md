@@ -200,7 +200,7 @@ Then open the printed local URL.
 
 ## 📚 Documentation
 
-- [Experimental WebMCP](docs/WEBMCP.md) — inspect and edit the active plan, name rooms, control history and export JSON or SVG data
+- [Experimental WebMCP](docs/WEBMCP.md) — inspect and edit the active plan, place and move fixtures, name rooms, control history and export JSON or SVG data
   through a compatible browser. Includes tool contracts and a room walkthrough.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the app is structured, the
   data model, and how the geometry / history / persistence work.

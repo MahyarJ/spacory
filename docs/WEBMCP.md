@@ -35,8 +35,8 @@ and [Chrome API changes](https://developer.chrome.com/docs/ai/webmcp/updates).
 | `remove_opening` | `{ openingId, planVersion }` | The removed `openingId`. |
 | `get_rooms` | `{}` | `{ ok: true, units: "cm", rooms }`. Each room has a closed centerline `polygon`, nested `holes`, `areaCm2`, an interior `labelPoint`, and `name` (or `null`). The area is the editor’s centerline polygon area. The holes identify enclosed rooms that are separately selectable. |
 | `set_room_name` | `{ point: { x, y }, name, planVersion }` | The resulting `room` with its current name and geometry. |
-| `add_fixture` | `{ wallId, offset, side, width?, planVersion }` | The created wall-backed sink as `object`. Width defaults to 60 cm. |
-| `update_fixture` | `{ fixtureId, width?, depth?, enclosure?, mount?, planVersion }` | The updated fixture as `object`. Resize non-toilet fixtures, set a shower's enclosure, or move a wall-backed fixture with `mount: { wallId, offset, side }`. |
+| `add_fixture` | `{ type?, placement, width?, depth?, enclosure?, planVersion }` | The created fixture as `object`. Type defaults to `sink`. Legacy calls can supply top-level `wallId`, `offset`, and `side` in place of `placement`. |
+| `update_fixture` | `{ fixtureId, placement?, width?, depth?, enclosure?, planVersion }` | The updated fixture as `object`. Supply a destination in one call and any changes to dimensions or enclosure in a separate call. Legacy wall moves can use `mount: { wallId, offset, side }` in place of `placement`. |
 | `set_plan_label` | `{ labelId?, position?, text?, planVersion }` | The saved label as `object`. New labels require position and nonblank single-line text. |
 | `add_cabinet` | `{ a, b, depth, side, upperCabinets?, planVersion }` | The new cabinet run as `object`. The two points define its back edge. |
 | `update_cabinet` | `{ cabinetId, length?, depth?, upperCabinets?, planVersion }` | The resized or restyled cabinet run as `object`. |
@@ -119,23 +119,67 @@ entity ID and actual geometry. Plan labels use the baseline start as their
 position. A closed outline closes implicitly, so omit a final vertex equal to
 the first one. Staircases, cabinet runs, and outlines have their own geometry.
 
-A wall-backed fixture uses its host wall for its back edge. An offset runs from
-endpoint `a` toward `b`, and `side: 1` extends toward the directed wall's
-normal `(-dy, dx)`. Use `side: -1` for the other side. The same side convention
-applies to a cabinet's directed back edge. The editor checks the span against
-the host and its door openings and checks the footprint against painted walls.
+#### Fixtures
 
-`get_plan` and JSON export report fixtures with type `sink`, `toilet`,
-`shower`, `hob`, or `electrical`. Independent fixtures have an explicit
-`width`, a `back` point at the midpoint of the back edge, and an `angle` in
-radians. Their local positive y axis points toward the front of the fixture.
-Wall-backed fixtures use `wallAttach.length` for their width. Both shapes
-include `depth` in cm. Toilets have a fixed footprint of 40 × 70 cm.
-Showers include an optional boolean `enclosure` setting. Omit it or set it to
-`false` for an open shower. The setting affects the symbol, and both modes
-use the same footprint. Use the editor to place the new symbols, snap fixtures
-into cabinets, or move independent fixtures. Remaining tool parity is tracked
-in [#160](https://github.com/MahyarJ/spacory/issues/160).
+| Saved type | Default width × depth (cm) | Placement |
+| --- | --- | --- |
+| `sink` | 60 × 60 | Wall or cabinet |
+| `toilet` | 40 × 70 (fixed) | Wall |
+| `shower` | 90 × 90 | Wall |
+| `hob` (Cooktop) | 60 × 52 | Cabinet |
+| `electrical` (Electrical unit) | 60 × 60 | Wall, cabinet or free |
+
+- `{ kind: "wall", wallId, offset, side }` measures the **start** of the
+  fixture's back-edge span from the current wall segment's endpoint `a`
+  toward `b`. Use `side: 1` toward the normal `(-dy, dx)` and `side: -1`
+  for the other face. The full span must fit the host and clear door openings.
+  The editor checks the footprint against painted walls, including junctions.
+- `{ kind: "cabinet", cabinetId, offset }` measures the fixture's **midpoint**
+  along the cabinet's back edge from `a` toward `b`. The fixture aligns with
+  the run's angle and side and is centered across its depth. Pick an offset
+  at least half the fixture width from either end. Freestanding islands use
+  the same placement.
+- `{ kind: "free", back: { x, y }, angle }` positions an electrical unit by
+  the midpoint of its back edge in world centimeters. The angle is in
+  radians. At zero, the back edge points along the x axis and the fixture
+  extends toward positive y. Angles outside ±2π are saved as equivalent
+  angles within ±π.
+
+Width and depth must be at least 1 cm. Omit both for toilets. For showers,
+omit `enclosure` or set it to `false` for an open shower. The enclosure
+changes the symbol and leaves the footprint the same. A cooktop move or resize
+must leave its footprint inside a fitting cabinet.
+
+`get_plan` and JSON export report each fixture's saved ID, type and depth.
+Wall-backed fixtures use `wallAttach.length` as width. Cabinet-aligned
+fixtures save the same independent `width`, `back`, and `angle` fields as
+free-space fixtures. Editing the cabinet leaves these fixtures in place.
+Electrical units can move between all three placement modes. A sink move
+uses the sink's existing wall or cabinet placement mode. Use the editor for
+group drags, duplication and automatic pointer snapping.
+
+Create an enclosed shower on a wall from `get_plan`.
+
+```json
+{"type":"shower","placement":{"kind":"wall","wallId":"<bathroom wall ID>","offset":20,"side":1},"enclosure":true,"planVersion":"<latest version>"}
+```
+
+Create a cooktop 85 cm along a cabinet or island, then use its returned ID
+with `update_fixture` to move it to another fitting run.
+
+```json
+{"type":"hob","placement":{"kind":"cabinet","cabinetId":"<island ID>","offset":85},"planVersion":"<latest version>"}
+```
+
+```json
+{"fixtureId":"<cooktop ID>","placement":{"kind":"cabinet","cabinetId":"<other run ID>","offset":125},"planVersion":"<latest version>"}
+```
+
+Move an electrical unit into open space.
+
+```json
+{"fixtureId":"<electrical unit ID>","placement":{"kind":"free","back":{"x":390,"y":240},"angle":0},"planVersion":"<latest version>"}
+```
 
 For stairs, branch `a` or `b` extends outward from that end of the original
 flight. Use the zero-based `index` within the branch for an attached flight or
@@ -281,3 +325,32 @@ and removed each plan object type, then exercised undo, redo and fit view.
 The JSON and SVG data returned by WebMCP matched the files downloaded with
 the editor using the same options. The editor's PNG download was verified
 separately.
+
+## Walk through bathroom and kitchen fixtures
+
+1. Use `add_wall` to draw a 700 × 420 cm rectangle with 10 cm walls and
+   a partition from (220, 0) to (220, 420). Read the split wall IDs from
+   `get_plan`, add a door to the partition, and confirm two rooms with
+   `get_rooms`. Pass the current `planVersion` to each fixture or cabinet edit.
+2. In the bathroom, place a toilet on the west wall and an enclosed shower
+   and sink on the north wall. In the kitchen, create a 65 cm deep run
+   along the north wall face from (270, 5) to (650, 5) with side 1.
+   Use the legacy sink call with the kitchen's north wall for the host.
+3. Add a 75 cm deep angled island from (310, 170) to (470, 290) with side
+   −1. Place a cooktop 75 cm along the island. Place one electrical unit
+   on the bathroom's west wall and another in kitchen open space.
+4. Move the bathroom shower to the west wall and slide the bathroom sink
+   along the north wall. Slide the cooktop along the island, then move it
+   to the kitchen wall run. Use `undo` and `redo` to check the move.
+   Move the wall-mounted electrical unit onto the run, then into open
+   space. Move the other electrical unit from open space to the kitchen wall.
+5. Try resizing the cooktop deeper than the run and moving it with a stale
+   version. Both calls should return errors. Shorten the wall run and
+   compare `get_plan` with `export_plan_data` in JSON format. Check that the
+   fixture IDs and independent poses stay the same after reload.
+
+A scripted run on Chromium Headless Shell **161.0.8219.4**, on December 21,
+2026, discovered 24 tools and completed these steps through the native DevTools
+Protocol WebMCP domain. It verified that the canvas rendered seven fixtures
+and that exported JSON matched the saved fixture records after reload. Browser
+consent prompts and agent tool selection were outside the scripted run.

@@ -1165,37 +1165,279 @@ it("keeps toilets fixed and restricts enclosure edits to showers through WebMCP"
   expect(useApp.getState().plan.fixtures?.[1]).toEqual(original.fixtures?.[1]);
 });
 
-it("reports independent fixture geometry and resizes it through the fixture tool", () => {
+it("creates and moves residential fixtures through registered tools", () => {
   const { registered } = installBrowserContext();
-  const fixture = {
-    id: "island-hob",
-    type: "hob",
-    width: 60,
-    depth: 52,
-    angle: Math.PI / 4,
-    back: { x: 110, y: 120 },
+  const host = { ...wall, id: "host", a: { x: 0, y: 0 }, b: { x: 400, y: 0 } };
+  const island = {
+    id: "island",
+    a: { x: 100, y: 150 },
+    b: { x: 300, y: 150 },
+    depth: 70,
+    side: 1,
+    upperCabinets: false,
   } as const;
-  useApp.getState().loadPlan({ ...createInitialPlan(), fixtures: [fixture] });
-  render(<App />);
-  const inspected = registered.get("get_plan")!.execute({}) as {
-    planVersion: string;
-  };
-  expect(inspected).toMatchObject({ ok: true, plan: { fixtures: [fixture] } });
-
-  const updated = { ...fixture, width: 68 };
-  act(() => {
-    expect(
-      registered.get("update_fixture")!.execute({
-        fixtureId: fixture.id,
-        width: 68,
-        planVersion: inspected.planVersion,
-      }),
-    ).toMatchObject({ ok: true, object: updated });
+  const angled = {
+    ...island,
+    id: "angled",
+    a: { x: 400, y: 300 },
+    b: { x: 560, y: 420 },
+    side: -1,
+  } as const;
+  useApp.getState().loadPlan({
+    ...createInitialPlan(),
+    walls: [host],
+    cabinets: [
+      island,
+      angled,
+      { ...island, id: "short", b: { x: 150, y: 150 } },
+      { ...island, id: "shallow", depth: 50 },
+    ],
   });
+  render(<App />);
+  const read = () =>
+    registered.get("get_plan")!.execute({}) as {
+      planVersion: string;
+    };
+  const edit = (name: string, input: object = {}) => {
+    let result: unknown;
+    act(() => {
+      result = registered.get(name)!.execute({
+        planVersion: read().planVersion,
+        ...input,
+      });
+    });
+    return result;
+  };
+  const wallFace = (offset: number) => ({
+    kind: "wall",
+    wallId: host.id,
+    side: 1,
+    offset,
+  });
+  const cabinet = (cabinetId: string, offset: number) => ({
+    kind: "cabinet",
+    cabinetId,
+    offset,
+  });
+  const free = { kind: "free", back: { x: 550, y: 80 }, angle: Math.PI / 3 };
+  const add = (input: object, geometry: object) => {
+    const result = edit("add_fixture", input);
+    expect(result).toMatchObject({
+      ok: true,
+      units: "cm",
+      object: { id: expect.any(String), ...geometry },
+    });
+    return (result as { object: { id: string } }).object.id;
+  };
+  const move = (fixtureId: string, placement: object, geometry: object) => {
+    expect(edit("update_fixture", { fixtureId, placement })).toMatchObject({
+      ok: true,
+      object: { id: fixtureId, ...geometry },
+    });
+  };
+
+  const stale = read().planVersion;
+  add(
+    { wallId: host.id, offset: 10, side: 1 },
+    { type: "sink", depth: 60, wallAttach: { offset: 10, length: 60 } },
+  );
+  const toilet = add(
+    { type: "toilet", placement: wallFace(80) },
+    { type: "toilet", depth: 70, wallAttach: { offset: 80, length: 40 } },
+  );
+  const shower = add(
+    { type: "shower", placement: wallFace(135), depth: 85, enclosure: true },
+    { type: "shower", depth: 85, enclosure: true, wallAttach: { length: 90 } },
+  );
+  const openShower = add(
+    { type: "shower", placement: wallFace(235) },
+    { type: "shower", depth: 90, wallAttach: { length: 90 } },
+  );
+  expect(
+    useApp.getState().plan.fixtures?.find(({ id }) => id === openShower),
+  ).not.toHaveProperty("enclosure");
+  const sink = add(
+    { type: "sink", placement: cabinet(island.id, 100), width: 50 },
+    { type: "sink", width: 50, back: { x: 200, y: 155 } },
+  );
+  const hob = add(
+    { type: "hob", placement: cabinet(island.id, 35) },
+    { type: "hob", width: 60, depth: 52, back: { x: 135, y: 159 } },
+  );
+  const electrical = add(
+    { type: "electrical", placement: free },
+    {
+      type: "electrical",
+      width: 60,
+      depth: 60,
+      back: free.back,
+      angle: free.angle,
+    },
+  );
+  expect(
+    screen
+      .getByLabelText("Floor plan canvas")
+      .querySelector('[data-layer="fixtures"]')?.children,
+  ).toHaveLength(7);
+
+  move(shower, wallFace(145), { enclosure: true, wallAttach: { offset: 145 } });
+  move(sink, cabinet(island.id, 130), { back: { x: 230, y: 155 } });
+  move(hob, cabinet(island.id, 65), { back: { x: 165, y: 159 } });
+  const before = useApp.getState().plan.fixtures;
+  move(hob, cabinet(angled.id, 70), {
+    back: { x: expect.closeTo(461.4), y: expect.closeTo(334.8) },
+    angle: expect.closeTo(Math.atan2(-0.6, -0.8)),
+  });
+  const after = useApp.getState().plan.fixtures;
+  expect(edit("undo")).toMatchObject({ ok: true });
+  expect(useApp.getState().plan.fixtures).toEqual(before);
+  expect(edit("redo")).toMatchObject({ ok: true });
+  expect(useApp.getState().plan.fixtures).toEqual(after);
+
+  move(electrical, wallFace(330), {
+    wallAttach: { wallId: host.id, offset: 330, length: 60 },
+  });
+  expect(
+    useApp.getState().plan.fixtures?.find(({ id }) => id === electrical),
+  ).not.toHaveProperty("back");
+  move(electrical, cabinet(angled.id, 155), { width: 60, depth: 60 });
+  expect(
+    useApp.getState().plan.fixtures?.find(({ id }) => id === electrical),
+  ).not.toHaveProperty("wallAttach");
+  move(electrical, free, { back: free.back, angle: free.angle });
+
+  const unchanged = useApp.getState().plan;
+  const history = loadPersistedHistory();
+  const version = read().planVersion;
+  for (const [name, input, error] of [
+    [
+      "add_fixture",
+      { type: "toilet", placement: wallFace(10), width: 40 },
+      "fixed",
+    ],
+    ["add_fixture", { type: "toilet", placement: free }, "Open-space"],
+    [
+      "add_fixture",
+      { type: "shower", placement: cabinet(island.id, 70) },
+      "wall face",
+    ],
+    [
+      "add_fixture",
+      { type: "sink", placement: wallFace(10), enclosure: true },
+      "shower",
+    ],
+    ["add_fixture", { type: "hob", placement: wallFace(20) }, "cabinet"],
+    ["add_fixture", { type: "hob", placement: cabinet("short", 25) }, "fit"],
+    ["add_fixture", { type: "hob", placement: cabinet(island.id, 5) }, "fit"],
+    [
+      "update_fixture",
+      { fixtureId: hob, placement: cabinet("shallow", 60) },
+      "fit",
+    ],
+    ["update_fixture", { fixtureId: hob, placement: wallFace(20) }, "cabinet"],
+    ["update_fixture", { fixtureId: toilet, placement: free }, "Open-space"],
+    [
+      "update_fixture",
+      { fixtureId: sink, placement: wallFace(20) },
+      "placement mode",
+    ],
+    [
+      "update_fixture",
+      {
+        fixtureId: electrical,
+        placement: { ...free, back: { x: 210, y: -2 }, angle: 0 },
+      },
+      "walls",
+    ],
+    ["update_fixture", { fixtureId: hob, depth: 72 }, "cabinet"],
+    [
+      "update_fixture",
+      { fixtureId: hob, placement: cabinet(island.id, 70), depth: 40 },
+      "separately",
+    ],
+    [
+      "update_fixture",
+      { fixtureId: hob, placement: cabinet(island.id, 70), planVersion: stale },
+      "planVersion",
+    ],
+  ] as const) {
+    expect(edit(name, input)).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(error),
+    });
+  }
+  expect(useApp.getState().plan).toBe(unchanged);
+  expect(loadPersistedHistory()).toMatchObject({
+    past: history?.past,
+    future: history?.future,
+  });
+  expect(read().planVersion).toBe(version);
+
+  expect(
+    edit("update_fixture", { fixtureId: hob, width: 70, depth: 50 }),
+  ).toMatchObject({ ok: true, object: { id: hob, width: 70, depth: 50 } });
+  const fixtures = useApp.getState().plan.fixtures!;
+  expect(
+    edit("update_cabinet", { cabinetId: angled.id, length: 40 }),
+  ).toMatchObject({ ok: true });
+  expect(read()).toMatchObject({ plan: { fixtures } });
   const exported = registered.get("export_plan_data")!.execute({
     format: "json",
   }) as { text: string };
-  expect(JSON.parse(exported.text)).toMatchObject({ fixtures: [updated] });
+  expect(parsePlan(exported.text).fixtures).toEqual(fixtures);
+  for (const { id } of fixtures) {
+    expect(
+      edit("remove_plan_object", { type: "fixture", objectId: id }),
+    ).toMatchObject({ ok: true, objectId: id });
+  }
+  expect(read()).toMatchObject({ plan: { fixtures: [] } });
+});
+
+it("renders and exports free electrical placements with very large angles", () => {
+  const { registered } = installBrowserContext();
+  render(<App />);
+  const { planVersion } = registered.get("get_plan")!.execute({}) as {
+    planVersion: string;
+  };
+  const back = { x: 120, y: 80 };
+  const angle = 1e308;
+  let created!: { object: { id: string; angle: number }; planVersion: string };
+  act(() => {
+    created = registered.get("add_fixture")!.execute({
+      type: "electrical",
+      placement: { kind: "free", back, angle: -angle },
+      planVersion,
+    }) as typeof created;
+  });
+  expect(created).toMatchObject({
+    ok: true,
+    object: { angle: expect.any(Number) },
+  });
+
+  let moved!: { object: { id: string; angle: number } };
+  act(() => {
+    moved = registered.get("update_fixture")!.execute({
+      fixtureId: created.object.id,
+      placement: { kind: "free", back, angle },
+      planVersion: created.planVersion,
+    }) as typeof moved;
+  });
+  expect(moved).toMatchObject({ ok: true, object: { id: created.object.id } });
+  const symbol = screen
+    .getByLabelText("Floor plan canvas")
+    .querySelector('[data-fixture="electrical"]');
+  const transform = symbol?.getAttribute("transform");
+  expect(transform).toMatch(/^translate\(120 80\) rotate\([-\d.]+\)$/);
+  const svg = registered
+    .get("export_plan_data")!
+    .execute({ format: "svg" }) as {
+    text: string;
+  };
+  expect(svg.text).toContain(`transform="${transform}"`);
+  expect(Math.abs(created.object.angle)).toBeLessThanOrEqual(Math.PI);
+  expect(Math.abs(moved.object.angle)).toBeLessThanOrEqual(Math.PI);
+  expect(Math.cos(moved.object.angle)).toBeCloseTo(Math.cos(angle));
+  expect(Math.sin(moved.object.angle)).toBeCloseTo(Math.sin(angle));
 });
 
 it("shares manual history and viewport behavior and returns export data through tools", () => {

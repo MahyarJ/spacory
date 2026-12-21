@@ -1,6 +1,7 @@
 import { isValidCabinet } from "@geometry/cabinets";
 import {
   fixedToiletSize,
+  getFixtureGeometry,
   pickFixtureMount,
   reconcileFixtureMounts,
 } from "@geometry/fixtures";
@@ -15,6 +16,7 @@ import {
   type Fixture,
   type Item,
   isFixtureType,
+  isWallFixture,
   MIN_FIXTURE_DIMENSION,
   type Outline,
   type Plan,
@@ -388,7 +390,26 @@ export function parsePlan(text: string): Plan {
   } catch {
     throw new PlanParseError("File is not valid JSON.");
   }
-  return coercePlan(raw);
+  const plan = coercePlan(raw);
+  if (
+    plan.fixtures?.some(
+      (fixture) => fixture.type === "hob" && isWallFixture(fixture),
+    )
+  ) {
+    const wallsById = new Map(plan.walls.map((wall) => [wall.id, wall]));
+    // Keep an older cooktop's pose and ID, but make it movable onto a cabinet.
+    // Autosave restoration keeps the original shape so existing patches apply.
+    plan.fixtures = plan.fixtures.map((fixture) => {
+      if (fixture.type !== "hob" || !isWallFixture(fixture)) return fixture;
+      const { id, type, depth, wallAttach } = fixture;
+      const { back, angle } = getFixtureGeometry(
+        fixture,
+        wallsById.get(wallAttach.wallId)!,
+      );
+      return { id, type, depth, width: wallAttach.length, back, angle };
+    });
+  }
+  return plan;
 }
 
 /** Validate an already-parsed plan for import or autosave restoration. */
