@@ -54,9 +54,9 @@ describe("App shell", () => {
     const history = within(screen.getByRole("group", { name: "Edit history" }));
     expect(history.getByRole("button", { name: "Undo" })).toBeTruthy();
     expect(history.getByRole("button", { name: "Redo" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Spacory" }).textContent).toBe(
-      "S",
-    );
+    const logo = screen.getByRole("heading", { name: "Spacory", level: 1 });
+    expect(logo.textContent).toBe("");
+    expect(logo.tabIndex).toBe(-1);
   });
 
   it("shows the zoom percentage and only displays the current drawing hint", () => {

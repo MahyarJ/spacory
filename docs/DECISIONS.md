@@ -1183,3 +1183,15 @@ JSON import converts older wall-backed cooktops to independent geometry
 at the same pose so they can be moved onto a cabinet. Autosave restoration
 retains the old geometry for existing undo patches. A move onto a fitting
 cabinet repairs those cooktops in one undoable edit.
+
+## Share the editor mark and browser icon
+
+`public/spacory-mark.svg` holds the mark geometry. The editor uses it as a
+mask with the existing accent color. The same file is the SVG favicon and
+selects its foreground using the browser's color scheme. The ICO frames
+(16, 24 and 32 px) and the 180 px Apple touch icon rasterize this SVG with the
+dark palette on a navy background so each icon has a predictable contrast.
+
+Geist Sans is self-hosted for editor controls and dimension overlays. Room
+names and plan labels use the same system font for rendering, measurement
+and standalone SVG exports, keeping their wrapping and hit bounds in sync.

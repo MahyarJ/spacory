@@ -16,15 +16,13 @@
   }
 }
 
-.wordmark {
+.logo {
   flex: none;
+  inline-size: calc(20px + 2 * var(--sp-toolbar-padding-x));
+  block-size: calc(var(--sp-toolbar-button-height) + 6px);
   margin: 0;
-  padding-inline: var(--sp-toolbar-padding-x);
-  color: var(--sp-accent);
-  font-size: 2rem;
-  font-weight: 700;
-  line-height: calc(var(--sp-toolbar-button-height) + 6px);
-  text-shadow: 0 0 6px var(--sp-bg);
+  background: var(--sp-accent);
+  mask: url("/spacory-mark.svg") center / 28px no-repeat;
 
   @media (width < 768px) {
     display: none;

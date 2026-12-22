@@ -233,3 +233,6 @@ Geometry and serialization live in pure, well-tested modules (`src/geometry`,
 Spacory is open source under the [MIT License](LICENSE) — use it, embed it, fork
 it, build on it. If you do something interesting with it, I'd love to hear about
 it.
+
+The editor uses [Geist Sans](https://github.com/vercel/geist-font/releases/tag/v1.10.0)
+under the [SIL Open Font License 1.1](public/fonts/OFL-Geist.txt).
