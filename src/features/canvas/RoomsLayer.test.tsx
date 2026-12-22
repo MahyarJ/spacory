@@ -44,6 +44,71 @@ afterEach(() => {
   useApp.getState().setView(() => DEFAULT_VIEW);
 });
 
+it("remeasures inherited canvas text after the editor font loads", () => {
+  const root = document.documentElement;
+  const originalFont = root.style.fontFamily;
+  const originalFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+  const fonts = new EventTarget();
+  root.style.fontFamily = '"Editor Test", sans-serif';
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: fonts,
+  });
+  try {
+    let loaded = false;
+    const measure = vi.fn((_font: string, text: string) => ({
+      width: text.length * (loaded ? 12 : 8),
+    }));
+    vi.stubGlobal("CanvasRenderingContext2D", function CanvasContext() {});
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          font: "",
+          measureText(text: string) {
+            return measure(this.font, text);
+          },
+        }) as CanvasRenderingContext2D,
+    );
+    const state = useApp.getState();
+    state.loadPlan({
+      ...roomPlan(),
+      roomNames: [{ anchor: { x: 200, y: 150 }, name: "Kitchen" }],
+      labels: [{ id: "entry", position: { x: 500, y: 200 }, text: "Entry" }],
+    });
+    state.selectLabels(["entry"]);
+    const { container } = render(<FloorPlan />);
+    const labelBounds = container.querySelector(
+      '[data-layer="plan-labels"] rect',
+    )!;
+    const width = Number(labelBounds.getAttribute("width"));
+    expect(width).toBe(45);
+    expect(measure).toHaveBeenCalledWith(
+      '600 28px "Editor Test", sans-serif',
+      "Kitchen",
+    );
+    expect(measure).toHaveBeenCalledWith(
+      '600 28px "Editor Test", sans-serif',
+      "Entry",
+    );
+    for (const layer of ["rooms", "plan-labels", "dimensions"]) {
+      expect(
+        container.querySelector(`[data-layer="${layer}"] text`),
+      ).not.toBeNull();
+      expect(
+        container.querySelector(`[data-layer="${layer}"] text[font-family]`),
+      ).toBeNull();
+    }
+
+    loaded = true;
+    act(() => fonts.dispatchEvent(new Event("loadingdone")));
+    expect(Number(labelBounds.getAttribute("width"))).toBe(65);
+  } finally {
+    root.style.fontFamily = originalFont;
+    if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
+    else Reflect.deleteProperty(document, "fonts");
+  }
+});
+
 it("renders rooms beneath walls, ignores doors, and derives enclosure through delete/undo/redo", () => {
   useApp.getState().loadPlan(roomPlan());
   const planBeforeRender = JSON.stringify(useApp.getState().plan);
@@ -151,8 +216,9 @@ it("keeps room wrapping fixed while panning and exports independent of editor zo
     expect(label?.getAttribute("transform")).toBe(
       exported[index].getAttribute("transform"),
     );
-    expect(label?.getAttribute("font-family")).toBe(
-      exported[index].getAttribute("font-family"),
+    expect(label?.hasAttribute("font-family")).toBe(false);
+    expect(exported[index].getAttribute("font-family")).toBe(
+      "system-ui, sans-serif",
     );
     const nameLines = [...label!.querySelectorAll('tspan[font-weight="600"]')];
     const area = label!.querySelector("tspan:last-child")!;

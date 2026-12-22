@@ -22,7 +22,6 @@ export function DimensionsLayer({
             y={-offset}
             textAnchor="middle"
             fontSize={WALL_DIMENSION_FONT_SIZE}
-            fontFamily="var(--sp-font)"
             fill="var(--sp-text)"
             stroke="var(--sp-bg)"
             strokeWidth={3}

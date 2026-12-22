@@ -1,7 +1,7 @@
 import { exportFilenameBase, serializePlan } from "@app/io";
 import { useApp } from "@app/store";
 import { renderPlanSvg } from "@ui/planImage";
-import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
+import { createEditorPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { editTool, hasOnlyKeys, isObject, type PlanTool } from "./toolContract";
 
 function historyTool(name: "undo" | "redo") {
@@ -64,7 +64,7 @@ export const workflowTools: PlanTool[] = [
             ok: false,
             error: "Finish the current canvas gesture and try again.",
           };
-        fitView(createPlanLabelMeasurer());
+        fitView(createEditorPlanLabelMeasurer());
         return { ok: true, view: { ...useApp.getState().view } };
       },
     },

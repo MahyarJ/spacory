@@ -110,11 +110,19 @@ import {
   getWallLength,
 } from "@geometry/wall";
 import { wallDimensions } from "@geometry/wallDimensions";
+import { editorFontFamily } from "@ui/editorTypography";
 import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { createRoomLabelMeasurer } from "@ui/roomLabelMeasurer";
 import clsx from "clsx";
 import type React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { CabinetHandles, CabinetsLayer } from "./CabinetsLayer";
 import {
@@ -218,6 +226,14 @@ function stairPressTravel(
   return Math.hypot(clientX - press.client.x, clientY - press.client.y);
 }
 
+function createLabelMeasurers() {
+  const fontFamily = editorFontFamily();
+  return {
+    measureRoomText: createRoomLabelMeasurer(fontFamily),
+    measureLabel: createPlanLabelMeasurer(fontFamily),
+  };
+}
+
 export function FloorPlan() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const labelDraftLayer = useRef<SVGGElement>(null);
@@ -276,7 +292,15 @@ export function FloorPlan() {
     () => resolveRoomNames(rooms, plan.roomNames),
     [rooms, plan.roomNames],
   );
-  const measureRoomText = useMemo(createRoomLabelMeasurer, []);
+  const [{ measureRoomText, measureLabel }, setLabelMeasurers] =
+    useState(createLabelMeasurers);
+  useLayoutEffect(() => {
+    // Refresh wrapping and hit bounds when a web font replaces fallback text.
+    const fonts = document.fonts;
+    const refresh = () => setLabelMeasurers(createLabelMeasurers());
+    fonts?.addEventListener("loadingdone", refresh);
+    return () => fonts?.removeEventListener("loadingdone", refresh);
+  }, []);
   const dimensions = useMemo(
     () => wallDimensions(plan.walls, measurementSystem, view.scale),
     [plan.walls, measurementSystem, view.scale],
@@ -328,7 +352,6 @@ export function FloorPlan() {
     editOnTap?: boolean;
     additive?: boolean;
   } | null>(null);
-  const measureLabel = useMemo(createPlanLabelMeasurer, []);
   const labelFrames = useMemo(
     () =>
       plan.labels?.map((label) => ({

@@ -2,7 +2,6 @@ import { useApp } from "@app/store";
 import { polygonToPoints } from "@geometry/junction";
 import {
   ROOM_AREA_FONT_SIZE,
-  ROOM_LABEL_FONT_FAMILY,
   ROOM_LABEL_FONT_SIZE,
   ROOM_LABEL_FONT_WEIGHT,
   type RoomAnnotation,
@@ -59,7 +58,6 @@ export function RoomsLayer({
               transform={roomAnnotationTransform(annotation)}
               textAnchor="middle"
               dominantBaseline="central"
-              fontFamily={ROOM_LABEL_FONT_FAMILY}
               fontSize={label ? ROOM_LABEL_FONT_SIZE : ROOM_AREA_FONT_SIZE}
               fontWeight={400}
               fill="var(--sp-text)"
