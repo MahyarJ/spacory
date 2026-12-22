@@ -156,6 +156,12 @@ npm run dev        # start the dev server (Vite)
 
 Then open the printed local URL.
 
+### Reference floor plan
+
+Open the [sample JSON](docs/examples/single-floor/single-floor-sample.json) with
+**Import**, or use the [dimensioned walkthrough](docs/examples/single-floor/README.md)
+to draw the plan from scratch, revise it, and verify the SVG and PNG exports.
+
 ### Scripts
 
 | Script | What it does |
