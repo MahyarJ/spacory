@@ -24,6 +24,10 @@
   background: var(--sp-accent);
   mask: url("/spacory-mark.svg") center / 28px no-repeat;
 
+  @media (forced-colors: active) {
+    background-color: CanvasText;
+  }
+
   @media (width < 768px) {
     display: none;
   }
