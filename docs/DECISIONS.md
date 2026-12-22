@@ -1191,8 +1191,3 @@ mask with the existing accent color. The same file is the SVG favicon and
 selects its foreground using the browser's color scheme. The ICO frames
 (16, 24 and 32 px) and the 180 px Apple touch icon rasterize this SVG with the
 dark palette on a navy background so each icon has a predictable contrast.
-
-Geist Sans is self-hosted for the editor. Canvas text inherits the editor
-font, and text measurement reads the same font for wrapping, hit bounds,
-and viewport fitting. Standalone exports use system fonts so they can be
-rendered without loading an external font file.

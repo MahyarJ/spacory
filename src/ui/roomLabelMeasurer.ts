@@ -3,9 +3,7 @@ import {
   ROOM_LABEL_FONT_FAMILY,
 } from "@geometry/roomLabels";
 
-export function createRoomLabelMeasurer(
-  fontFamily = ROOM_LABEL_FONT_FAMILY,
-): MeasureRoomLabel | undefined {
+export function createRoomLabelMeasurer(): MeasureRoomLabel | undefined {
   if (typeof CanvasRenderingContext2D === "undefined") return;
   const context = document.createElement("canvas").getContext("2d");
   if (!context) return;
@@ -13,7 +11,7 @@ export function createRoomLabelMeasurer(
 
   let lastFont: string | undefined;
   return (text, weight, fontSize) => {
-    const font = `${weight} ${fontSize}px ${fontFamily}`;
+    const font = `${weight} ${fontSize}px ${ROOM_LABEL_FONT_FAMILY}`;
     if (font !== lastFont) {
       context.font = font;
       lastFont = font;

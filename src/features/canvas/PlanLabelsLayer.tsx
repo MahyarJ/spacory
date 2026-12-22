@@ -1,6 +1,7 @@
 import type { PlanLabel } from "@app/schema";
 import type { LabelMove } from "@app/selection";
 import {
+  PLAN_LABEL_FONT_FAMILY,
   PLAN_LABEL_FONT_SIZE,
   PLAN_LABEL_STROKE_WIDTH,
   type planLabelRect,
@@ -21,6 +22,7 @@ export function PlanLabelText({
       xmlSpace="preserve"
       textAnchor="start"
       fontSize={PLAN_LABEL_FONT_SIZE}
+      fontFamily={PLAN_LABEL_FONT_FAMILY}
       fontWeight={ROOM_LABEL_FONT_WEIGHT}
       fill="var(--sp-text)"
       stroke="var(--sp-bg)"

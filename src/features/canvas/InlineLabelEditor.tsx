@@ -3,6 +3,7 @@ import { useApp } from "@app/store";
 import { revealLabelDraft, type ViewState } from "@app/viewport";
 import {
   type MeasurePlanLabel,
+  PLAN_LABEL_FONT_FAMILY,
   PLAN_LABEL_FONT_SIZE,
   planLabelAdvance,
   planLabelRect,
@@ -175,6 +176,7 @@ export function InlineLabelEditor({
             (height + (ascent - descent) * view.scale) / 2,
           width,
           height,
+          fontFamily: PLAN_LABEL_FONT_FAMILY,
           fontSize,
           fontWeight: ROOM_LABEL_FONT_WEIGHT,
           lineHeight: `${height}px`,

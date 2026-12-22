@@ -3,7 +3,7 @@ import { MAX_SCALE, MIN_SCALE, zoomView } from "@app/viewport";
 import { Button, IconButton } from "@ui/Button";
 import { ICON_SIZE } from "@ui/constants";
 import { FloatingBar } from "@ui/FloatingBar";
-import { createEditorPlanLabelMeasurer } from "@ui/planLabelMeasurer";
+import { createPlanLabelMeasurer } from "@ui/planLabelMeasurer";
 import { Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
 import styles from "./CanvasControls.module.css";
 
@@ -25,7 +25,7 @@ export function CanvasControls() {
   };
 
   const fit = () => {
-    useApp.getState().fitView(createEditorPlanLabelMeasurer());
+    useApp.getState().fitView(createPlanLabelMeasurer());
   };
 
   return (
