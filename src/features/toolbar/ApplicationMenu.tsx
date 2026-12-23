@@ -34,7 +34,7 @@ export function ApplicationMenu() {
           target="_blank"
           rel="noopener"
         >
-          {/* GitHub mark from Primer Octicons (MIT, GitHub Inc.) */}
+          {/* Primer Octicons GitHub mark. See public/licenses/octicons.txt. */}
           <svg
             width={ICON_SIZE}
             height={ICON_SIZE}
