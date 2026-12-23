@@ -125,9 +125,7 @@ export function DrawingTools() {
   return (
     <div className={styles.drawingTools}>
       <div className={styles.editorTools}>
-        <h1 className={styles.wordmark} aria-label="Spacory">
-          S
-        </h1>
+        <h1 className={styles.logo} aria-label="Spacory" />
         <div className={styles.drawing}>
           <FloatingBar aria-label="Drawing tools" className={styles.tools}>
             <ToolButton tool="select" label="Select" icon={MousePointer2} />

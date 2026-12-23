@@ -1,5 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 120 120" fill="none">
   <title>Spacory</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      path { stroke: #cbd5e1; }
+    }
+  </style>
   <mask id="spacory-mark-cutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
     <rect width="160" height="160" fill="white"/>
     <g fill="black">
@@ -12,7 +17,7 @@
     </g>
   </mask>
   <path d="M124 38H48V80H112V122H36"
-        stroke="currentColor"
+        stroke="#0f172a"
         stroke-width="13"
         stroke-linecap="square"
         stroke-linejoin="miter"
