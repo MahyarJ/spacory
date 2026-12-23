@@ -48,7 +48,7 @@ describe("App shell", () => {
     const project = within(
       screen.getByRole("group", { name: "Project actions" }),
     );
-    for (const name of ["Import", "Export", "Settings"]) {
+    for (const name of ["Import", "Export", "Application menu"]) {
       expect(project.getByRole("button", { name })).toBeTruthy();
     }
     const history = within(screen.getByRole("group", { name: "Edit history" }));
@@ -160,13 +160,34 @@ describe("App shell", () => {
     expect(screen.getByRole("region", { name: "Properties" })).toBeTruthy();
   });
 
-  it("exposes preferences through Settings and returns focus on Escape", () => {
+  it("links to the Spacory repository in a new tab from the application menu", () => {
     render(<App />);
 
-    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(screen.queryByRole("link", { name: "GitHub" })).toBeNull();
+    const trigger = screen.getByRole("button", { name: "Application menu" });
+    fireEvent.click(trigger);
+
+    const panel = screen.getByRole("dialog", { name: "Application menu" });
+    const github = within(panel).getByRole<HTMLAnchorElement>("link", {
+      name: "GitHub",
+    });
+    expect(github.href).toBe("https://github.com/spacory/spacory");
+    expect(github.target).toBe("_blank");
+    expect(github.relList.contains("noopener")).toBe(true);
+
+    github.focus();
+    fireEvent.keyDown(github, { key: "Escape" });
+    expect(screen.queryByRole("link", { name: "GitHub" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("exposes preferences through the application menu and returns focus on Escape", () => {
+    render(<App />);
+
+    const trigger = screen.getByRole("button", { name: "Application menu" });
     expect(screen.queryByRole("group", { name: "Theme" })).toBeNull();
-    fireEvent.click(settings);
-    const panel = screen.getByRole("dialog", { name: "Settings" });
+    fireEvent.click(trigger);
+    const panel = screen.getByRole("dialog", { name: "Application menu" });
     const light = within(panel).getByRole("button", { name: "Light" });
     light.focus();
     fireEvent.click(light);
@@ -175,11 +196,13 @@ describe("App shell", () => {
       within(panel).getByRole("group", { name: "Measurement system" }),
     ).toBeTruthy();
     fireEvent.keyDown(light, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
-    expect(document.activeElement).toBe(settings);
+    expect(
+      screen.queryByRole("dialog", { name: "Application menu" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it("focuses Settings after a pointer click and keeps shortcuts away from the canvas", () => {
+  it("focuses the application menu after a pointer click and keeps shortcuts away from the canvas", () => {
     const state = useApp.getState();
     const wall = {
       id: "wall",
@@ -191,22 +214,24 @@ describe("App shell", () => {
     state.selectWall(wall.id);
     render(<App />);
 
-    const settings = screen.getByRole("button", { name: "Settings" });
+    const trigger = screen.getByRole("button", { name: "Application menu" });
     expect(document.activeElement).toBe(document.body);
-    fireEvent.pointerDown(settings);
-    fireEvent.click(settings);
-    expect(settings.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(settings);
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(trigger);
     for (const key of ["ArrowRight", "]", "Delete"]) {
       fireEvent.keyDown(document.activeElement!, { key });
     }
     expect(useApp.getState().plan.walls).toEqual([wall]);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
-    expect(document.activeElement).toBe(settings);
+    expect(
+      screen.queryByRole("dialog", { name: "Application menu" }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(trigger);
 
-    fireEvent.click(settings);
-    const panel = screen.getByRole("dialog", { name: "Settings" });
+    fireEvent.click(trigger);
+    const panel = screen.getByRole("dialog", { name: "Application menu" });
     const light = within(panel).getByRole("button", { name: "Light" });
     light.focus();
     fireEvent.keyDown(light, { key: "Backspace" });

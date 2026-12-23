@@ -47,15 +47,15 @@ function plan(): Plan {
 function mount() {
   return render(<App />);
 }
-function openSettings() {
-  const settings = screen.getByRole("button", { name: "Settings" });
-  if (settings.getAttribute("aria-expanded") === "false") {
-    fireEvent.pointerDown(settings);
-    fireEvent.click(settings);
+function openApplicationMenu() {
+  const trigger = screen.getByRole("button", { name: "Application menu" });
+  if (trigger.getAttribute("aria-expanded") === "false") {
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
   }
 }
 function switchTo(name: string) {
-  openSettings();
+  openApplicationMenu();
   const button = screen.getByRole("button", { name });
   fireEvent.pointerDown(button);
   fireEvent.click(button);
@@ -74,7 +74,7 @@ it("switches lengths and room areas together, persists the plan, and supports un
   const before = useApp.getState().plan;
   const view = useApp.getState().view;
   const { container } = mount();
-  openSettings();
+  openApplicationMenu();
   expect(
     screen.getByRole("button", { name: "Metric" }).getAttribute("aria-pressed"),
   ).toBe("true");

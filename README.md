@@ -1,3 +1,5 @@
+[![Open Spacory, the floor-plan editor, on spacory.com](public/og-image.png)](https://spacory.com/)
+
 # 🪐 Spacory
 
 **Spacory** is an open-source floor-plan and spatial-layout editor built with
@@ -14,8 +16,9 @@ connected room structures.
 - 📐 **Metric / Imperial** — switch between cm and m² or feet/inches and ft².
   Measurement inputs, thickness labels, and SVG/PNG exports follow the plan’s
   system; JSON files and autosave preserve it. Unit, theme, and thickness
-  choices share a consistent segmented control. Change units and theme in
-  **Settings**.
+  choices share a consistent segmented control. Change units and theme in the
+  **Application menu** (⋯). Choose **GitHub** there to open the project in a
+  new tab.
 
 - **Drawing tools** — open **Structure** for Wall, Outline, and Stairs,
   **Openings** for Door and Window, or **Fixtures** for Sink, Cabinets, Toilet,
