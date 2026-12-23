@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mockPopover } from "../../test/mockPopover";
-import { EditorSettings } from "./EditorSettings";
+import { ApplicationMenu } from "./ApplicationMenu";
 
 mockPopover();
 
@@ -24,15 +24,17 @@ it("keeps settings open when pressing the panel padding or changing settings", (
   const system =
     initial.plan.meta.measurementSystem === "metric" ? "Imperial" : "Metric";
   try {
-    render(<EditorSettings />);
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    const panel = screen.getByRole("dialog", { name: "Settings" });
+    render(<ApplicationMenu />);
+    fireEvent.click(screen.getByRole("button", { name: "Application menu" }));
+    const panel = screen.getByRole("dialog", { name: "Application menu" });
 
     fireEvent.pointerDown(panel);
     panel.focus();
     expect(document.activeElement).toBe(panel);
     fireEvent.click(panel);
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBe(panel);
+    expect(screen.getByRole("dialog", { name: "Application menu" })).toBe(
+      panel,
+    );
 
     for (const name of [theme, system]) {
       const button = within(panel).getByRole("button", { name });
@@ -40,7 +42,9 @@ it("keeps settings open when pressing the panel padding or changing settings", (
       button.focus();
       fireEvent.click(button);
       expect(button.getAttribute("aria-pressed")).toBe("true");
-      expect(screen.getByRole("dialog", { name: "Settings" })).toBe(panel);
+      expect(screen.getByRole("dialog", { name: "Application menu" })).toBe(
+        panel,
+      );
     }
   } finally {
     useApp.setState(initial);
@@ -48,8 +52,8 @@ it("keeps settings open when pressing the panel padding or changing settings", (
 });
 
 it("dismisses on outside press and restores trigger focus on Escape", () => {
-  render(<EditorSettings />);
-  const trigger = screen.getByRole("button", { name: "Settings" });
+  render(<ApplicationMenu />);
+  const trigger = screen.getByRole("button", { name: "Application menu" });
   fireEvent.click(trigger);
   fireEvent.pointerDown(document.body);
   expect(screen.queryByRole("dialog")).toBeNull();

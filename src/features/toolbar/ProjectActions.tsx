@@ -25,7 +25,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { EditorSettings } from "./EditorSettings";
+import { ApplicationMenu } from "./ApplicationMenu";
 import imageStyles from "./ExportImageDialog.module.css";
 import styles from "./ProjectActions.module.css";
 
@@ -400,7 +400,7 @@ export function ProjectActions() {
         onChange={onFileChange}
         style={{ display: "none" }}
       />
-      <EditorSettings />
+      <ApplicationMenu />
     </FloatingBar>
   );
 }
