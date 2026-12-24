@@ -5,6 +5,18 @@ A lightweight log of notable decisions and the reasoning behind them, so the
 
 ---
 
+## Clear wall and opening drafts on tool changes
+
+Switching tools discards an unfinished wall segment or opening and clears
+its preview. Finished wall segments stay in the plan. Stairs pause at their
+drawing point so the user can resume extending the same stair.
+
+Escape clears the canvas selection and rolls back an active drag. Switching
+tools clears the previous selection so editing shortcuts can't act on geometry
+whose controls have disappeared. A newly placed cabinet stays selected when
+switching from Cabinets to Select, where its properties and handles are still
+available.
+
 ## Persist cabinet-aligned fixtures in world coordinates
 
 The cabinet footprint determines the placement preview. A cabinet-aligned
