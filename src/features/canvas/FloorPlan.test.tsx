@@ -3015,10 +3015,122 @@ describe("FloorPlan touch gestures", () => {
     });
   });
 
+  it("starts a fresh wall after switching away from a wall chain", () => {
+    setupEditor();
+    const tap = (x: number) => {
+      down(1, x, 220);
+      up(1, x, 220);
+    };
+    tap(100);
+    tap(260);
+    move(1, 320, 220, { pointerType: "mouse", buttons: 0 });
+    const draft = () => canvas.querySelector('line[stroke-dasharray="6 4"]');
+    expect(draft()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(draft()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+    expect(draft()).toBeNull();
+    tap(400);
+    expect(walls()).toHaveLength(1);
+    tap(560);
+    expect(walls()).toHaveLength(2);
+    expect(walls()[1]).toMatchObject({
+      a: { x: 400, y: 220 },
+      b: { x: 560, y: 220 },
+    });
+    expect(loadPersistedHistory()?.past).toHaveLength(2);
+  });
+
   it.each([
-    "Wall",
-    "Stairs",
-  ])("keeps the active %s drawing point across a tool switch", (tool) => {
+    ["Door", "Window", "window"],
+    ["Window", "Door", "door"],
+  ])("discards a %s draft before drawing a %s", (first, next, type) => {
+    setupEditor({
+      plan: { ...createInitialPlan(), walls: [wall(0, 100, 500, 100, "host")] },
+    });
+    const tap = (x: number) => {
+      down(1, x, 100);
+      up(1, x, 100);
+    };
+    const draft = () => canvas.querySelector('rect[stroke-dasharray="6 4"]');
+    fireEvent.click(openToolMenu("Openings", first));
+    tap(80);
+    expect(draft()).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(draft()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: first }));
+    tap(100);
+    fireEvent.click(openToolMenu("Openings", next));
+    expect(draft()).toBeNull();
+    tap(200);
+    expect(useApp.getState().plan.items).toHaveLength(0);
+    tap(280);
+    expect(useApp.getState().plan.items).toMatchObject([
+      { type, wallAttach: { offset: 200, length: 80 } },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
+  it.each([
+    ["wall", "Escape"],
+    ["opening", "Escape"],
+    ["wall", "tool switch"],
+    ["opening", "tool switch"],
+  ])("clears the %s selection and its shortcuts on %s", (selection, action) => {
+    const plan = openingConflictPlan();
+    setupEditor({ tool: "select", plan });
+    const x = selection === "wall" ? 350 : 160;
+    const y = selection === "wall" ? 380 : 80;
+    down(1, x, y);
+    up(1, x, y);
+    const properties = () =>
+      screen.queryByRole("region", { name: "Properties" });
+    const highlight = () =>
+      canvas.querySelector('[data-layer="selection"] > *');
+    expect(properties()).toBeTruthy();
+    expect(highlight()).toBeTruthy();
+
+    if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+    else fireEvent.click(openToolMenu("Openings", "Door"));
+    expect(properties()).toBeNull();
+    expect(highlight()).toBeNull();
+    for (const key of ["h", "s", "[", "ArrowRight", "Delete"])
+      fireEvent.keyDown(window, { key });
+    expect(useApp.getState().plan).toEqual(plan);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(properties()).toBeNull();
+    expect(highlight()).toBeNull();
+  });
+
+  it.each([
+    "Escape",
+    "tool switch",
+  ])("rolls back a junction drag and clears its selection on %s", (action) => {
+    const plan = cornerPlan();
+    setupEditor({ tool: "select", plan });
+    down(1, 400, 0);
+    move(1, 440, 40);
+    expect(useApp.getState().selectedConnectionPoint).toEqual({
+      x: 440,
+      y: 40,
+    });
+    expect(walls()).not.toEqual(plan.walls);
+
+    if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
+    else fireEvent.click(screen.getByRole("button", { name: "Wall" }));
+    up(1, 440, 40);
+    expect(useApp.getState().selectedConnectionPoint).toBeNull();
+    expect(useApp.getState().liveDragItems).toBeNull();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(walls()).toEqual(plan.walls);
+    expect(loadPersistedHistory()?.past).toHaveLength(0);
+  });
+
+  it("keeps the active stair drawing point across a tool switch", () => {
     setupEditor();
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
@@ -3026,18 +3138,17 @@ describe("FloorPlan touch gestures", () => {
       down(1, x, y);
       up(1, x, y);
     };
-    if (tool === "Stairs") fireEvent.click(openToolMenu("Structure", tool));
-    else click(tool);
+    fireEvent.click(openToolMenu("Structure", "Stairs"));
     tap(100, 220);
     click("Select");
     expect(canvas.querySelector("[data-stair-start]")).toBeNull();
-    click(tool);
+    click("Stairs");
     tap(260, 220);
-    const drawn = tool === "Wall" ? walls() : stairs();
+    const drawn = stairs();
     expect(drawn).toHaveLength(1);
     expect(drawn?.[0]).toMatchObject({
       a: { x: 100, y: 220 },
-      b: { x: tool === "Wall" ? 260 : 268, y: 220 },
+      b: { x: 268, y: 220 },
     });
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });

@@ -187,7 +187,7 @@ to draw the plan from scratch, revise it, and verify the SVG and PNG exports.
 | --- | --- |
 | `Cmd/Ctrl+Z` | Undo |
 | `Cmd/Ctrl+Shift+Z` / `Cmd/Ctrl+Y` | Redo |
-| `Esc` | Finish an open outline, or cancel the current draw / drag |
+| `Esc` | Clear the selection, finish an open outline, or cancel the current draw / drag |
 | `Space` + drag | Pan without switching tools |
 | `Delete` / `Backspace` | Remove the selection |
 | `[` / `]` | Decrease / increase thickness for wall-only selections |

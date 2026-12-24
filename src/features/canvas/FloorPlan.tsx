@@ -475,10 +475,11 @@ export function FloorPlan() {
     setMovingPoint(null);
     setMovingEndpoint(null);
     setDrawingWall(null);
+    setCursor(null);
     setOpening(null);
     setDragging(false);
-    setMarquee(null);
-    endPan();
+    if (state.marquee) setMarquee(null);
+    if (panPointer.current !== null) endPan();
   }, [endPan, setMarquee]);
 
   useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
@@ -489,11 +490,13 @@ export function FloorPlan() {
     () =>
       useApp.subscribe((state, previous) => {
         const viewportChanged = state.view !== previous.view;
+        const toolChanged = state.tool !== previous.tool;
+        if (toolChanged) cancelPointerEdit();
         if (viewportChanged && state.tool === "stairs")
           state.pointStairDraw(undefined);
         if (
           viewportChanged ||
-          state.tool !== previous.tool ||
+          toolChanged ||
           state.outlineDraft !== previous.outlineDraft ||
           state.selectedOutlines !== previous.selectedOutlines ||
           state.selectedStairs !== previous.selectedStairs ||
@@ -506,7 +509,7 @@ export function FloorPlan() {
             setOutlineCursor(null);
         }
         if (
-          state.tool !== previous.tool ||
+          toolChanged ||
           state.selectedStairs !== previous.selectedStairs ||
           (state.stairDraw === null && previous.stairDraw !== null) ||
           (state.plan.stairs !== previous.plan.stairs &&
@@ -516,15 +519,13 @@ export function FloorPlan() {
         )
           clearStairPress();
       }),
-    [cancelDrawnSelectionDrag, clearOutlinePress, clearStairPress],
+    [
+      cancelDrawnSelectionDrag,
+      cancelPointerEdit,
+      clearOutlinePress,
+      clearStairPress,
+    ],
   );
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Clear the preview when the active tool changes.
-  useEffect(() => {
-    if (fixturePress.current?.drag) useApp.getState().cancelLiveDrag();
-    fixturePress.current = null;
-    setFixturePointer(null);
-  }, [tool]);
 
   useEffect(() => {
     const resize = () => {
@@ -613,35 +614,13 @@ export function FloorPlan() {
 
       switch (e.key.toLowerCase()) {
         case "escape":
-          if (
-            useApp.getState().selectedOutlines.size ||
-            useApp.getState().selectedStairs.size ||
-            useApp.getState().selectedCabinets.size ||
-            useApp.getState().selectedRoomPoint ||
-            useApp.getState().selectedLabels.size ||
-            useApp.getState().selectedFixtures.size ||
-            useApp.getState().labelEditor
-          )
-            useApp.getState().selectNone();
-          if (
-            (selectionDrag.current || fixturePress.current?.drag) &&
-            useApp.getState().liveDragItems
-          )
-            useApp.getState().cancelLiveDrag();
+          cancelPointerEdit();
+          useApp.getState().selectNone();
           useApp.getState().finishOutline(false);
           clearOutlinePress();
           clearStairGesture();
           cancelCabinetGesture();
           setOutlineCursor(null);
-          labelPress.current = null;
-          fixturePress.current = null;
-          setFixturePointer(null);
-          selectionDrag.current = null;
-          setDrawingWall(null);
-          setOpening(null);
-          setDragging(false);
-          setMovingPoint(null);
-          setMovingEndpoint(null);
           break;
         case "delete":
         case "backspace":
@@ -1644,7 +1623,9 @@ export function FloorPlan() {
     // start dragging (wall creation, or opening creation along a wall)
     if (
       e.buttons === 1 &&
-      (tool === "wall" || tool === "window" || tool === "door")
+      previous &&
+      ((tool === "wall" && drawingWall) ||
+        ((tool === "window" || tool === "door") && opening))
     ) {
       setDragging(true);
     }

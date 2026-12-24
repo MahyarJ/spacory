@@ -1399,45 +1399,27 @@ export const useApp = create<AppState>((set, get) => ({
   hasCanvasPointer: false,
   isPanning: false,
   setTool: (tool) => {
-    const { tool: previous, stairDraw, selectedCabinets } = get();
-    if (
-      tool === previous &&
-      (tool === "outline" || tool === "select" || tool === "stairs")
-    )
-      return;
-    // Wall keeps its anchored drawing point when another tool is active.
-    const stairReset = {
+    const state = get();
+    if (tool === state.tool) return;
+    if (state.liveDragItems) state.cancelLiveDrag();
+
+    const { stairDraw, selectedCabinets } = state;
+    const selection = emptySelection();
+    // Both tools show the placed cabinet's properties and handles.
+    if (state.tool === "cabinets" && tool === "select")
+      selection.selectedCabinets = selectedCabinets;
+    set({
+      ...selection,
+      tool,
+      marquee: null,
+      outlineDraft: [],
+      // Stairs can resume from their previous point after switching back.
       stairDraw: stairDraw && {
         ...stairDraw,
         target: undefined,
         confirmation: undefined,
       },
-      selectedStairRun: ORIGINAL_STAIR_RUN,
-    };
-    if (
-      tool === "label" ||
-      isFixtureType(tool) ||
-      tool === "outline" ||
-      tool === "stairs" ||
-      tool === "cabinets"
-    ) {
-      set({ ...emptySelection(), ...stairReset, outlineDraft: [], tool });
-    } else
-      set({
-        tool,
-        outlineDraft: [],
-        ...stairReset,
-        selectedOutlines: new Set(),
-        selectedStairs: new Set(),
-        selectedCabinets:
-          tool === "select" && previous === "cabinets"
-            ? selectedCabinets
-            : new Set(),
-        selectedRoomPoint: null,
-        selectedLabels: new Set(),
-        selectedFixtures: new Set(),
-        labelEditor: null,
-      });
+    });
   },
   outlineDraft: [],
   stairDraw: null,
