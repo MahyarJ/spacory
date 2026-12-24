@@ -2,13 +2,14 @@
 # The dispatcher and its providers use the same local GitHub CLI credentials.
 
 require_spacory_github() {
-  local repo_root="$1" fetch_url push_url login permission shim_dir gh_bin
+  local repo_root="$1" fetch_url push_url login permission shim_dir shim gh_bin git_helper quote_escape
   export GH_HOST=github.com GH_REPO=spacory/spacory GH_PROMPT_DISABLED=1
   unset GH_TOKEN GITHUB_TOKEN
 
   shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/bin" && pwd)" || return 1
   gh_bin="$(type -P gh)" || { echo "error: install the GitHub CLI (gh)" >&2; return 1; }
-  if [ "$gh_bin" != "$shim_dir/gh" ]; then
+  shim="$shim_dir/gh"
+  if [ "$gh_bin" != "$shim" ]; then
     case "$gh_bin" in /*) ;; *) gh_bin="$PWD/$gh_bin" ;; esac
     export SPACORY_GH_BIN="$gh_bin" PATH="$shim_dir:$PATH"
   fi
@@ -30,9 +31,11 @@ require_spacory_github() {
     *) echo "error: MahyarJ needs write access to $GH_REPO" >&2; return 1 ;;
   esac
 
-  # Scope Git's HTTPS helper to this process tree. Reset the helper list first
-  # so a saved credential from a different account cannot take precedence.
-  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'credential.https://github.com.helper'='' 'credential.https://github.com.helper'='!gh auth git-credential'"
+  # Reset other helpers and put the absolute shim path in Git's shell command.
+  # Quote once for the helper's shell and again for Git's config parameters.
+  quote_escape="'\\''"
+  git_helper="!'${shim//\'/$quote_escape}' auth git-credential"
+  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'credential.https://github.com.helper'='' 'credential.https://github.com.helper'='${git_helper//\'/$quote_escape}'"
   export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
 }
 

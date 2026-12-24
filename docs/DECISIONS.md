@@ -138,7 +138,9 @@ canvas still commit before the selection can change.
 Spacory's dispatcher and runners verify that the local `gh` login is `MahyarJ`,
 has write access to `spacory/spacory`, and matches the checkout's HTTPS origin.
 The `gh` shim selects that saved account for every API call and Git HTTPS
-credential request, including after a change to the active CLI login.
+credential request, including after a change to the active CLI login. Git uses
+the shim's absolute path. Codex uses non-login tool shells with the preflighted
+PATH so login profiles cannot route commands to a different GitHub CLI.
 This matters for recovery because the dispatcher attributes checkpoints and
 verdicts to the authenticated user. Headless adapters exclude MCP servers as they can expose GitHub through an alias.
 The same `gh` instruction applies in interactive roles.

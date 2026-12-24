@@ -72,6 +72,14 @@ _launch_codex() {
   while IFS= read -r name; do
     [ -z "$name" ] || args+=( -c "mcp_servers.$name.enabled=false" )
   done <<<"$servers"
+  # Keep the preflighted gh shim first in tool shells even when a login
+  # profile or the account's Codex shell environment would change PATH.
+  args+=( -c allow_login_shell=false )
+  if [ -n "${SPACORY_GH_BIN:-}" ]; then
+    local shell_path
+    shell_path="$(node -p 'JSON.stringify(process.env.PATH)')" || return 1
+    args+=( -c "shell_environment_policy.set.PATH=$shell_path" )
+  fi
   [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
   [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )
 

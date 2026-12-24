@@ -71,7 +71,10 @@ if (cli === 'gh') {
   }
   const actor = process.env.GH_TOKEN?.replace(/^fixture-/, '') ?? login;
   if (args[0] === 'api' && args[1] === 'user') console.log(process.env.MOCK_LOGIN ?? actor);
-  if (args[0] === 'auth' && args[1] === 'git-credential') console.log('username=' + actor);
+  if (args[0] === 'auth' && args[1] === 'git-credential') {
+    console.log('username=' + actor);
+    console.log('password=fake-password');
+  }
   if (args[0] === 'repo') console.log(process.env.MOCK_REPO_PERMISSION ?? 'ADMIN');
   if (args[0] === 'pr') console.log('a'.repeat(40) + ' ' + 'c'.repeat(40));
   process.exit(0);
@@ -325,7 +328,7 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
         "/engineer-agent implement 14\n\ntask with 'quotes'\nnext line",
       ),
     );
-    assert.deepEqual(call.args.slice(2, 11), [
+    assert.deepEqual(call.args.slice(2, 13), [
       "-C",
       root,
       "--skip-git-repo-check",
@@ -333,11 +336,13 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
       "apps",
       "--disable",
       "plugins",
+      "-c",
+      "allow_login_shell=false",
       "-m",
       "selected-model",
     ]);
     assert.deepEqual(
-      call.args.slice(11),
+      call.args.slice(13),
       permission === "acceptEdits"
         ? [
             "--sandbox",
@@ -505,7 +510,36 @@ test -z "\${GH_TOKEN+x}"`,
     path.join(root, ".agents/github.sh"),
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "MahyarJ\nusername=MahyarJ\n");
+  assert.equal(r.stdout, "MahyarJ\nusername=MahyarJ\npassword=fake-password\n");
+});
+
+test("Git uses the pinned credential helper after a provider shell rewrites PATH", () => {
+  const f = fixture();
+  const scripts = path.join(f.dir, "reviewer's scripts");
+  cpSync(path.join(root, ".agents/bin"), path.join(scripts, "bin"), {
+    recursive: true,
+  });
+  const auth = path.join(scripts, "github.sh");
+  cpSync(path.join(root, ".agents/github.sh"), auth);
+  const git = spawnSync("/bin/bash", ["-c", "type -P git"], {
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(git.status, 0, git.stderr);
+  const r = f.run(
+    `require_spacory_github "$PWD"
+export PATH="$2" MOCK_GH_ACTIVE=someone-else
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+cd "$TMPDIR"
+gh api user --jq .login
+printf 'protocol=https\\nhost=github.com\\n\\n' | "$3" credential fill`,
+    {},
+    [f.bin, git.stdout.trim()],
+    auth,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^someone-else\n/);
+  assert.match(r.stdout, /^username=MahyarJ$/m);
 });
 
 for (const [role, mode] of [
@@ -547,6 +581,7 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
     f,
     {
       SPACORY_AGENT_ENGINE: "codex",
+      SPACORY_GH_BIN: path.join(f.bin, "gh"),
       MOCK_MCP_CONFIG: JSON.stringify([
         { name: "github", enabled: true },
         { name: "other-name", enabled: true },
@@ -562,6 +597,13 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
   );
   assert.ok(f.calls()[0].args.includes("mcp_servers.github.enabled=false"));
   assert.ok(f.calls()[0].args.includes("mcp_servers.other-name.enabled=false"));
+  assert.ok(
+    f
+      .calls()[0]
+      .args.includes(
+        `shell_environment_policy.set.PATH=${JSON.stringify(f.bin)}`,
+      ),
+  );
 });
 
 test("Codex stops before inference when MCP configuration cannot be listed", () => {
@@ -1231,6 +1273,7 @@ for (const provider of ["claude", "codex"]) {
         session,
       ]);
       assert.ok(invocation.includes("mcp_servers.github.enabled=false"));
+      assert.ok(invocation.includes("allow_login_shell=false"));
     }
     const row = JSON.parse(readFileSync(usage, "utf8"));
     assert.deepEqual(
