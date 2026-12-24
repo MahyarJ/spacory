@@ -6,6 +6,14 @@ dispatcher checks the result on GitHub and immediately evaluates the next stage
 of the same PR. The webhook wakes the dispatcher for changes outside the local
 runner. The scheduled health check recovers missed deliveries and interrupted runs.
 
+The dispatcher handles GitHub polling, queue selection, label transitions,
+checkpoint recovery, and CI and merge checks in Bash and Node. An idle health
+check, status request, or webhook can finish without a provider process.
+The dispatcher starts a model when it finds eligible implementation, review,
+acceptance, resolution, reconciliation, clarification, or triage work. For a
+review or acceptance run, the runner fetches the PR revision and verifies its
+head before launching the model.
+
 ## Review and handoffs
 
 | Trigger or result | Next step |
@@ -67,9 +75,11 @@ review after resolving the clarification yourself.
 
 Install Bash, Git, `gh`, Node/npm, and the configured agent CLI. On Linux, also
 install `flock` from `util-linux`. Run `npm ci` in the checkout so agent worktrees
-can reuse its dependencies. Configure Git fetch/push and authenticate `gh` as the
-account that writes checkpoints and verdicts. Keep the same `gh` account during
-cutover while PRs are in flight so recovery recognizes earlier checkpoints.
+can reuse its dependencies. From the service account, sign in with the local
+`gh` CLI as `MahyarJ`. The preflight requires write access to `spacory/spacory`
+and an HTTPS `origin` for that repository. It uses the saved `gh` login for
+GitHub API calls and Git's HTTPS credential helper. Check the route and existing
+labels with `.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
 the explicitly selected `CODEX_HOME` from the runner environment.
 
@@ -99,8 +109,10 @@ same local timezone as the Mac during a cutover.
 .agents/launchd/install.sh status
 ```
 
-The installer loads all three jobs. The daily cycle gets its issue inventory
-through `gh` before launching Product.
+The installer loads all three jobs. Scheduled Product planning runs only when
+`SPACORY_SCHEDULED_PRODUCT_CYCLE=1` is set in `.agents/.env`. To request an
+analytical planning run on demand, use `.agents/dispatch.sh cycle --now`. The
+runner fetches the issue inventory through `gh` before launching Product.
 
 ### Linux with systemd
 
@@ -193,7 +205,8 @@ one dispatcher in flight across the webhook, health check, and Product cycle.
 | `SPACORY_AUTOMERGE` | `0` | Set to `1` to squash-merge once approvals, CI, and branch freshness pass. |
 | `SPACORY_AGENT_RETRIES` | `1` | Additional attempts for a failed runner when its expected result is missing. |
 | `SPACORY_AGENT_RETRY_BACKOFF_SECS` | `20` | Delay between attempts. |
-| `SPACORY_CYCLE_LOCK_WAIT_SECS` | `1800` | Maximum time for the daily cycle to wait for the dispatcher lock. |
+| `SPACORY_SCHEDULED_PRODUCT_CYCLE` | `0` | Set to `1` to run a daily Product planning session. |
+| `SPACORY_CYCLE_LOCK_WAIT_SECS` | `1800` | Maximum time for a Product planning cycle to wait for the dispatcher lock. |
 | `SPACORY_INFLIGHT_STALE_MINS` | `120` | Age at which recovery prunes a leaked temporary Engineer worktree. |
 | `SPACORY_REVIEWER_RESUME` | `0` | Set to `1` to pilot per-PR Engineer reviewer resumption. |
 | `SPACORY_AGENT_USAGE_LOG` | `.agents/logs/usage.jsonl` | Optional absolute path for structured runner usage. |

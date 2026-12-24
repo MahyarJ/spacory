@@ -6,7 +6,7 @@
 #
 #   tick (default)      Recover missed work and start the next eligible job.
 #   wake pr|issue N     Re-evaluate a GitHub artifact under the same lock.
-#   cycle              Run the scheduled Product planning cycle.
+#   cycle [--now]      Run Product planning when scheduled and enabled, or on demand.
 #   webhook            Receive and queue signed GitHub wake-ups.
 #   setup | status     Create the labels or print their current assignments.
 # See docs/AUTOMATION.md for setup and recovery.
@@ -25,7 +25,11 @@ if [ -f "$SCRIPT_DIR/.env" ]; then
   set +a
 fi
 
+source "$SCRIPT_DIR/github.sh"
+
 if [ "${1:-}" = webhook ]; then
+  [ -n "${SPACORY_WEBHOOK_SECRET:-}" ] || exit 0
+  require_spacory_github "$REPO_ROOT" || exit 1
   exec node "$SCRIPT_DIR/webhook.mjs"
 fi
 unset SPACORY_WEBHOOK_SECRET
@@ -47,8 +51,20 @@ notify() {
   "$SCRIPT_DIR/notify.sh" "$1" >/dev/null 2>&1 || true
 }
 
-command -v gh >/dev/null 2>&1 || die "'gh' CLI not found on PATH"
-gh auth status >/dev/null 2>&1 || die "gh is not authenticated (run: gh auth login)"
+if [ "${1:-}" = cycle ]; then
+  case "${2:-}" in
+    --now) ;;
+    '')
+      if [ "${SPACORY_SCHEDULED_PRODUCT_CYCLE:-0}" != 1 ]; then
+        log "Scheduled Product planning is disabled."
+        exit 0
+      fi
+      ;;
+    *) die 'use: cycle [--now]' ;;
+  esac
+fi
+
+require_spacory_github "$REPO_ROOT" || exit 1
 
 # ── labels ────────────────────────────────────────────────────────────────
 # Description + colour for each state. `gh label create` is idempotent via

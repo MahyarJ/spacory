@@ -33,12 +33,13 @@ Don't try to do more than your mode.
 
 ## GitHub access (every mode)
 
-You work through `gh` (and `git` for code modes). In a **headless run** the runner
-(`run-engineer.sh`) has already gated `gh auth status` and won't launch you if it
-fails, so don't spend a turn re-checking. In an **interactive chat** there's no
-runner gate — just proceed (a human is there). Either way, if a `gh`/`git` call
-fails mid-run (e.g. an expired token), stop and, in a headless run, send the blocked
-wrap-up.
+Use only the local `gh` CLI for GitHub reads and writes to `spacory/spacory` as
+`MahyarJ`, and `git` for repository operations. In a **headless run** the runner
+verifies this route and configures Git's HTTPS credential helper before you start.
+In an **interactive chat**, set `GH_HOST=github.com` and `GH_REPO=spacory/spacory`
+for `gh` and confirm that `gh api user --jq .login` returns `MahyarJ` before using
+GitHub. If a `gh` or `git` call fails, stop and report the failure. Send the blocked
+wrap-up in headless mode.
 
 ## Conventions (all modes that touch or judge code)
 
@@ -227,16 +228,16 @@ without publishing a verdict for it.
 
 ```bash
 gh pr view <PR_NUMBER> --comments        # description, discussion, the "Closes #N" link
-gh pr diff <PR_NUMBER>                    # the actual change
+# Use the local Git diff for the runner's pinned revision.
 gh issue view <ISSUE_NUMBER> --comments   # the issue the PR closes — the original spec
 # Inline (line-level) review comments are NOT shown by `gh pr view --comments`:
 gh api repos/{owner}/{repo}/pulls/<PR_NUMBER>/comments \
   --jq '.[] | "\(.path):\(.line // .original_line) — \(.user.login): \(.body)"'
 ```
 
-Read whatever source files you need for context. You **may** check out the branch
-read-only and run `npm test` / `npx tsc -b` to verify a claim — but you make **no
-commits and push nothing** in this mode.
+Read the source files you need for context. Use existing CI results for routine
+checks when they cover the reviewed revision. You may check out the pinned commit
+and run focused tests to verify a claim. This mode makes no commits or pushes.
 
 When a previous revision and review are supplied, focus on the changes since the
 previous head, its open findings, and regressions introduced by the fix. Compare

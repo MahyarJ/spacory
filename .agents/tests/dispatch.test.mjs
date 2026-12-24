@@ -47,7 +47,7 @@ function mock() {
     const [kind, verb, number] = args;
     if (kind === "auth") return;
     if (kind === "api") {
-      if (verb === "user") output(42);
+      if (verb === "user") output(arg("--jq") === ".login" ? "MahyarJ" : 42);
       else if (verb === "graphql" && args.includes("--slurp")) {
         output([
           {
@@ -71,7 +71,10 @@ function mock() {
       else if (!verb.endsWith("/timeline")) throw new Error(args.join(" "));
       return;
     }
-    if (kind === "repo") return output("owner/spacory");
+    if (kind === "repo")
+      return output(
+        args.includes("viewerPermission") ? "ADMIN" : "spacory/spacory",
+      );
     if (verb === "list") {
       if (kind === "issue") {
         if (state.issueLabels.includes(arg("--label"))) output(12);
@@ -170,12 +173,16 @@ function mock() {
     }
     throw new Error(args.join(" "));
   }
-  if (command === "git" || command === "notify") return;
+  if (command === "git") {
+    if (args[2] === "remote") output("https://github.com/spacory/spacory.git");
+    return;
+  }
+  if (command === "notify") return;
   if (process.env.SPACORY_WEBHOOK_SECRET)
     throw new Error("Webhook secret leaked into agent environment");
   const [mode, number, context] = args;
   state.calls.push({
-    mode,
+    mode: mode ?? (command === "product" ? "cycle" : undefined),
     number,
     agent: command,
     head: state.head,
@@ -227,6 +234,7 @@ function fixture(t, overrides = {}, options = {}) {
     );
   for (const filename of [
     "dispatch.sh",
+    "github.sh",
     "pr-dispatch.sh",
     "pr-state.mjs",
     "usage.mjs",
@@ -285,6 +293,7 @@ function fixture(t, overrides = {}, options = {}) {
           SPACORY_AGENT_USAGE_LOG: path.join(dir, "logs", "usage.jsonl"),
           SPACORY_DISPATCH_LOCK: path.join(root, "dispatch.lock"),
           SPACORY_AGENT_RETRIES: "0",
+          SPACORY_SCHEDULED_PRODUCT_CYCLE: options.scheduledCycle ? "1" : "0",
           SPACORY_WEBHOOK_SECRET: "fixture-webhook-secret",
           SPACORY_MAX_ROUNDS: "5",
           SPACORY_AUTOMERGE: options.automerge ? "1" : "0",
@@ -308,6 +317,20 @@ const comment = (id, body, user = 42) => ({
   author_association: user === 42 ? "OWNER" : "NONE",
   created_at: `2026-01-01T00:00:${String(id - 99).padStart(2, "0")}.000Z`,
   body,
+});
+
+test("status checks, idle ticks and the default scheduled cycle launch no agents", (t) => {
+  const f = fixture(t, { labels: [], exists: false });
+  assert.deepEqual(calls(f.dispatch("status")), []);
+  assert.deepEqual(calls(f.dispatch("tick")), []);
+  assert.deepEqual(calls(f.dispatch("cycle")), []);
+});
+
+test("Product planning needs a scheduled opt-in or an explicit manual request", (t) => {
+  const scheduled = fixture(t, {}, { scheduledCycle: true });
+  assert.deepEqual(calls(scheduled.dispatch("cycle")), ["cycle"]);
+  const manual = fixture(t);
+  assert.deepEqual(calls(manual.dispatch("cycle", "--now")), ["cycle"]);
 });
 
 // Targeted wakes drive the entire loop without a scheduled scan.

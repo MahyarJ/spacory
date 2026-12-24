@@ -50,6 +50,8 @@ _launch_codex() {
   else
     args=( exec "$full" -C "$PWD" --skip-git-repo-check )
   fi
+  # Keep GitHub on the preflighted gh path, including resumed reviews.
+  args+=( --disable apps --disable plugins )
   [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
   [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )
 

@@ -91,13 +91,9 @@ ROLE=product
 configure_agent "$ROLE" "$MODE" || exit 1
 require_engine || exit 1
 
-# Verify GitHub auth (bash, zero model cost) — after arg validation so a usage error
-# still reports usage. The agent works entirely through gh, so fail loud now rather
-# than launching a session that would only hit the failure mid-run.
-gh auth status >/dev/null 2>&1 || {
-  echo "error: gh CLI is not authenticated — run 'gh auth login' (or refresh the token)" >&2
-  exit 1
-}
+# Validate the remote and GitHub identity before fetching or launching a model.
+source "$SCRIPT_DIR/github.sh"
+require_spacory_github "$REPO_ROOT" || exit 1
 
 # ── isolation: run in a throwaway git worktree, never the caller's checkout ────
 # (args are validated above, so a bad invocation fails before we create anything.)
@@ -128,6 +124,11 @@ if [ -z "${SPACORY_AGENT_ISOLATED:-}" ]; then
   rc=$?
   set -e
   exit "$rc"
+fi
+
+if [ "$MODE" = acceptance ]; then
+  prepare_spacory_review_revision "$REPO_ROOT" "$NUM" || exit 1
+  EXTRA="Inspect the fetched diff $SPACORY_AGENT_BASE...$SPACORY_AGENT_HEAD. Include exactly '**Head:** $SPACORY_AGENT_HEAD' in the verdict. $EXTRA"
 fi
 
 PERMISSION_MODE="${CLAUDE_PERMISSION_MODE:-acceptEdits}"

@@ -133,6 +133,21 @@ Touch taps within the bar let blur save the draft. Move stays in place until
 the next frame on blur so wrapping cannot redirect the click. Presses on the
 canvas still commit before the selection can change.
 
+## Use one GitHub identity and launch models for analysis
+
+Spacory's dispatcher and runners verify that the local `gh` login is `MahyarJ`,
+has write access to `spacory/spacory`, and matches the checkout's HTTPS origin.
+The route shares GitHub CLI credentials for API calls and Git HTTPS operations.
+This matters for recovery because the dispatcher attributes checkpoints and
+verdicts to the authenticated user. Headless adapters exclude their GitHub
+connector path, and the same `gh` instruction applies in interactive roles.
+
+Scheduled recovery uses shell and Node commands for routine GitHub operations.
+A model starts for eligible analytical or implementation work. Bash fetches
+and verifies the review revision before launching each reviewer. Scheduled
+Product planning requires opt-in because it requests strategic analysis even
+when the execution queue is empty.
+
 ## Share canonical agent contracts through small Claude/Codex adapters
 
 **Decision.** Extend PR #108's Bash execution adapter instead of rewriting the
@@ -148,7 +163,7 @@ in `.agents/instructions/`. The existing `.claude/skills/` files retain their
 original content and discovery metadata as byte-identical compatibility copies.
 `npm run agents:sync` refreshes those copies; mocked tests check equality. The
 `ship` skill stays in `.claude/skills/`. Claude keeps its existing task/slash text,
-role shim, skill names, and launch arguments. Native skill expansion is the
+role shim, skill names, and core launch arguments. Native skill expansion is the
 installed Claude CLI's responsibility, not a guarantee made by this adapter.
 
 **Codex receives instructions directly.** Before launching Codex, the adapter

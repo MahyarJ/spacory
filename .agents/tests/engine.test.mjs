@@ -58,6 +58,23 @@ function fixture() {
 const fs = require('node:fs');
 fs.appendFileSync(process.env.CALLS, JSON.stringify({cli: require('node:path').basename(process.argv[1]), args: process.argv.slice(2), home: process.env.CODEX_HOME, pid: process.pid, ppid: process.ppid}) + '\\n');
 const cli = require('node:path').basename(process.argv[1]);
+const args = process.argv.slice(2);
+if (cli === 'gh') {
+  if (process.env.GH_REPO !== 'spacory/spacory' || process.env.GH_HOST !== 'github.com' ||
+      process.env.GH_TOKEN || process.env.GITHUB_TOKEN) process.exit(2);
+  if (args[0] === 'api' && args[1] === 'user') console.log(process.env.MOCK_LOGIN ?? 'MahyarJ');
+  if (args[0] === 'repo') console.log(process.env.MOCK_REPO_PERMISSION ?? 'ADMIN');
+  if (args[0] === 'pr') console.log('a'.repeat(40) + ' ' + 'c'.repeat(40));
+  process.exit(0);
+}
+if (cli === 'git') {
+  if (args[2] === 'remote') {
+    const remote = args.includes('--push') ? process.env.MOCK_PUSH_REMOTE : process.env.MOCK_FETCH_REMOTE;
+    console.log(remote ?? 'https://github.com/spacory/spacory.git');
+  }
+  if (args[2] === 'rev-parse') console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
+  process.exit(0);
+}
 const code = Number((cli === 'claude' || cli === 'codex') ? (process.env.MOCK_EXIT || 0) : 0);
 if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
   process.stdout.write('stdout-before\\n');
@@ -147,7 +164,7 @@ function launch(
   };
 }
 
-test("Claude legacy invocation is unchanged, with exact output and raw exit status", () => {
+test("Claude keeps exact output and raw exit status with the MCP restriction", () => {
   const f = fixture();
   const r = launch(f, {
     CLAUDE_MODEL: "sonnet",
@@ -163,6 +180,7 @@ test("Claude legacy invocation is unchanged, with exact output and raw exit stat
     f.shim,
     "--permission-mode",
     "acceptEdits",
+    "--strict-mcp-config",
     "--model",
     "sonnet",
     "--effort",
@@ -190,8 +208,11 @@ test("Claude legacy invocation is unchanged, with exact output and raw exit stat
 test("Claude forwards custom permission modes and leaves model/effort unset by default", () => {
   const f = fixture();
   assert.equal(launch(f, {}, "", "plan").status, 0);
-  assert.deepEqual(f.calls()[0].args.slice(-2), ["--permission-mode", "plan"]);
-  assert.equal(f.calls()[0].args.length, 6);
+  assert.deepEqual(f.calls()[0].args.slice(4), [
+    "--permission-mode",
+    "plan",
+    "--strict-mcp-config",
+  ]);
 });
 
 test("role/mode provider and model overrides resolve independently with legacy fallback", () => {
@@ -280,15 +301,19 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
         "/engineer-agent implement 14\n\ntask with 'quotes'\nnext line",
       ),
     );
-    assert.deepEqual(call.args.slice(2, 7), [
+    assert.deepEqual(call.args.slice(2, 11), [
       "-C",
       root,
       "--skip-git-repo-check",
+      "--disable",
+      "apps",
+      "--disable",
+      "plugins",
       "-m",
       "selected-model",
     ]);
     assert.deepEqual(
-      call.args.slice(7),
+      call.args.slice(11),
       permission === "acceptEdits"
         ? [
             "--sandbox",
@@ -423,13 +448,22 @@ for (const [runner, modes] of [
         .find((c) => c.cli === "claude" || c.cli === "codex");
       assert.equal(call.cli, mode === "review" ? "codex" : "claude");
       assert.ok(call.args[1].includes(`/${runner}-agent ${mode}`));
-      assert.ok(
-        f
-          .calls()
-          .every(
-            (c) => c.cli !== "git" || ["diff", "rev-list"].includes(c.args[0]),
-          ),
-      );
+      const gitCommands = f.calls().filter((c) => c.cli === "git");
+      const fetches = gitCommands.filter((c) => c.args[2] === "fetch");
+      if (mode === "review" || mode === "acceptance") {
+        assert.equal(fetches.length, 1);
+        assert.equal(fetches[0].args.at(-1), "refs/pull/14/head");
+        assert.ok(call.args[1].includes(`**Head:** ${"a".repeat(40)}`));
+        assert.ok(
+          call.args[1].includes(`${"c".repeat(40)}...${"a".repeat(40)}`),
+        );
+        assert.ok(
+          f.calls().findIndex((c) => c.args[2] === "fetch") <
+            f.calls().findIndex((c) => c.cli === call.cli),
+        );
+      } else {
+        assert.deepEqual(fetches, []);
+      }
     });
   }
 }
@@ -449,6 +483,40 @@ test("runner preflight errors precede GitHub/worktree operations", () => {
   assert.equal(r.status, 1);
   assert.deepEqual(f.calls(), []);
 });
+
+for (const [overrides, error] of [
+  [{ MOCK_LOGIN: "other-account" }, /sign in to github.com with gh as MahyarJ/],
+  [{ MOCK_REPO_PERMISSION: "READ" }, /needs write access/],
+  [
+    { MOCK_PUSH_REMOTE: "https://github.com/other/spacory.git" },
+    /origin fetch and push/,
+  ],
+  [{ SPACORY_AGENT_HEAD: "b".repeat(40) }, /moved before review/],
+]) {
+  test(`review runner stops before the provider when it detects ${error.source}`, () => {
+    const f = fixture();
+    const r = spawnSync(
+      "/bin/bash",
+      [path.join(root, ".agents/run-engineer.sh"), "review", "14"],
+      {
+        cwd: root,
+        env: {
+          ...f.env,
+          GH_REPO: "other/spacory",
+          GH_HOST: "example.com",
+          GH_TOKEN: "ignored",
+          GITHUB_TOKEN: "ignored",
+          ...overrides,
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      },
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, error);
+    assert.ok(!f.calls().some((c) => c.cli === "claude" || c.cli === "codex"));
+  });
+}
 
 test("installer requires an explicit account; link/copy installation is isolated and repeatable", () => {
   const f = fixture();

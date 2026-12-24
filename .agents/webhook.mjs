@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
@@ -194,13 +194,14 @@ export function webhookServer({ secret, repository, enqueue }) {
 async function main() {
   const secret = process.env.SPACORY_WEBHOOK_SECRET;
   if (!secret) return; // launchd can install the receiver before it is enabled.
-  const repository =
-    process.env.SPACORY_WEBHOOK_REPOSITORY ||
-    execFileSync(
-      "gh",
-      ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-      { encoding: "utf8" },
-    ).trim();
+  const repository = process.env.GH_REPO;
+  const configuredRepository = process.env.SPACORY_WEBHOOK_REPOSITORY;
+  if (
+    !repository ||
+    (configuredRepository &&
+      configuredRepository.toLowerCase() !== repository.toLowerCase())
+  )
+    throw new Error("Run the receiver through dispatch.sh webhook for Spacory");
   const port = Number(process.env.SPACORY_WEBHOOK_PORT ?? 8787);
   if (!Number.isInteger(port) || port < 1 || port > 65535)
     throw new Error("Invalid SPACORY_WEBHOOK_PORT");
