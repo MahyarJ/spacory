@@ -464,6 +464,7 @@ export function FloorPlan() {
     setIsPanning(false);
   }, [setIsPanning]);
 
+  // The pan gesture keeps its pointer until it ends or a pinch takes over.
   const cancelPointerEdit = useCallback(() => {
     const state = useApp.getState();
     if (state.liveDragItems) state.cancelLiveDrag();
@@ -479,8 +480,7 @@ export function FloorPlan() {
     setOpening(null);
     setDragging(false);
     if (state.marquee) setMarquee(null);
-    if (panPointer.current !== null) endPan();
-  }, [endPan, setMarquee]);
+  }, [setMarquee]);
 
   useEffect(() => () => setHasCanvasPointer(false), [setHasCanvasPointer]);
 
@@ -751,6 +751,7 @@ export function FloorPlan() {
   // completed placement points. Read the store so the live drag can be rolled
   // back even when two contacts arrive before a re-render.
   const abortGesture = (reason: "pinch" | "pointercancel") => {
+    if (panPointer.current !== null) endPan();
     cancelPointerEdit();
     clearOutlinePress();
     clearStairGesture();

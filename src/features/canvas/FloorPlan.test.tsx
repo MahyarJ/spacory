@@ -3153,6 +3153,33 @@ describe("FloorPlan touch gestures", () => {
     expect(loadPersistedHistory()?.past).toHaveLength(1);
   });
 
+  it("resumes a stair after switching tools and canceling a pan", () => {
+    setupEditor();
+    fireEvent.click(openToolMenu("Structure", "Stairs"));
+    down(1, 100, 220);
+    up(1, 100, 220);
+
+    down(1, 600, 400, { button: 2, buttons: 2, pointerType: "mouse" });
+    expect(useApp.getState().isPanning).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    fireEvent(
+      canvas,
+      pointerEvent("pointercancel", 1, 600, 400, {
+        buttons: 0,
+        pointerType: "mouse",
+      }),
+    );
+    expect(useApp.getState().isPanning).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Stairs" }));
+    down(1, 260, 220);
+    up(1, 260, 220);
+    expect(stairs()).toMatchObject([
+      { a: { x: 100, y: 220 }, b: { x: 268, y: 220 } },
+    ]);
+    expect(loadPersistedHistory()?.past).toHaveLength(1);
+  });
+
   it("cancels stairs on Escape and interrupted touch drags", () => {
     setupEditor();
     const properties = () =>
