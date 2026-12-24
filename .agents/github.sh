@@ -2,11 +2,16 @@
 # The dispatcher and its providers use the same local GitHub CLI credentials.
 
 require_spacory_github() {
-  local repo_root="$1" fetch_url push_url login permission
+  local repo_root="$1" fetch_url push_url login permission shim_dir gh_bin
   export GH_HOST=github.com GH_REPO=spacory/spacory GH_PROMPT_DISABLED=1
   unset GH_TOKEN GITHUB_TOKEN
 
-  command -v gh >/dev/null 2>&1 || { echo "error: install the GitHub CLI (gh)" >&2; return 1; }
+  shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/bin" && pwd)" || return 1
+  gh_bin="$(type -P gh)" || { echo "error: install the GitHub CLI (gh)" >&2; return 1; }
+  if [ "$gh_bin" != "$shim_dir/gh" ]; then
+    case "$gh_bin" in /*) ;; *) gh_bin="$PWD/$gh_bin" ;; esac
+    export SPACORY_GH_BIN="$gh_bin" PATH="$shim_dir:$PATH"
+  fi
   fetch_url="$(git -C "$repo_root" remote get-url --all origin 2>/dev/null)" || fetch_url=''
   push_url="$(git -C "$repo_root" remote get-url --push --all origin 2>/dev/null)" || push_url=''
   if [ "${fetch_url%.git}" != "https://$GH_HOST/$GH_REPO" ] ||
@@ -16,7 +21,7 @@ require_spacory_github() {
   fi
 
   if ! login="$(gh api user --jq .login)" || [ "$login" != MahyarJ ]; then
-    echo "error: sign in to github.com with gh as MahyarJ (active: ${login:-unavailable})" >&2
+    echo "error: sign in to github.com with gh as MahyarJ (verified: ${login:-unavailable})" >&2
     return 1
   fi
   permission="$(gh repo view "$GH_REPO" --json viewerPermission --jq .viewerPermission)" || return 1
@@ -28,7 +33,7 @@ require_spacory_github() {
   # Scope Git's HTTPS helper to this process tree. Reset the helper list first
   # so a saved credential from a different account cannot take precedence.
   export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'credential.https://github.com.helper'='' 'credential.https://github.com.helper'='!gh auth git-credential'"
-  export GIT_TERMINAL_PROMPT=0
+  export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
 }
 
 prepare_spacory_review_revision() {

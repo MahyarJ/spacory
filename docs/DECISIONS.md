@@ -137,14 +137,17 @@ canvas still commit before the selection can change.
 
 Spacory's dispatcher and runners verify that the local `gh` login is `MahyarJ`,
 has write access to `spacory/spacory`, and matches the checkout's HTTPS origin.
-The route shares GitHub CLI credentials for API calls and Git HTTPS operations.
+The `gh` shim selects that saved account for every API call and Git HTTPS
+credential request, including after a change to the active CLI login.
 This matters for recovery because the dispatcher attributes checkpoints and
-verdicts to the authenticated user. Headless adapters exclude their GitHub
-connector path, and the same `gh` instruction applies in interactive roles.
+verdicts to the authenticated user. Headless adapters exclude MCP servers as they can expose GitHub through an alias.
+The same `gh` instruction applies in interactive roles.
 
 Scheduled recovery uses shell and Node commands for routine GitHub operations.
 A model starts for eligible analytical or implementation work. Bash fetches
-and verifies the review revision before launching each reviewer. Scheduled
+and verifies the review revision before launching each reviewer. The runner
+comes from the orchestration checkout even when its workspace is pinned to
+`origin/main`. Scheduled
 Product planning requires opt-in because it requests strategic analysis even
 when the execution queue is empty.
 

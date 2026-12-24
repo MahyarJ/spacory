@@ -224,6 +224,7 @@ function fixture(t, overrides = {}, options = {}) {
   mkdirSync(bin);
   mkdirSync(path.join(dir, "logs"));
   copyFileSync(path.join(scripts, "engine.sh"), path.join(dir, "engine.sh"));
+  cpSync(path.join(scripts, "bin"), path.join(dir, "bin"), { recursive: true });
   cpSync(path.join(scripts, "providers"), path.join(dir, "providers"), {
     recursive: true,
   });
@@ -252,7 +253,7 @@ function fixture(t, overrides = {}, options = {}) {
   ]) {
     writeFileSync(
       file,
-      `#!/usr/bin/env bash\nexec node '${mockFile}' ${command} "$@"\n`,
+      `#!/usr/bin/env bash\n${command === "gh" ? 'if [ "$1:$2" = auth:token ]; then printf "%s\\n" mock-credential; exit; fi\n' : ""}exec node '${mockFile}' ${command} "$@"\n`,
       { mode: 0o755 },
     );
   }

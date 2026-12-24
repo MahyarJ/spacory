@@ -61,8 +61,17 @@ const cli = require('node:path').basename(process.argv[1]);
 const args = process.argv.slice(2);
 if (cli === 'gh') {
   if (process.env.GH_REPO !== 'spacory/spacory' || process.env.GH_HOST !== 'github.com' ||
-      process.env.GH_TOKEN || process.env.GITHUB_TOKEN) process.exit(2);
-  if (args[0] === 'api' && args[1] === 'user') console.log(process.env.MOCK_LOGIN ?? 'MahyarJ');
+      process.env.GITHUB_TOKEN) process.exit(2);
+  const login = process.env.MOCK_GH_ACTIVE ?? 'MahyarJ';
+  if (args[0] === 'auth' && args[1] === 'token') {
+    if (process.env.GH_TOKEN) process.exit(2);
+    const selected = args.includes('--user') ? args[args.indexOf('--user') + 1] : login;
+    console.log('fixture-' + selected);
+    process.exit(0);
+  }
+  const actor = process.env.GH_TOKEN?.replace(/^fixture-/, '') ?? login;
+  if (args[0] === 'api' && args[1] === 'user') console.log(process.env.MOCK_LOGIN ?? actor);
+  if (args[0] === 'auth' && args[1] === 'git-credential') console.log('username=' + actor);
   if (args[0] === 'repo') console.log(process.env.MOCK_REPO_PERMISSION ?? 'ADMIN');
   if (args[0] === 'pr') console.log('a'.repeat(40) + ' ' + 'c'.repeat(40));
   process.exit(0);
@@ -73,6 +82,19 @@ if (cli === 'git') {
     console.log(remote ?? 'https://github.com/spacory/spacory.git');
   }
   if (args[2] === 'rev-parse') console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
+  if (args[2] === 'worktree' && args[3] === 'add') {
+    const dir = require('node:path').join(args.at(-2), '.agents');
+    fs.mkdirSync(dir, {recursive: true});
+    for (const role of ['engineer', 'product']) {
+      const file = require('node:path').join(dir, 'run-' + role + '.sh');
+      fs.writeFileSync(file, ['#!/bin/bash', 'exec codex stale-runner', ''].join(String.fromCharCode(10)), {mode: 0o755});
+    }
+  }
+  if (args[2] === 'worktree' && args[3] === 'remove') fs.rmSync(args.at(-1), {recursive: true, force: true});
+  process.exit(0);
+}
+if (cli === 'codex' && args[0] === 'mcp') {
+  console.log(process.env.MOCK_MCP_CONFIG ?? '[]');
   process.exit(0);
 }
 const code = Number((cli === 'claude' || cli === 'codex') ? (process.env.MOCK_EXIT || 0) : 0);
@@ -125,7 +147,7 @@ if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
         timeout: 10000,
       },
     );
-  const calls = () =>
+  const rawCalls = () =>
     existsSync(env.CALLS)
       ? readFileSync(env.CALLS, "utf8")
           .trim()
@@ -133,7 +155,9 @@ if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
           .filter(Boolean)
           .map(JSON.parse)
       : [];
-  return { dir, bin, shim, env, run, calls };
+  const calls = () =>
+    rawCalls().filter((call) => call.cli !== "codex" || call.args[0] !== "mcp");
+  return { dir, bin, shim, env, run, calls, rawCalls };
 }
 
 const save = `printf '%s\\0' "$SPACORY_AGENT_RESULT_PROVIDER" "$SPACORY_AGENT_RESULT_MODEL" "$SPACORY_AGENT_RESULT_ROLE" "$SPACORY_AGENT_RESULT_MODE" "$SPACORY_AGENT_RESULT_STATUS" "$SPACORY_AGENT_RESULT_EXIT_CODE" "$SPACORY_AGENT_RESULT_STDOUT" "$SPACORY_AGENT_RESULT_STDERR" > "$RESULT"`;
@@ -467,6 +491,96 @@ for (const [runner, modes] of [
     });
   }
 }
+
+test("GitHub API and credential helper keep the pinned account after an active login change", () => {
+  const f = fixture();
+  const r = f.run(
+    `require_spacory_github "$PWD"
+export MOCK_GH_ACTIVE=someone-else
+gh api user --jq .login
+gh auth git-credential get
+test -z "\${GH_TOKEN+x}"`,
+    {},
+    [],
+    path.join(root, ".agents/github.sh"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "MahyarJ\nusername=MahyarJ\n");
+});
+
+for (const [role, mode] of [
+  ["engineer", "review"],
+  ["product", "acceptance"],
+]) {
+  test(`${role} isolation keeps the current revision gate with an older runner in the worktree`, () => {
+    const f = fixture();
+    const r = spawnSync(
+      "/bin/bash",
+      [path.join(root, `.agents/run-${role}.sh`), mode, "14"],
+      {
+        cwd: root,
+        env: {
+          ...f.env,
+          SPACORY_AGENT_ISOLATED: "",
+          SPACORY_AGENT_HEAD: "b".repeat(40),
+          SPACORY_AGENT_BASE: "c".repeat(40),
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      },
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /moved before review/);
+    const fetch = f.calls().find((c) => c.args.at(-1) === "refs/pull/14/head");
+    assert.ok(fetch);
+    assert.match(
+      path.relative(f.dir, fetch.args[1]),
+      /^spacory-agent-worktrees\//,
+    );
+    assert.ok(!f.calls().some((c) => c.cli === "codex" || c.cli === "claude"));
+  });
+}
+
+test("Codex disables configured MCP servers, including GitHub aliases", () => {
+  const f = fixture();
+  const r = launch(
+    f,
+    {
+      SPACORY_AGENT_ENGINE: "codex",
+      MOCK_MCP_CONFIG: JSON.stringify([
+        { name: "github", enabled: true },
+        { name: "other-name", enabled: true },
+        { name: "already-disabled", enabled: false },
+      ]),
+    },
+    "configure_agent engineer implement",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    f.rawCalls().map((call) => call.args[0]),
+    ["mcp", "exec"],
+  );
+  assert.ok(f.calls()[0].args.includes("mcp_servers.github.enabled=false"));
+  assert.ok(f.calls()[0].args.includes("mcp_servers.other-name.enabled=false"));
+});
+
+test("Codex stops before inference when MCP configuration cannot be listed", () => {
+  const f = fixture();
+  const r = launch(
+    f,
+    {
+      SPACORY_AGENT_ENGINE: "codex",
+      MOCK_MCP_CONFIG: "invalid JSON",
+    },
+    "configure_agent engineer implement",
+  );
+  assert.equal(r.status, 1);
+  assert.equal(r.result[4], "configuration_error");
+  assert.deepEqual(
+    f.rawCalls().map((call) => call.args[0]),
+    ["mcp"],
+  );
+});
 
 test("runner preflight errors precede GitHub/worktree operations", () => {
   const f = fixture();
@@ -1096,6 +1210,7 @@ for (const provider of ["claude", "codex"]) {
         SPACORY_AGENT_USAGE_LOG: usage,
         SPACORY_AGENT_PR: "14",
         SPACORY_AGENT_RESUME_ID: session,
+        MOCK_MCP_CONFIG: '[{"name":"github","enabled":true}]',
         MOCK_STDOUT: events.map((event) => JSON.stringify(event)).join("\n"),
       },
       "configure_agent reviewer review",
@@ -1107,7 +1222,7 @@ for (const provider of ["claude", "codex"]) {
     assert.ok(
       invocation.includes(provider === "claude" ? "stream-json" : "--json"),
     );
-    if (provider === "codex")
+    if (provider === "codex") {
       assert.deepEqual(invocation.slice(0, 5), [
         "exec",
         "--sandbox",
@@ -1115,6 +1230,8 @@ for (const provider of ["claude", "codex"]) {
         "resume",
         session,
       ]);
+      assert.ok(invocation.includes("mcp_servers.github.enabled=false"));
+    }
     const row = JSON.parse(readFileSync(usage, "utf8"));
     assert.deepEqual(
       [

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Keep the selected account even if the default GitHub CLI login changes.
+set +x
+set -euo pipefail
+
+unset GH_TOKEN GITHUB_TOKEN
+credential="$("${SPACORY_GH_BIN:?GitHub CLI was not configured}" auth token --hostname github.com --user MahyarJ)" || exit 1
+[ -n "$credential" ] || exit 1
+GH_TOKEN="$credential" exec "$SPACORY_GH_BIN" "$@"

@@ -177,7 +177,7 @@ headless session. The task retains the `/<role>-agent <mode> [number]` line.
 For Claude, the adapter passes `-p`, `--append-system-prompt-file`, and
 `--permission-mode`, plus optional `--model` and `--effort`. It loads no configured
 MCP servers. For Codex, the adapter passes the role shim, validated canonical
-contracts, and task directly to `codex exec` with apps and plugins disabled.
+contracts, and task directly to `codex exec` with apps, plugins, and configured MCP servers disabled.
 
 See [Provider setup and configuration](#provider-setup-and-configuration) for
 provider/model precedence.
@@ -402,8 +402,9 @@ ambiguous. In `review` it posts a code-review comment without touching code. In 
 it addresses the PR's comments and pushes to the branch.
 
 > Both agents use the local `gh` CLI to access `spacory/spacory` as `MahyarJ`.
-> The headless preflight checks the saved login, repository write access and
-> HTTPS origin. Git HTTPS uses the same `gh` credentials for the run.
+> The headless preflight checks the saved `MahyarJ` credential, repository write
+> access, and HTTPS origin. Each GitHub CLI call and Git HTTPS credential request
+> selects that account, even if the active `gh` login switches during the run.
 > Use `.agents/dispatch.sh status` to check the route and queue without a model.
 
 ## The memory model

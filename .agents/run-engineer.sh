@@ -58,7 +58,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="${SPACORY_AGENT_WORKTREE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 PROMPT="$SCRIPT_DIR/engineer-agent-prompt.md"
 
 # The Claude/Codex coupling lives entirely in the engine adapter; pick the CLI
@@ -134,10 +134,9 @@ if [ -z "${SPACORY_AGENT_ISOLATED:-}" ]; then
   }
   trap cleanup_worktree EXIT
   echo "→ isolating engineer run in worktree ${WORKTREE##*/} (detached at origin/main)" >&2
-  # Re-invoke the worktree's OWN copy so REPO_ROOT resolves to it; the guard stops
-  # that copy from isolating again (or the dispatcher from double-wrapping).
+  # Keep the same runner and preflight code while using the isolated workspace.
   set +e
-  SPACORY_AGENT_ISOLATED=1 "$WORKTREE/.agents/run-engineer.sh" "${ORIG_ARGS[@]}"
+  SPACORY_AGENT_ISOLATED=1 SPACORY_AGENT_WORKTREE="$WORKTREE" "$BASH" "$SCRIPT_DIR/run-engineer.sh" "${ORIG_ARGS[@]}"
   rc=$?
   set -e
   exit "$rc"

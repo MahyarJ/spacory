@@ -50,8 +50,28 @@ _launch_codex() {
   else
     args=( exec "$full" -C "$PWD" --skip-git-repo-check )
   fi
-  # Keep GitHub on the preflighted gh path, including resumed reviews.
+  # The headless workflow uses shell commands for external operations. An MCP
+  # server can proxy GitHub under any name, so unload every configured server.
+  local servers name
   args+=( --disable apps --disable plugins )
+  servers="$(
+    set -o pipefail
+    CODEX_HOME="$CODEX_HOME" codex mcp list --json --disable apps --disable plugins |
+      node -e '
+        try {
+          const servers = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+          if (!Array.isArray(servers)) process.exit(1);
+          for (const { name, enabled } of servers) {
+            if (typeof name !== "string" || !/^[a-zA-Z0-9_-]+$/.test(name) ||
+                typeof enabled !== "boolean") process.exit(1);
+            if (enabled) console.log(name);
+          }
+        } catch { process.exit(1); }
+      '
+  )" || { echo "error: invalid configuration: cannot inspect Codex MCP servers" >&2; return 1; }
+  while IFS= read -r name; do
+    [ -z "$name" ] || args+=( -c "mcp_servers.$name.enabled=false" )
+  done <<<"$servers"
   [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
   [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )
 
