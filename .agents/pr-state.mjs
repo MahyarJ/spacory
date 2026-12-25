@@ -118,13 +118,7 @@ function reviewRequestedAfterBlock(timeline, clarification) {
     : (timeline[blocked].created_at ?? "") > clarification.createdAt;
 }
 
-export function prState(
-  pr,
-  comments,
-  inlineComments,
-  actor,
-  labelHistory = [],
-) {
+function readPrState(pr, comments, inlineComments, actor, labelHistory = []) {
   const result = {};
   const started = {};
   const handled = new Set();
@@ -180,7 +174,8 @@ export function prState(
     const verdict = verdictFrom(comment.body ?? "");
     if (!verdict || started[verdict.role]?.head !== verdict.head) continue;
     result[verdict.role] = { ...verdict, id: comment.id };
-    if (verdict.verdict === "changes") lastChanges = verdict;
+    if (verdict.verdict === "changes")
+      lastChanges = { ...verdict, checkpoint: started[verdict.role] };
     if (verdict.role === "review") previous = result.review;
   }
   const requests = new Map();
@@ -246,7 +241,7 @@ export function prState(
     activeClarification?.role ??
     combinedRole(activeRequests.map((id) => requests.get(id) ?? "both"));
   for (const id of activeRequests) requests.delete(id);
-  return {
+  const state = {
     stage,
     head: pr.headRefOid,
     base: pr.baseRefOid,
@@ -270,6 +265,58 @@ export function prState(
     extraLabels: labels.filter((label) => label !== active).join(","),
     conditionalClarifyHead,
   };
+  return {
+    state,
+    checkpoint: checkpointForRecovery(
+      state,
+      started,
+      lastChanges,
+      activeClarification,
+      comments,
+    ),
+  };
+}
+
+export function prState(pr, comments, inlineComments, actor, labelHistory) {
+  return readPrState(pr, comments, inlineComments, actor, labelHistory).state;
+}
+
+// Select the evidence the dispatcher can still use at the live stage.
+function checkpointForRecovery(
+  state,
+  started,
+  lastChanges,
+  activeClarification,
+  comments,
+) {
+  switch (state.stage) {
+    case "review":
+    case "clarify":
+      return activeClarification?.requests.length
+        ? activeClarification
+        : undefined;
+    case "clarifying":
+      return activeClarification ?? started.clarified ?? started.clarify;
+    case "resolving":
+      // A completed push moves the head before its in-flight label is replaced.
+      return started.resolve;
+    case "reconciling":
+      return started.reconcile;
+    case "changes":
+      return lastChanges?.checkpoint;
+    case "reviewing":
+    case "accepted": {
+      if (state.stage === "reviewing" && activeClarification?.requests.length)
+        return activeClarification;
+      const current = [started.review, started.acceptance].filter(
+        (checkpoint) => checkpoint?.head === state.head,
+      );
+      const latest = comments.findLast((comment) =>
+        current.some((checkpoint) => checkpoint.commentId === comment.id),
+      );
+      return current.find((checkpoint) => checkpoint.commentId === latest?.id);
+    }
+  }
 }
 
 function pipelineLabels(pr) {
@@ -293,14 +340,42 @@ function checkExistingActor(actor) {
     const comments = paginated(
       `repos/:owner/:repo/issues/${pr.number}/comments`,
     );
-    if (
-      comments.some(
-        (comment) =>
-          maintainer.has(comment.author_association) &&
-          recordFrom(comment.body ?? "") &&
-          String(comment.user?.id) !== actor,
-      )
-    ) {
+    const authors = new Set(
+      comments
+        .filter(
+          (comment) =>
+            maintainer.has(comment.author_association) &&
+            recordFrom(comment.body ?? ""),
+        )
+        .map((comment) => String(comment.user?.id)),
+    );
+    if (authors.size === 0) continue;
+    if (!sha.test(pr.head?.sha))
+      throw new Error("Missing PR head for checkpoint recovery");
+    const livePr = {
+      ...pr,
+      state: "OPEN",
+      isDraft: pr.draft,
+      headRefOid: pr.head.sha,
+      baseRefOid: pr.base?.sha,
+    };
+    const labelHistory =
+      labels.length > 1 || labels.includes("agent:review")
+        ? paginated(`repos/:owner/:repo/issues/${pr.number}/timeline`)
+        : [];
+    const checkpoints = new Set();
+    for (const author of authors) {
+      const { checkpoint } = readPrState(
+        livePr,
+        comments,
+        [],
+        author,
+        labelHistory,
+      );
+      if (checkpoint) checkpoints.add(checkpoint.commentId);
+    }
+    const current = comments.findLast((comment) => checkpoints.has(comment.id));
+    if (current && String(current.user?.id) !== actor) {
       throw new Error(
         "The selected GitHub account differs from an existing orchestration checkpoint. Select the original saved login with SPACORY_GITHUB_LOGIN before starting recovery.",
       );

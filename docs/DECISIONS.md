@@ -140,7 +140,8 @@ verifies write access before starting a provider. The active saved `gh` login
 is the default. A deployment can select another saved login in its local
 configuration. The `gh` shim binds API calls and Git HTTPS credential requests
 to the verified login for the run, including across handoffs. The checkout
-checks existing checkpoints before recording the numeric GitHub actor ID.
+checks the latest checkpoint relevant to each PR's stage and revision before
+recording the numeric GitHub actor ID.
 Recovery can then detect an account switch across upgrades and restarts. Git uses
 the shim's absolute path. Codex uses non-login tool shells with the preflighted
 PATH. Tool shells receive the scoped routing settings explicitly so core

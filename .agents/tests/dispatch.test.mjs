@@ -25,10 +25,16 @@ function mock() {
     fs.writeFileSync(process.env.FIXTURE_STATE, JSON.stringify(state));
   const output = (value) =>
     console.log(typeof value === "object" ? JSON.stringify(value) : value);
+  const login =
+    process.env.GH_TOKEN?.slice("mock-".length) ??
+    process.env.SPACORY_GH_LOGIN ??
+    state.activeLogin ??
+    "fork-maintainer";
+  const actor = login === "fork-maintainer" ? 42 : 73;
   const add = (body) => {
     const comment = {
       id: 100 + state.comments.length,
-      user: { id: 42 },
+      user: { id: actor },
       author_association: "OWNER",
       created_at: new Date(
         Date.UTC(2026, 0, 1, 0, 0, state.comments.length + 1),
@@ -50,14 +56,13 @@ function mock() {
     if (kind === "auth") return;
     if (kind === "api") {
       if (verb === "user") {
-        const login =
-          process.env.GH_TOKEN?.slice("mock-".length) ??
-          state.activeLogin ??
-          "fork-maintainer";
-        const id = login === "fork-maintainer" ? 42 : 73;
         const field = arg("--jq");
         output(
-          field === ".login" ? login : field === ".id" ? id : `${login} ${id}`,
+          field === ".login"
+            ? login
+            : field === ".id"
+              ? actor
+              : `${login} ${actor}`,
         );
       } else if (verb === "graphql" && args.includes("--slurp")) {
         output([
@@ -78,6 +83,7 @@ function mock() {
             ? [
                 {
                   number: 34,
+                  head: { sha: state.head },
                   labels: state.labels.map((name) => ({ name })),
                 },
               ]
@@ -344,10 +350,15 @@ function fixture(t, overrides = {}, options = {}) {
 const calls = (state) => state.calls.map(({ mode }) => mode);
 const marker = (action, head, requests = [], role) =>
   `<!-- spacory-dispatch ${JSON.stringify({ action, head, requests, role })} -->`;
-const comment = (id, body, user = 42) => ({
+const comment = (
+  id,
+  body,
+  user = 42,
+  association = user === 42 ? "OWNER" : "NONE",
+) => ({
   id,
   user: { id: user },
-  author_association: user === 42 ? "OWNER" : "NONE",
+  author_association: association,
   created_at: `2026-01-01T00:00:${String(id - 99).padStart(2, "0")}.000Z`,
   body,
 });
@@ -513,6 +524,65 @@ test("first startup protects existing checkpoints from a different active accoun
   }
   f.set({ ...changed, activeLogin: "fork-maintainer" });
   assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
+});
+
+for (const earlierHead of [sha("a"), sha("b")]) {
+  const caseName = earlierHead === sha("a") ? "an older head" : "the same head";
+  test(`first startup uses the latest review owner after a superseded checkpoint on ${caseName}`, (t) => {
+    const currentHead = sha("b");
+    const f = fixture(t, {
+      head: currentHead,
+      labels: ["agent:reviewing"],
+      comments: [
+        comment(100, marker("review", earlierHead)),
+        comment(101, marker("review", currentHead), 73, "MEMBER"),
+        comment(
+          102,
+          `**Engineer review**\n**Head:** ${currentHead}\n**Verdict:** approve`,
+          73,
+          "MEMBER",
+        ),
+        comment(103, marker("review", currentHead), 99),
+      ],
+    });
+    const first = f.run("tick");
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(
+      first.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(calls(f.get()), []);
+    f.set({ ...f.get(), activeLogin: "another-maintainer" });
+    assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
+  });
+}
+
+test("first startup can start a fresh review when only the old head has a checkpoint", (t) => {
+  const f = fixture(t, {
+    head: sha("b"),
+    labels: ["agent:review"],
+    comments: [comment(100, marker("review", sha("a")))],
+    activeLogin: "another-maintainer",
+  });
+  assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
+});
+
+test("first startup protects an interrupted push checkpoint after the PR head moves", (t) => {
+  const f = fixture(t, {
+    head: sha("b"),
+    labels: ["agent:resolving"],
+    comments: [comment(100, marker("resolve", sha("a")))],
+    activeLogin: "another-maintainer",
+  });
+  const first = f.run("tick");
+  assert.equal(first.status, 1, first.stdout);
+  assert.match(
+    first.stderr,
+    /differs from an existing orchestration checkpoint/,
+  );
+  assert.deepEqual(calls(f.get()), []);
+  f.set({ ...f.get(), activeLogin: "fork-maintainer" });
+  assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
 });
 
 test("recovery and webhook startup stop after the deployment account changes", (t) => {
