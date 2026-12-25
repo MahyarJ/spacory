@@ -133,6 +133,39 @@ Touch taps within the bar let blur save the draft. Move stays in place until
 the next frame on blur so wrapping cannot redirect the click. Presses on the
 canvas still commit before the selection can change.
 
+## Use one GitHub identity and launch models for analysis
+
+The dispatcher scopes each run to the checkout's GitHub HTTPS `origin` and
+verifies write access before starting a provider. The active saved `gh` login
+is the default. A deployment can select another saved login in its local
+configuration. The `gh` shim binds API calls and Git HTTPS credential requests
+to the verified login for the run, including across handoffs. The checkout
+checks the latest checkpoint relevant to each PR's stage and revision before
+recording the numeric GitHub actor ID.
+Recovery can then detect an account switch across upgrades and restarts. Git uses
+the shim's absolute path. Codex uses non-login tool shells with the preflighted
+PATH. Tool shells receive the scoped routing settings explicitly so core
+environment inheritance retains the GitHub CLI and Git helper route. A
+configuration-only check verifies the effective include filters before a model
+starts and stops if they would drop a routing variable.
+This matters for recovery because the dispatcher attributes checkpoints and
+verdicts to the authenticated user. Headless adapters exclude MCP servers as they can expose GitHub through an alias.
+The same `gh` instruction applies in interactive roles.
+
+Scheduled recovery uses shell and Node commands for routine GitHub operations.
+A model starts for eligible analytical or implementation work. Bash fetches
+and verifies the review revision before launching each reviewer. The runner
+comes from the orchestration checkout even when its workspace is pinned to
+`origin/main`. Scheduled
+Product planning requires opt-in because it requests strategic analysis even
+when the execution queue is empty.
+
+Opt-in automerge requires a successful `build-and-test` run from the `CI`
+workflow in the check rollup for the approved PR head. A fork with Actions
+disabled, or a PR with only a preview result, stays accepted while the dispatcher
+waits for the build. Reading the head and rollup together ties the CI decision to
+the same SHA used for the merge request.
+
 ## Share canonical agent contracts through small Claude/Codex adapters
 
 **Decision.** Extend PR #108's Bash execution adapter instead of rewriting the
@@ -148,7 +181,7 @@ in `.agents/instructions/`. The existing `.claude/skills/` files retain their
 original content and discovery metadata as byte-identical compatibility copies.
 `npm run agents:sync` refreshes those copies; mocked tests check equality. The
 `ship` skill stays in `.claude/skills/`. Claude keeps its existing task/slash text,
-role shim, skill names, and launch arguments. Native skill expansion is the
+role shim, skill names, and core launch arguments. Native skill expansion is the
 installed Claude CLI's responsibility, not a guarantee made by this adapter.
 
 **Codex receives instructions directly.** Before launching Codex, the adapter

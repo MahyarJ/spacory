@@ -118,13 +118,7 @@ function reviewRequestedAfterBlock(timeline, clarification) {
     : (timeline[blocked].created_at ?? "") > clarification.createdAt;
 }
 
-export function prState(
-  pr,
-  comments,
-  inlineComments,
-  actor,
-  labelHistory = [],
-) {
+function readPrState(pr, comments, inlineComments, actor, labelHistory = []) {
   const result = {};
   const started = {};
   const handled = new Set();
@@ -180,7 +174,8 @@ export function prState(
     const verdict = verdictFrom(comment.body ?? "");
     if (!verdict || started[verdict.role]?.head !== verdict.head) continue;
     result[verdict.role] = { ...verdict, id: comment.id };
-    if (verdict.verdict === "changes") lastChanges = verdict;
+    if (verdict.verdict === "changes")
+      lastChanges = { ...verdict, checkpoint: started[verdict.role] };
     if (verdict.role === "review") previous = result.review;
   }
   const requests = new Map();
@@ -246,7 +241,7 @@ export function prState(
     activeClarification?.role ??
     combinedRole(activeRequests.map((id) => requests.get(id) ?? "both"));
   for (const id of activeRequests) requests.delete(id);
-  return {
+  const state = {
     stage,
     head: pr.headRefOid,
     base: pr.baseRefOid,
@@ -270,6 +265,61 @@ export function prState(
     extraLabels: labels.filter((label) => label !== active).join(","),
     conditionalClarifyHead,
   };
+  return {
+    state,
+    checkpoint: checkpointForRecovery(
+      state,
+      started,
+      lastChanges,
+      activeClarification,
+      comments,
+    ),
+  };
+}
+
+export function prState(pr, comments, inlineComments, actor, labelHistory) {
+  return readPrState(pr, comments, inlineComments, actor, labelHistory).state;
+}
+
+// Select the evidence the dispatcher can still use at the live stage.
+function checkpointForRecovery(
+  state,
+  started,
+  lastChanges,
+  activeClarification,
+  comments,
+) {
+  switch (state.stage) {
+    case "review":
+    case "clarify":
+      if (activeClarification?.requests.length) return activeClarification;
+      if (state.stage === "review" && state.clarifyEnded && state.requests)
+        return state.conditionalClarifyHead
+          ? started.clarify
+          : started.clarified;
+      return undefined;
+    case "clarifying":
+      return activeClarification ?? started.clarified ?? started.clarify;
+    case "resolving":
+      // A completed push moves the head before its in-flight label is replaced.
+      return started.resolve;
+    case "reconciling":
+      return started.reconcile;
+    case "changes":
+      return lastChanges?.checkpoint;
+    case "reviewing":
+    case "accepted": {
+      if (state.stage === "reviewing" && activeClarification?.requests.length)
+        return activeClarification;
+      const current = [started.review, started.acceptance].filter(
+        (checkpoint) => checkpoint?.head === state.head,
+      );
+      const latest = comments.findLast((comment) =>
+        current.some((checkpoint) => checkpoint.commentId === comment.id),
+      );
+      return current.find((checkpoint) => checkpoint.commentId === latest?.id);
+    }
+  }
 }
 
 function pipelineLabels(pr) {
@@ -280,8 +330,139 @@ function paginated(endpoint) {
   return JSON.parse(gh("api", endpoint, "--paginate", "--slurp")).flat();
 }
 
+function loadRecoveryState(pr, number, comments, actor, evidence = {}) {
+  const timeline = () => {
+    evidence.timeline ??= paginated(
+      `repos/:owner/:repo/issues/${number}/timeline`,
+    );
+    return evidence.timeline;
+  };
+  const hasOverlappingLabels = pipelineLabels(pr).length > 1;
+  let labelHistory = hasOverlappingLabels ? timeline() : [];
+  let recovery = readPrState(pr, comments, [], actor, labelHistory);
+  if (
+    !hasOverlappingLabels &&
+    recovery.state.stage === "review" &&
+    (recovery.state.activeClarification ||
+      recovery.state.conditionalClarifyHead)
+  ) {
+    labelHistory = timeline();
+    recovery = readPrState(pr, comments, [], actor, labelHistory);
+  }
+  const { state } = recovery;
+  if (
+    state.stage === "clarify" ||
+    state.stage === "clarifying" ||
+    (state.stage === "review" &&
+      (state.clarifyEnded || state.activeClarification)) ||
+    (state.stage === "reviewing" && state.activeClarification)
+  ) {
+    evidence.inline ??= paginated(
+      `repos/:owner/:repo/pulls/${number}/comments`,
+    );
+    if (evidence.inline.length)
+      recovery = readPrState(
+        pr,
+        comments,
+        evidence.inline,
+        actor,
+        labelHistory,
+      );
+  }
+  return recovery;
+}
+
+function checkExistingActor(actor) {
+  const prs = paginated("repos/:owner/:repo/pulls?state=open&per_page=100");
+  for (const pr of prs) {
+    const labels = pipelineLabels(pr);
+    if (
+      labels.length === 0 ||
+      labels.includes("agent:blocked") ||
+      pr.head?.repo?.id !== pr.base?.repo?.id
+    )
+      continue;
+    const comments = paginated(
+      `repos/:owner/:repo/issues/${pr.number}/comments`,
+    );
+    const authors = new Set(
+      comments
+        .filter(
+          (comment) =>
+            maintainer.has(comment.author_association) &&
+            recordFrom(comment.body ?? ""),
+        )
+        .map((comment) => String(comment.user?.id)),
+    );
+    if (authors.size === 0) continue;
+    if (!sha.test(pr.head?.sha))
+      throw new Error("Missing PR head for checkpoint recovery");
+    const livePr = {
+      ...pr,
+      state: "OPEN",
+      isDraft: pr.draft,
+      headRefOid: pr.head.sha,
+      baseRefOid: pr.base?.sha,
+    };
+    const evidence = {};
+    const checkpoints = new Set();
+    for (const author of authors) {
+      const { checkpoint } = loadRecoveryState(
+        livePr,
+        pr.number,
+        comments,
+        author,
+        evidence,
+      );
+      if (checkpoint) checkpoints.add(checkpoint.commentId);
+    }
+    const current = comments.findLast((comment) => checkpoints.has(comment.id));
+    if (current && String(current.user?.id) !== actor) {
+      throw new Error(
+        "The selected GitHub account differs from an existing orchestration checkpoint. Select the original saved login with SPACORY_GITHUB_LOGIN before starting recovery.",
+      );
+    }
+  }
+}
+
+function ciGreen(number, approvedHead) {
+  const { headRefOid, statusCheckRollup } = JSON.parse(
+    gh("pr", "view", number, "--json", "headRefOid,statusCheckRollup"),
+  );
+  if (headRefOid !== approvedHead || !Array.isArray(statusCheckRollup))
+    return false;
+
+  const checks = statusCheckRollup.filter(
+    (check) =>
+      check.__typename === "CheckRun" || check.__typename === "StatusContext",
+  );
+  const builds = checks.filter(
+    (check) =>
+      check.__typename === "CheckRun" &&
+      check.workflowName === "CI" &&
+      check.name === "build-and-test",
+  );
+  const passing = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+  return (
+    builds.length > 0 &&
+    builds.every(
+      (build) => build.status === "COMPLETED" && build.conclusion === "SUCCESS",
+    ) &&
+    checks.every((check) => passing.has(check.conclusion ?? check.state))
+  );
+}
+
 function main([command, number, action, head, requests = "", role]) {
   if (!/^[1-9][0-9]*$/.test(number)) throw new Error("Invalid GitHub number");
+  if (command === "check-actor") {
+    checkExistingActor(number);
+    return;
+  }
+  if (command === "ci-green") {
+    if (!sha.test(action)) throw new Error("Invalid approved PR head");
+    process.exitCode = ciGreen(number, action) ? 0 : 1;
+    return;
+  }
   if (command === "record") {
     const ids = requests ? requests.split(",") : [];
     if (
@@ -301,7 +482,8 @@ function main([command, number, action, head, requests = "", role]) {
     );
     return;
   }
-  if (command !== "read") throw new Error("Expected read or record");
+  if (command !== "read")
+    throw new Error("Expected read, record, check-actor, or ci-green");
   const pr = JSON.parse(
     gh(
       "pr",
@@ -318,32 +500,9 @@ function main([command, number, action, head, requests = "", role]) {
   const comments = active
     ? paginated(`repos/:owner/:repo/issues/${number}/comments`)
     : [];
-  const timeline = () =>
-    paginated(`repos/:owner/:repo/issues/${number}/timeline`);
-  const hasOverlappingLabels = active && pipelineLabels(pr).length > 1;
-  let labelHistory = hasOverlappingLabels ? timeline() : [];
-  let state = prState(pr, comments, [], actor, labelHistory);
-  if (
-    active &&
-    !hasOverlappingLabels &&
-    state.stage === "review" &&
-    (state.activeClarification || state.conditionalClarifyHead)
-  ) {
-    labelHistory = timeline();
-    state = prState(pr, comments, [], actor, labelHistory);
-  }
-  if (
-    active &&
-    (state.stage === "clarify" ||
-      state.stage === "clarifying" ||
-      (state.stage === "review" &&
-        (state.clarifyEnded || state.activeClarification)) ||
-      (state.stage === "reviewing" && state.activeClarification))
-  ) {
-    const inline = paginated(`repos/:owner/:repo/pulls/${number}/comments`);
-    if (inline.length)
-      state = prState(pr, comments, inline, actor, labelHistory);
-  }
+  const { state } = active
+    ? loadRecoveryState(pr, number, comments, actor)
+    : readPrState(pr, [], [], actor);
   console.log(Object.values(state).join("|"));
 }
 

@@ -37,11 +37,12 @@ earns a place on the roadmap and, if so, shape it into an implementable issue.
 
 ## GitHub access (every mode)
 
-You work through `gh`. In a **headless run** the runner (`run-product.sh`) has
-already gated `gh auth status` and won't launch you if it fails, so don't spend a
-turn re-checking. In an **interactive chat** there's no runner gate — just proceed
-(a human is there). Either way, if a `gh` call fails mid-run, stop and, in a headless
-run, send the blocked wrap-up.
+Use the local `gh` CLI for GitHub operations on the checkout's `origin`.
+In a **headless run** the runner verifies the repository and GitHub identity
+before you start. In an **interactive chat**, from the repository root run
+`source .agents/github.sh && require_spacory_github "$PWD"` in the shell you
+use for GitHub commands. If a GitHub command fails, stop and report the
+failure. Send the blocked wrap-up in headless mode.
 
 ## Answering the thread (every mode that reads or posts comments)
 
@@ -296,7 +297,7 @@ without publishing a verdict for it.
 
 ```bash
 gh pr view <PR_NUMBER> --comments         # description, the "Closes #N" link
-gh pr diff <PR_NUMBER>                     # the change
+# Use the local Git diff for the runner's pinned revision.
 gh issue view <ISSUE_NUMBER> --comments    # the issue's acceptance criteria = your checklist
 # Inline (line-level) review comments are NOT shown by `gh pr view --comments`:
 gh api repos/{owner}/{repo}/pulls/<PR_NUMBER>/comments \
@@ -308,7 +309,9 @@ in this mode. Read source/UI files as needed to judge the user-visible result.
 
 When the runner provides Engineer's approval, read its evidence before walking the
 issue's user workflow. Cite it for findings it already covers, and independently
-verify the user-facing criteria and behavior.
+verify the user-facing criteria and behavior. Use existing CI results for routine
+checks when they cover the reviewed revision. Run focused local checks when
+needed to validate the user workflow.
 
 ### Step 2 — Walk the acceptance criteria, in the product voice
 

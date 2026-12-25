@@ -40,7 +40,7 @@ reviewer_session() {
 
 run_pr_verdict() {  # PR, review | acceptance
   local pr="$1" mode="$2" head="$PR_HEAD" attempt=1 rc=0 verdict='none' live resume='' previous=''
-  local context="Review the pinned head $head against base $PR_BASE. Use git fetch origin refs/pull/$pr/head and inspect $PR_BASE...$head. If the pinned commit is unavailable, stop without posting a verdict. Include exactly '**Head:** $head' in the verdict comment."
+  local context="Review the pinned head $head against base $PR_BASE. Inspect $PR_BASE...$head. If the pinned commit is unavailable, stop without posting a verdict. Include exactly '**Head:** $head' in the verdict comment."
   if [ "$mode" = acceptance ]; then
     context="$context Engineer's approval and evidence for this revision are in comment $PR_ENGINEER_ID (gh api repos/:owner/:repo/issues/comments/$PR_ENGINEER_ID). Walk the user workflow and reference that evidence where applicable."
   elif [ -n "$PR_PREVIOUS_HEAD" ] && [ "$PR_PREVIOUS_HEAD" != "$head" ]; then
@@ -63,10 +63,10 @@ run_pr_verdict() {  # PR, review | acceptance
     [ "$live" = "$head" ] || return 0
     rc=0
     if [ "$mode" = review ]; then
-      SPACORY_AGENT_HEAD="$head" SPACORY_AGENT_PREVIOUS_HEAD="$previous" SPACORY_AGENT_RESUME_ID="$resume" \
+      SPACORY_AGENT_HEAD="$head" SPACORY_AGENT_BASE="$PR_BASE" SPACORY_AGENT_PREVIOUS_HEAD="$previous" SPACORY_AGENT_RESUME_ID="$resume" \
         run_engineer review "$pr" "$context" || rc=$?
     else
-      SPACORY_AGENT_HEAD="$head" run_product acceptance "$pr" "$context" || rc=$?
+      SPACORY_AGENT_HEAD="$head" SPACORY_AGENT_BASE="$PR_BASE" run_product acceptance "$pr" "$context" || rc=$?
     fi
     read_pr "$pr"
     [ "$PR_ELIGIBLE" = true ] && [ "$PR_HEAD" = "$head" ] && [ "$PR_STAGE" = reviewing ] || return 0

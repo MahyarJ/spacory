@@ -33,12 +33,12 @@ Don't try to do more than your mode.
 
 ## GitHub access (every mode)
 
-You work through `gh` (and `git` for code modes). In a **headless run** the runner
-(`run-engineer.sh`) has already gated `gh auth status` and won't launch you if it
-fails, so don't spend a turn re-checking. In an **interactive chat** there's no
-runner gate — just proceed (a human is there). Either way, if a `gh`/`git` call
-fails mid-run (e.g. an expired token), stop and, in a headless run, send the blocked
-wrap-up.
+Use the local `gh` CLI for GitHub operations on the checkout's `origin`. Use `git` for repository operations.
+In a **headless run** the runner verifies the repository and GitHub identity
+before you start. In an **interactive chat**, from the repository root run
+`source .agents/github.sh && require_spacory_github "$PWD"` in the shell you
+use for GitHub commands. If a GitHub command fails, stop and report the
+failure. Send the blocked wrap-up in headless mode.
 
 ## Conventions (all modes that touch or judge code)
 
@@ -227,16 +227,16 @@ without publishing a verdict for it.
 
 ```bash
 gh pr view <PR_NUMBER> --comments        # description, discussion, the "Closes #N" link
-gh pr diff <PR_NUMBER>                    # the actual change
+# Use the local Git diff for the runner's pinned revision.
 gh issue view <ISSUE_NUMBER> --comments   # the issue the PR closes — the original spec
 # Inline (line-level) review comments are NOT shown by `gh pr view --comments`:
 gh api repos/{owner}/{repo}/pulls/<PR_NUMBER>/comments \
   --jq '.[] | "\(.path):\(.line // .original_line) — \(.user.login): \(.body)"'
 ```
 
-Read whatever source files you need for context. You **may** check out the branch
-read-only and run `npm test` / `npx tsc -b` to verify a claim — but you make **no
-commits and push nothing** in this mode.
+Read the source files you need for context. Use existing CI results for routine
+checks when they cover the reviewed revision. You may check out the pinned commit
+and run focused tests to verify a claim. This mode makes no commits or pushes.
 
 When a previous revision and review are supplied, focus on the changes since the
 previous head, its open findings, and regressions introduced by the fix. Compare
@@ -379,11 +379,13 @@ Run the `spacory-verify` gates; they must be green:
 npm run check && npx tsc -b && npm test
 ```
 
-Then push to the **same branch** so the existing PR updates — do **not** open a new
-PR and do **not** merge:
+Push to the PR's head branch on the verified `origin` so the existing PR
+updates. Leave merging the PR to the maintainer.
 
 ```bash
-git push
+pr_branch="$(gh pr view <PR_NUMBER> --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName')" &&
+[ -n "$pr_branch" ] &&
+git push origin "HEAD:refs/heads/$pr_branch"
 ```
 
 Leave a PR comment that **replies to every open point on the thread** (see
@@ -411,10 +413,9 @@ the expected easy path — the merge commit + a green re-verify is the whole job
 
 ### The one rule that defines this mode: merge `main` in — never rewrite history
 
-Bring `main` into the branch with a **merge commit** (`git merge origin/main`) and a
-**plain `git push`**. Do **not** `rebase` and do **not** force-push — the repo
-**squash-merges** PRs, so the extra merge commit never reaches `main` anyway, and a
-force-push is denied by policy and can clobber a human also working the branch.
+Bring `main` into the branch with a merge commit (`git merge origin/main`) and
+push the PR branch to `origin`. Do **not** rebase or force-push. Preserve the
+branch history so maintainers can keep working on the same PR.
 
 ### Step 1 — Check out the branch and merge the latest main
 
@@ -465,11 +466,13 @@ npm run check && npx tsc -b && npm test
 
 If the merge broke a test or the type-check, fix it as part of the reconciliation
 (that *is* resolving the conflict — a semantic conflict the textual merge didn't
-flag), staying within the union of the two sides' scope. Then push to the **same
-branch** with a plain push — no new PR, no force, no merge of the PR itself:
+flag), staying within the union of the two sides' scope. Then push to the PR's
+head branch on the verified `origin`.
 
 ```bash
-git push
+pr_branch="$(gh pr view <PR_NUMBER> --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName')" &&
+[ -n "$pr_branch" ] &&
+git push origin "HEAD:refs/heads/$pr_branch"
 ```
 
 Leave a short PR comment noting what you did and calling out any non-trivial

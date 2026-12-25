@@ -6,6 +6,14 @@ dispatcher checks the result on GitHub and immediately evaluates the next stage
 of the same PR. The webhook wakes the dispatcher for changes outside the local
 runner. The scheduled health check recovers missed deliveries and interrupted runs.
 
+The dispatcher handles GitHub polling, queue selection, label transitions,
+checkpoint recovery, and CI and merge checks in Bash and Node. An idle health
+check, status request, or webhook can finish without a provider process.
+The dispatcher starts a model when it finds eligible implementation, review,
+acceptance, resolution, reconciliation, clarification, or triage work. For a
+review or acceptance run, the runner fetches the PR revision and verifies its
+head before launching the model.
+
 ## Review and handoffs
 
 | Trigger or result | Next step |
@@ -30,9 +38,11 @@ At the merge boundary, a conflicting branch or a branch behind `main` moves to
 `agent:conflict`. Engineer's Reconcile mode merges `main` into the PR branch,
 resolves conflicts, and pushes. That revision goes back through review. Maintainers
 can add `agent:conflict` to request reconciliation earlier. Automerge defaults to
-off. When enabled, it still checks CI and passes the approved head SHA to `gh pr
-merge --match-head-commit`. Enable GitHub's up-to-date branch protection as well
-to enforce freshness for human merges.
+off. When enabled, the dispatcher waits for the `build-and-test` job in the `CI`
+workflow to succeed on the approved head and for the remaining checks to clear.
+It passes the approved head SHA to `gh pr merge --match-head-commit`. Enable
+GitHub's up-to-date branch protection as well to enforce freshness for human
+merges.
 
 Resolve keeps the existing review-round cap. A fresh loop after Clarify,
 Reconcile, acceptance, or blocking resets the cap, as does a linked spec edit.
@@ -67,11 +77,26 @@ review after resolving the clarification yourself.
 
 Install Bash, Git, `gh`, Node/npm, and the configured agent CLI. On Linux, also
 install `flock` from `util-linux`. Run `npm ci` in the checkout so agent worktrees
-can reuse its dependencies. Configure Git fetch/push and authenticate `gh` as the
-account that writes checkpoints and verdicts. Keep the same `gh` account during
-cutover while PRs are in flight so recovery recognizes earlier checkpoints.
+can reuse its dependencies. From the service account, sign in with the local
+`gh` CLI using an account with write access to the checkout's GitHub repository.
+Set `origin` to the same GitHub HTTPS repository for fetch and push. The
+preflight uses that repository and the active saved `gh` login. Set
+`SPACORY_GITHUB_LOGIN` in the local `.agents/.env` to select a saved account
+across scheduled runs even if the CLI's active login changes. The first
+successful preflight checks the checkpoints needed to resume open pipeline PRs
+before recording the GitHub actor ID in the checkout's shared Git directory. On
+upgrade, select the account that owns the current recovery checkpoints. Later runs stop before
+queue recovery if the selected account has a different ID. Set the original saved login to resume that deployment. For an
+intentional account cutover, drain existing orchestration work before starting
+the new deployment. Check the route and existing labels with
+`.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
 the explicitly selected `CODEX_HOME` from the runner environment.
+
+For a fork deployment, open the fork's **Actions** tab and enable workflows so
+CI can run. Verify that `build-and-test` runs for PRs targeting the fork's `main`
+branch before opting in to automerge.
+[GitHub Actions setup for forks](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories)
 
 ### macOS and Linux defaults
 
@@ -99,8 +124,10 @@ same local timezone as the Mac during a cutover.
 .agents/launchd/install.sh status
 ```
 
-The installer loads all three jobs. The daily cycle gets its issue inventory
-through `gh` before launching Product.
+The installer loads all three jobs. Scheduled Product planning runs only when
+`SPACORY_SCHEDULED_PRODUCT_CYCLE=1` is set in `.agents/.env`. To request an
+analytical planning run on demand, use `.agents/dispatch.sh cycle --now`. The
+runner fetches the issue inventory through `gh` before launching Product.
 
 ### Linux with systemd
 
@@ -111,9 +138,11 @@ account and checkout before configuring its credentials.
 ```bash
 sudo useradd --system --create-home --home-dir /home/spacory spacory
 sudo install -d -o spacory /opt/spacory
-sudo -u spacory -H git clone https://github.com/MahyarJ/spacory.git /opt/spacory
+sudo -u spacory -H git clone 'https://github.com/OWNER/REPOSITORY.git' /opt/spacory
 sudo -u spacory -H npm --prefix /opt/spacory ci
 ```
+
+Replace `OWNER/REPOSITORY` with the GitHub repository the runner will use.
 
 Put the provider binaries on the unit's `PATH` or extend it using drop-ins for
 `spacory-agents@.service` and `spacory-agents-webhook.service`. Store
@@ -193,7 +222,8 @@ one dispatcher in flight across the webhook, health check, and Product cycle.
 | `SPACORY_AUTOMERGE` | `0` | Set to `1` to squash-merge once approvals, CI, and branch freshness pass. |
 | `SPACORY_AGENT_RETRIES` | `1` | Additional attempts for a failed runner when its expected result is missing. |
 | `SPACORY_AGENT_RETRY_BACKOFF_SECS` | `20` | Delay between attempts. |
-| `SPACORY_CYCLE_LOCK_WAIT_SECS` | `1800` | Maximum time for the daily cycle to wait for the dispatcher lock. |
+| `SPACORY_SCHEDULED_PRODUCT_CYCLE` | `0` | Set to `1` to run a daily Product planning session. |
+| `SPACORY_CYCLE_LOCK_WAIT_SECS` | `1800` | Maximum time for a Product planning cycle to wait for the dispatcher lock. |
 | `SPACORY_INFLIGHT_STALE_MINS` | `120` | Age at which recovery prunes a leaked temporary Engineer worktree. |
 | `SPACORY_REVIEWER_RESUME` | `0` | Set to `1` to pilot per-PR Engineer reviewer resumption. |
 | `SPACORY_AGENT_USAGE_LOG` | `.agents/logs/usage.jsonl` | Optional absolute path for structured runner usage. |

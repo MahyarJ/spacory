@@ -25,10 +25,16 @@ function mock() {
     fs.writeFileSync(process.env.FIXTURE_STATE, JSON.stringify(state));
   const output = (value) =>
     console.log(typeof value === "object" ? JSON.stringify(value) : value);
+  const login =
+    process.env.GH_TOKEN?.slice("mock-".length) ??
+    process.env.SPACORY_GH_LOGIN ??
+    state.activeLogin ??
+    "fork-maintainer";
+  const actor = login === "fork-maintainer" ? 42 : 73;
   const add = (body) => {
     const comment = {
       id: 100 + state.comments.length,
-      user: { id: 42 },
+      user: { id: actor },
       author_association: "OWNER",
       created_at: new Date(
         Date.UTC(2026, 0, 1, 0, 0, state.comments.length + 1),
@@ -45,10 +51,20 @@ function mock() {
   const arg = (name) => args[args.indexOf(name) + 1];
   if (command === "gh") {
     const [kind, verb, number] = args;
+    if (process.env.GH_REPO !== "example-org/editor-fork")
+      throw new Error("dispatcher did not select the fork from origin");
     if (kind === "auth") return;
     if (kind === "api") {
-      if (verb === "user") output(42);
-      else if (verb === "graphql" && args.includes("--slurp")) {
+      if (verb === "user") {
+        const field = arg("--jq");
+        output(
+          field === ".login"
+            ? login
+            : field === ".id"
+              ? actor
+              : `${login} ${actor}`,
+        );
+      } else if (verb === "graphql" && args.includes("--slurp")) {
         output([
           {
             data: {
@@ -61,6 +77,18 @@ function mock() {
             },
           },
         ]);
+      } else if (verb.includes("/pulls?")) {
+        output([
+          state.exists
+            ? [
+                {
+                  number: 34,
+                  head: { sha: state.head },
+                  labels: state.labels.map((name) => ({ name })),
+                },
+              ]
+            : [],
+        ]);
       } else if (verb.endsWith("/comments"))
         output([
           verb.includes("/pulls/") ? state.inlineComments : state.comments,
@@ -71,7 +99,10 @@ function mock() {
       else if (!verb.endsWith("/timeline")) throw new Error(args.join(" "));
       return;
     }
-    if (kind === "repo") return output("owner/spacory");
+    if (kind === "repo")
+      return output(
+        args.includes("viewerPermission") ? "ADMIN" : "example-org/editor-fork",
+      );
     if (verb === "list") {
       if (kind === "issue") {
         if (state.issueLabels.includes(arg("--label"))) output(12);
@@ -94,7 +125,11 @@ function mock() {
       } else if (fields === "headRefOid") output(state.head);
       else if (fields === "headRefName") output("branch");
       else if (fields === "mergeable") output("MERGEABLE");
-      else if (fields === "statusCheckRollup") output(state.ci ?? "PASS");
+      else if (fields === "headRefOid,statusCheckRollup")
+        output({
+          headRefOid: state.ciHead ?? state.head,
+          statusCheckRollup: state.ciChecks ?? [],
+        });
       else if (fields === "body") output(12);
       else if (fields === "comments")
         output(
@@ -170,12 +205,18 @@ function mock() {
     }
     throw new Error(args.join(" "));
   }
-  if (command === "git" || command === "notify") return;
+  if (command === "git") {
+    if (args[2] === "remote")
+      output("https://github.com/example-org/editor-fork.git");
+    if (args.includes("--git-common-dir")) output(`${process.cwd()}/.git`);
+    return;
+  }
+  if (command === "notify") return;
   if (process.env.SPACORY_WEBHOOK_SECRET)
     throw new Error("Webhook secret leaked into agent environment");
   const [mode, number, context] = args;
   state.calls.push({
-    mode,
+    mode: mode ?? (command === "product" ? "cycle" : undefined),
     number,
     agent: command,
     head: state.head,
@@ -215,8 +256,10 @@ function fixture(t, overrides = {}, options = {}) {
   const bin = path.join(root, "bin");
   mkdirSync(dir);
   mkdirSync(bin);
+  mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(dir, "logs"));
   copyFileSync(path.join(scripts, "engine.sh"), path.join(dir, "engine.sh"));
+  cpSync(path.join(scripts, "bin"), path.join(dir, "bin"), { recursive: true });
   cpSync(path.join(scripts, "providers"), path.join(dir, "providers"), {
     recursive: true,
   });
@@ -227,6 +270,7 @@ function fixture(t, overrides = {}, options = {}) {
     );
   for (const filename of [
     "dispatch.sh",
+    "github.sh",
     "pr-dispatch.sh",
     "pr-state.mjs",
     "usage.mjs",
@@ -244,7 +288,7 @@ function fixture(t, overrides = {}, options = {}) {
   ]) {
     writeFileSync(
       file,
-      `#!/usr/bin/env bash\nexec node '${mockFile}' ${command} "$@"\n`,
+      `#!/usr/bin/env bash\n${command === "gh" ? 'if [ "$1:$2" = auth:token ]; then printf "mock-%s\\n" "$6"; exit; fi\n' : ""}exec node '${mockFile}' ${command} "$@"\n`,
       { mode: 0o755 },
     );
   }
@@ -267,6 +311,25 @@ function fixture(t, overrides = {}, options = {}) {
     merges: [],
     ...overrides,
   });
+  const run = (...args) =>
+    spawnSync("bash", [path.join(dir, "dispatch.sh"), ...args], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        FIXTURE_STATE: file,
+        SPACORY_AGENT_USAGE_LOG: path.join(dir, "logs", "usage.jsonl"),
+        SPACORY_DISPATCH_LOCK: path.join(root, "dispatch.lock"),
+        SPACORY_AGENT_RETRIES: "0",
+        SPACORY_SCHEDULED_PRODUCT_CYCLE: options.scheduledCycle ? "1" : "0",
+        SPACORY_WEBHOOK_SECRET: "fixture-webhook-secret",
+        SPACORY_MAX_ROUNDS: "5",
+        SPACORY_AUTOMERGE: options.automerge ? "1" : "0",
+        SPACORY_REVIEWER_RESUME: options.usage ? "1" : "0",
+      },
+      encoding: "utf8",
+      timeout: 30000,
+    });
   return {
     get,
     set,
@@ -275,25 +338,14 @@ function fixture(t, overrides = {}, options = {}) {
         .trim()
         .split("\n")
         .map(JSON.parse),
+    run,
     dispatch: (...args) => {
-      const run = spawnSync("bash", [path.join(dir, "dispatch.sh"), ...args], {
-        cwd: root,
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
-          FIXTURE_STATE: file,
-          SPACORY_AGENT_USAGE_LOG: path.join(dir, "logs", "usage.jsonl"),
-          SPACORY_DISPATCH_LOCK: path.join(root, "dispatch.lock"),
-          SPACORY_AGENT_RETRIES: "0",
-          SPACORY_WEBHOOK_SECRET: "fixture-webhook-secret",
-          SPACORY_MAX_ROUNDS: "5",
-          SPACORY_AUTOMERGE: options.automerge ? "1" : "0",
-          SPACORY_REVIEWER_RESUME: options.usage ? "1" : "0",
-        },
-        encoding: "utf8",
-        timeout: 30000,
-      });
-      assert.equal(run.status, 0, run.stdout + run.stderr + (run.error ?? ""));
+      const result = run(...args);
+      assert.equal(
+        result.status,
+        0,
+        result.stdout + result.stderr + (result.error ?? ""),
+      );
       return get();
     },
   };
@@ -302,12 +354,31 @@ function fixture(t, overrides = {}, options = {}) {
 const calls = (state) => state.calls.map(({ mode }) => mode);
 const marker = (action, head, requests = [], role) =>
   `<!-- spacory-dispatch ${JSON.stringify({ action, head, requests, role })} -->`;
-const comment = (id, body, user = 42) => ({
+const comment = (
+  id,
+  body,
+  user = 42,
+  association = user === 42 ? "OWNER" : "NONE",
+) => ({
   id,
   user: { id: user },
-  author_association: user === 42 ? "OWNER" : "NONE",
+  author_association: association,
   created_at: `2026-01-01T00:00:${String(id - 99).padStart(2, "0")}.000Z`,
   body,
+});
+
+test("status checks, idle ticks and the default scheduled cycle launch no agents", (t) => {
+  const f = fixture(t, { labels: [], exists: false });
+  assert.deepEqual(calls(f.dispatch("status")), []);
+  assert.deepEqual(calls(f.dispatch("tick")), []);
+  assert.deepEqual(calls(f.dispatch("cycle")), []);
+});
+
+test("Product planning needs a scheduled opt-in or an explicit manual request", (t) => {
+  const scheduled = fixture(t, {}, { scheduledCycle: true });
+  assert.deepEqual(calls(scheduled.dispatch("cycle")), ["cycle"]);
+  const manual = fixture(t);
+  assert.deepEqual(calls(manual.dispatch("cycle", "--now")), ["cycle"]);
 });
 
 // Targeted wakes drive the entire loop without a scheduled scan.
@@ -433,6 +504,159 @@ test("health check recovers a completed review on an orphaned in-flight label", 
   ]);
 });
 
+test("first startup protects existing checkpoints from a different active account", (t) => {
+  const previous = {
+    labels: ["agent:reviewing"],
+    comments: [
+      comment(100, marker("review", sha("a"))),
+      comment(
+        101,
+        `**Engineer review**\n**Head:** ${sha("a")}\n**Verdict:** approve`,
+      ),
+    ],
+  };
+  const f = fixture(t, { ...previous, activeLogin: "another-maintainer" });
+  const changed = f.get();
+  for (const entrypoint of ["tick", "webhook"]) {
+    const run = f.run(entrypoint);
+    assert.equal(run.status, 1, run.stdout);
+    assert.match(
+      run.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(f.get(), changed);
+  }
+  f.set({ ...changed, activeLogin: "fork-maintainer" });
+  assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
+});
+
+for (const earlierHead of [sha("a"), sha("b")]) {
+  const caseName = earlierHead === sha("a") ? "an older head" : "the same head";
+  test(`first startup uses the latest review owner after a superseded checkpoint on ${caseName}`, (t) => {
+    const currentHead = sha("b");
+    const f = fixture(t, {
+      head: currentHead,
+      labels: ["agent:reviewing"],
+      comments: [
+        comment(100, marker("review", earlierHead)),
+        comment(101, marker("review", currentHead), 73, "MEMBER"),
+        comment(
+          102,
+          `**Engineer review**\n**Head:** ${currentHead}\n**Verdict:** approve`,
+          73,
+          "MEMBER",
+        ),
+        comment(103, marker("review", currentHead), 99),
+      ],
+    });
+    const first = f.run("tick");
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(
+      first.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(calls(f.get()), []);
+    f.set({ ...f.get(), activeLogin: "another-maintainer" });
+    assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
+  });
+}
+
+test("first startup can start a fresh review when only the old head has a checkpoint", (t) => {
+  const f = fixture(t, {
+    head: sha("b"),
+    labels: ["agent:review"],
+    comments: [comment(100, marker("review", sha("a")))],
+    activeLogin: "another-maintainer",
+  });
+  assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
+});
+
+for (const kind of ["comment", "inline", "none"]) {
+  const description =
+    kind === "none" ? "no pending request" : `a pending ${kind} request`;
+  test(`first startup checks a completed clarification handoff with ${description}`, (t) => {
+    const pending = comment(
+      102,
+      "Check the follow-up.\n/agent clarify engineer",
+    );
+    const f = fixture(t, {
+      labels: ["agent:review"],
+      comments: [
+        comment(100, "Check the initial request.\n/agent clarify engineer"),
+        comment(101, marker("clarified", sha("a"), ["comment-100"])),
+        ...(kind === "comment" ? [pending] : []),
+      ],
+      inlineComments: kind === "inline" ? [pending] : [],
+      activeLogin: "another-maintainer",
+    });
+
+    if (kind === "none") {
+      assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
+      return;
+    }
+    const before = f.get();
+    const wrongAccount = f.run("tick");
+    assert.equal(wrongAccount.status, 1, wrongAccount.stdout);
+    assert.match(
+      wrongAccount.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(f.get(), before);
+
+    f.set({ ...before, activeLogin: "fork-maintainer" });
+    const recovered = f.dispatch("tick");
+    assert.deepEqual(calls(recovered), ["clarify", "review", "acceptance"]);
+    assert.ok(
+      recovered.calls[0].context.includes(
+        `requests in this run: ${kind}-${pending.id}.`,
+      ),
+    );
+  });
+}
+
+test("first startup protects an interrupted push checkpoint after the PR head moves", (t) => {
+  const f = fixture(t, {
+    head: sha("b"),
+    labels: ["agent:resolving"],
+    comments: [comment(100, marker("resolve", sha("a")))],
+    activeLogin: "another-maintainer",
+  });
+  const first = f.run("tick");
+  assert.equal(first.status, 1, first.stdout);
+  assert.match(
+    first.stderr,
+    /differs from an existing orchestration checkpoint/,
+  );
+  assert.deepEqual(calls(f.get()), []);
+  f.set({ ...f.get(), activeLogin: "fork-maintainer" });
+  assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
+});
+
+test("recovery and webhook startup stop after the deployment account changes", (t) => {
+  const f = fixture(t, {
+    labels: ["agent:reviewing"],
+    comments: [
+      comment(100, marker("review", sha("a"))),
+      comment(
+        101,
+        `**Engineer review**\n**Head:** ${sha("a")}\n**Verdict:** approve`,
+      ),
+    ],
+  });
+  f.dispatch("status");
+  const original = f.get();
+  const changed = { ...original, activeLogin: "another-maintainer" };
+  f.set(changed);
+  for (const entrypoint of ["tick", "webhook"]) {
+    const run = f.run(entrypoint);
+    assert.equal(run.status, 1, run.stdout);
+    assert.match(run.stderr, /account differs from this deployment/);
+    assert.deepEqual(f.get(), changed);
+  }
+  f.set(original);
+  assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
+});
+
 test("health check recognizes a push already made by an interrupted Resolve", (t) => {
   const f = fixture(t, {
     head: sha("b"),
@@ -528,14 +752,43 @@ test("recovery picks up the newest live label after an interrupted label swap", 
   assert.deepEqual(state.labels, ["agent:accepted"]);
 });
 
-test("merge waits for green CI and pins the approved head", (t) => {
-  const f = fixture(t, { ci: "PENDING" }, { automerge: true });
-  const state = f.dispatch("wake", "pr", "34");
-  assert.deepEqual(state.labels, ["agent:accepted"]);
-  assert.deepEqual(state.merges, []);
-  state.ci = "PASS";
-  f.set(state);
-  assert.deepEqual(f.dispatch("wake", "pr", "34").merges, [sha("a")]);
+test("merge requires a successful CI build on the approved head", (t) => {
+  const build = {
+    __typename: "CheckRun",
+    name: "build-and-test",
+    workflowName: "CI",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+  };
+  const preview = { ...build, name: "preview", workflowName: "PR preview" };
+  const pendingBuild = { ...build, status: "IN_PROGRESS", conclusion: null };
+  const f = fixture(t, { ciChecks: [pendingBuild] }, { automerge: true });
+  const accepted = f.dispatch("wake", "pr", "34");
+  assert.deepEqual(accepted.labels, ["agent:accepted"]);
+  assert.deepEqual(accepted.merges, []);
+
+  for (const [description, ciChecks, ciHead] of [
+    ["missing checks", []],
+    ["successful preview only", [preview]],
+    ["build in another workflow", [{ ...build, workflowName: "Other" }]],
+    ["skipped build", [{ ...build, conclusion: "SKIPPED" }]],
+    ["failed additional check", [build, { ...preview, conclusion: "FAILURE" }]],
+    ["checks for another head", [build], sha("b")],
+  ]) {
+    f.set({ ...accepted, ciChecks, ciHead });
+    const waiting = f.dispatch("wake", "pr", "34");
+    assert.deepEqual(waiting.merges, [], description);
+    assert.deepEqual(waiting.labels, ["agent:accepted"], description);
+    assert.deepEqual(waiting.calls, accepted.calls, description);
+  }
+
+  f.set({
+    ...accepted,
+    ciChecks: [build, { ...preview, conclusion: "SKIPPED" }],
+  });
+  const done = f.dispatch("wake", "pr", "34");
+  assert.deepEqual(done.merges, [sha("a")]);
+  assert.deepEqual(done.calls, accepted.calls);
 });
 
 test("a stale base reconciles and requires approvals for the new head", (t) => {

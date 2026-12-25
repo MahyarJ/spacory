@@ -33,6 +33,7 @@ function fixture() {
   const home = path.join(dir, "selected account");
   mkdirSync(bin);
   mkdirSync(home);
+  mkdirSync(path.join(dir, "common-git"));
   // A closed PATH: real Claude, Codex, gh, git, npm and curl cannot be reached.
   for (const name of [
     "cat",
@@ -58,6 +59,70 @@ function fixture() {
 const fs = require('node:fs');
 fs.appendFileSync(process.env.CALLS, JSON.stringify({cli: require('node:path').basename(process.argv[1]), args: process.argv.slice(2), home: process.env.CODEX_HOME, pid: process.pid, ppid: process.ppid}) + '\\n');
 const cli = require('node:path').basename(process.argv[1]);
+const args = process.argv.slice(2);
+if (cli === 'gh') {
+  if (process.env.GH_REPO !== 'example-org/editor-fork' || process.env.GH_HOST !== 'github.com' ||
+      process.env.GITHUB_TOKEN) process.exit(2);
+  const login = process.env.MOCK_GH_ACTIVE ?? 'fork-maintainer';
+  if (args[0] === 'auth' && args[1] === 'token') {
+    if (process.env.GH_TOKEN) process.exit(2);
+    const selected = args.includes('--user') ? args[args.indexOf('--user') + 1] : login;
+    console.log('fixture-' + selected);
+    process.exit(0);
+  }
+  const actor = process.env.GH_TOKEN?.replace(/^fixture-/, '') ?? login;
+  if (args[0] === 'api' && args[1] === 'user') {
+    const verified = process.env.GH_TOKEN ? process.env.MOCK_LOGIN ?? actor : actor;
+    if (args.includes('.login')) console.log(verified);
+    else console.log(verified + ' 42');
+  }
+  if (args[0] === 'api' && args[1].includes('/pulls?')) console.log('[[]]');
+  if (args[0] === 'auth' && args[1] === 'git-credential') {
+    console.log('username=' + actor);
+    console.log('password=fake-password');
+  }
+  if (args[0] === 'repo') console.log(process.env.MOCK_REPO_PERMISSION ?? 'ADMIN');
+  if (args[0] === 'pr') console.log('a'.repeat(40) + ' ' + 'c'.repeat(40));
+  process.exit(0);
+}
+if (cli === 'git') {
+  if (args[2] === 'remote') {
+    const remote = args.includes('--push') ? process.env.MOCK_PUSH_REMOTE : process.env.MOCK_FETCH_REMOTE;
+    console.log(remote ?? 'https://github.com/example-org/editor-fork.git');
+  }
+  if (args[2] === 'rev-parse') {
+    if (args.includes('--git-common-dir')) console.log(require('node:path').join(process.env.TMPDIR, 'common-git'));
+    else console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
+  }
+  if (args[2] === 'worktree' && args[3] === 'add') {
+    const dir = require('node:path').join(args.at(-2), '.agents');
+    fs.mkdirSync(dir, {recursive: true});
+    for (const role of ['engineer', 'product']) {
+      const file = require('node:path').join(dir, 'run-' + role + '.sh');
+      fs.writeFileSync(file, ['#!/bin/bash', 'exec codex stale-runner', ''].join(String.fromCharCode(10)), {mode: 0o755});
+    }
+  }
+  if (args[2] === 'worktree' && args[3] === 'remove') fs.rmSync(args.at(-1), {recursive: true, force: true});
+  process.exit(0);
+}
+if (cli === 'codex' && args[0] === 'mcp') {
+  console.log(process.env.MOCK_MCP_CONFIG ?? '[]');
+  process.exit(0);
+}
+if (cli === 'codex' && args[0] === 'app-server') {
+  const policy = { ...JSON.parse(process.env.MOCK_SHELL_POLICY ?? '{}'), set: {} };
+  const prefix = 'shell_environment_policy.set.';
+  for (const arg of args.filter(argument => argument.startsWith(prefix))) {
+    const equals = arg.indexOf('=');
+    policy.set[arg.slice(prefix.length, equals)] = JSON.parse(arg.slice(equals + 1));
+  }
+  require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+    const request = JSON.parse(line);
+    if (request.method === 'initialize') console.log(JSON.stringify({id: request.id, result: {}}));
+    if (request.method === 'config/read') console.log(JSON.stringify({id: request.id, result: {config: {shell_environment_policy: policy}}}));
+  });
+  return;
+}
 const code = Number((cli === 'claude' || cli === 'codex') ? (process.env.MOCK_EXIT || 0) : 0);
 if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
   process.stdout.write('stdout-before\\n');
@@ -108,7 +173,7 @@ if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
         timeout: 10000,
       },
     );
-  const calls = () =>
+  const rawCalls = () =>
     existsSync(env.CALLS)
       ? readFileSync(env.CALLS, "utf8")
           .trim()
@@ -116,7 +181,11 @@ if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
           .filter(Boolean)
           .map(JSON.parse)
       : [];
-  return { dir, bin, shim, env, run, calls };
+  const calls = () =>
+    rawCalls().filter(
+      (call) => call.cli !== "codex" || call.args[0] === "exec",
+    );
+  return { dir, bin, shim, env, run, calls, rawCalls };
 }
 
 const save = `printf '%s\\0' "$SPACORY_AGENT_RESULT_PROVIDER" "$SPACORY_AGENT_RESULT_MODEL" "$SPACORY_AGENT_RESULT_ROLE" "$SPACORY_AGENT_RESULT_MODE" "$SPACORY_AGENT_RESULT_STATUS" "$SPACORY_AGENT_RESULT_EXIT_CODE" "$SPACORY_AGENT_RESULT_STDOUT" "$SPACORY_AGENT_RESULT_STDERR" > "$RESULT"`;
@@ -147,7 +216,7 @@ function launch(
   };
 }
 
-test("Claude legacy invocation is unchanged, with exact output and raw exit status", () => {
+test("Claude keeps exact output and raw exit status with the MCP restriction", () => {
   const f = fixture();
   const r = launch(f, {
     CLAUDE_MODEL: "sonnet",
@@ -163,6 +232,7 @@ test("Claude legacy invocation is unchanged, with exact output and raw exit stat
     f.shim,
     "--permission-mode",
     "acceptEdits",
+    "--strict-mcp-config",
     "--model",
     "sonnet",
     "--effort",
@@ -190,8 +260,11 @@ test("Claude legacy invocation is unchanged, with exact output and raw exit stat
 test("Claude forwards custom permission modes and leaves model/effort unset by default", () => {
   const f = fixture();
   assert.equal(launch(f, {}, "", "plan").status, 0);
-  assert.deepEqual(f.calls()[0].args.slice(-2), ["--permission-mode", "plan"]);
-  assert.equal(f.calls()[0].args.length, 6);
+  assert.deepEqual(f.calls()[0].args.slice(4), [
+    "--permission-mode",
+    "plan",
+    "--strict-mcp-config",
+  ]);
 });
 
 test("role/mode provider and model overrides resolve independently with legacy fallback", () => {
@@ -280,15 +353,21 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
         "/engineer-agent implement 14\n\ntask with 'quotes'\nnext line",
       ),
     );
-    assert.deepEqual(call.args.slice(2, 7), [
+    assert.deepEqual(call.args.slice(2, 13), [
       "-C",
       root,
       "--skip-git-repo-check",
+      "--disable",
+      "apps",
+      "--disable",
+      "plugins",
+      "-c",
+      "allow_login_shell=false",
       "-m",
       "selected-model",
     ]);
     assert.deepEqual(
-      call.args.slice(7),
+      call.args.slice(13),
       permission === "acceptEdits"
         ? [
             "--sandbox",
@@ -423,16 +502,230 @@ for (const [runner, modes] of [
         .find((c) => c.cli === "claude" || c.cli === "codex");
       assert.equal(call.cli, mode === "review" ? "codex" : "claude");
       assert.ok(call.args[1].includes(`/${runner}-agent ${mode}`));
-      assert.ok(
-        f
-          .calls()
-          .every(
-            (c) => c.cli !== "git" || ["diff", "rev-list"].includes(c.args[0]),
-          ),
-      );
+      const gitCommands = f.calls().filter((c) => c.cli === "git");
+      const fetches = gitCommands.filter((c) => c.args[2] === "fetch");
+      if (mode === "review" || mode === "acceptance") {
+        assert.equal(fetches.length, 1);
+        assert.equal(fetches[0].args.at(-1), "refs/pull/14/head");
+        assert.ok(call.args[1].includes(`**Head:** ${"a".repeat(40)}`));
+        assert.ok(
+          call.args[1].includes(`${"c".repeat(40)}...${"a".repeat(40)}`),
+        );
+        assert.ok(
+          f.calls().findIndex((c) => c.args[2] === "fetch") <
+            f.calls().findIndex((c) => c.cli === call.cli),
+        );
+      } else {
+        assert.deepEqual(fetches, []);
+      }
     });
   }
 }
+
+test("GitHub API and credential helper keep the pinned account after an active login change", () => {
+  const f = fixture();
+  const r = f.run(
+    `require_spacory_github "$PWD"
+export MOCK_GH_ACTIVE=someone-else
+require_spacory_github "$PWD"
+gh api user --jq .login
+gh auth git-credential get
+test -z "\${GH_TOKEN+x}"`,
+    {},
+    [],
+    path.join(root, ".agents/github.sh"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(
+    r.stdout,
+    "fork-maintainer\nusername=fork-maintainer\npassword=fake-password\n",
+  );
+});
+
+test("GitHub preflight supports a fork origin and a deployment-selected account", () => {
+  const f = fixture();
+  const r = f.run(
+    `require_spacory_github "$PWD"
+printf '%s\\n' "$GH_REPO"
+gh api user --jq .login`,
+    {
+      GH_REPO: "upstream/other-repo",
+      MOCK_GH_ACTIVE: "another-account",
+      MOCK_PUSH_REMOTE: "https://github.com/Example-Org/Editor-Fork",
+      SPACORY_GITHUB_LOGIN: "deployment-maintainer",
+    },
+    [],
+    path.join(root, ".agents/github.sh"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "example-org/editor-fork\ndeployment-maintainer\n");
+});
+
+test("Git uses the pinned credential helper after a provider shell rewrites PATH", () => {
+  const f = fixture();
+  const scripts = path.join(f.dir, "reviewer's scripts");
+  cpSync(path.join(root, ".agents/bin"), path.join(scripts, "bin"), {
+    recursive: true,
+  });
+  const auth = path.join(scripts, "github.sh");
+  cpSync(path.join(root, ".agents/github.sh"), auth);
+  cpSync(
+    path.join(root, ".agents/pr-state.mjs"),
+    path.join(scripts, "pr-state.mjs"),
+  );
+  const git = spawnSync("/bin/bash", ["-c", "type -P git"], {
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  assert.equal(git.status, 0, git.stderr);
+  const r = f.run(
+    `require_spacory_github "$PWD"
+export PATH="$2" MOCK_GH_ACTIVE=someone-else
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+cd "$TMPDIR"
+gh api user --jq .login
+printf 'protocol=https\\nhost=github.com\\n\\n' | "$3" credential fill`,
+    {},
+    [f.bin, git.stdout.trim()],
+    auth,
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^someone-else\n/);
+  assert.match(r.stdout, /^username=fork-maintainer$/m);
+});
+
+for (const [role, mode] of [
+  ["engineer", "review"],
+  ["product", "acceptance"],
+]) {
+  test(`${role} isolation keeps the current revision gate with an older runner in the worktree`, () => {
+    const f = fixture();
+    const r = spawnSync(
+      "/bin/bash",
+      [path.join(root, `.agents/run-${role}.sh`), mode, "14"],
+      {
+        cwd: root,
+        env: {
+          ...f.env,
+          SPACORY_AGENT_ISOLATED: "",
+          SPACORY_AGENT_HEAD: "b".repeat(40),
+          SPACORY_AGENT_BASE: "c".repeat(40),
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      },
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /moved before review/);
+    const fetch = f.calls().find((c) => c.args.at(-1) === "refs/pull/14/head");
+    assert.ok(fetch);
+    assert.match(
+      path.relative(f.dir, fetch.args[1]),
+      /^spacory-agent-worktrees\//,
+    );
+    assert.ok(!f.calls().some((c) => c.cli === "codex" || c.cli === "claude"));
+  });
+}
+
+test("Codex disables configured MCP servers, including GitHub aliases", () => {
+  const f = fixture();
+  const r = launch(
+    f,
+    {
+      SPACORY_AGENT_ENGINE: "codex",
+      SPACORY_GH_BIN: path.join(f.bin, "gh"),
+      SPACORY_GH_LOGIN: "fixture-login",
+      GH_HOST: "github.com",
+      GH_REPO: "example-org/editor-fork",
+      GH_CONFIG_DIR: f.env.HOME,
+      SPACORY_GIT_HELPER_CONFIG: "fixture-helper",
+      GIT_CONFIG_PARAMETERS: "unrelated-git-config",
+      MOCK_SHELL_POLICY: JSON.stringify({ include_only: ["*"] }),
+      MOCK_MCP_CONFIG: JSON.stringify([
+        { name: "github", enabled: true },
+        { name: "other-name", enabled: true },
+        { name: "already-disabled", enabled: false },
+      ]),
+    },
+    "configure_agent engineer implement",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    f.rawCalls().map((call) => call.args[0]),
+    ["mcp", "app-server", "exec"],
+  );
+  assert.ok(f.calls()[0].args.includes("mcp_servers.github.enabled=false"));
+  assert.ok(f.calls()[0].args.includes("mcp_servers.other-name.enabled=false"));
+  const config = f.calls()[0].args;
+  for (const [key, value] of Object.entries({
+    PATH: f.bin,
+    SPACORY_GH_BIN: path.join(f.bin, "gh"),
+    SPACORY_GH_LOGIN: "fixture-login",
+    GH_HOST: "github.com",
+    GH_REPO: "example-org/editor-fork",
+    GH_CONFIG_DIR: f.env.HOME,
+    GIT_CONFIG_PARAMETERS: "fixture-helper",
+  })) {
+    assert.ok(
+      config.includes(
+        `shell_environment_policy.set.${key}=${JSON.stringify(value)}`,
+      ),
+    );
+  }
+  assert.ok(
+    config.includes("shell_environment_policy.experimental_use_profile=false"),
+  );
+  assert.ok(
+    config.every((argument) => !argument.includes("unrelated-git-config")),
+  );
+});
+
+for (const [label, policy] of [
+  ["legacy include-only policy", { include_only: ["PATH", "HOME"] }],
+  ["named include filters", { filters: { PATH: "include", HOME: "include" } }],
+]) {
+  test(`Codex rejects a ${label} that removes its GitHub route before inference`, () => {
+    const f = fixture();
+    const r = launch(
+      f,
+      {
+        SPACORY_AGENT_ENGINE: "codex",
+        SPACORY_GH_BIN: path.join(f.bin, "gh"),
+        SPACORY_GH_LOGIN: "fixture-login",
+        GH_HOST: "github.com",
+        GH_REPO: "example-org/editor-fork",
+        SPACORY_GIT_HELPER_CONFIG: "fixture-helper",
+        MOCK_SHELL_POLICY: JSON.stringify(policy),
+      },
+      "configure_agent engineer implement",
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.result[4], "configuration_error");
+    assert.match(r.stderr, /required routing variable/);
+    assert.deepEqual(
+      f.rawCalls().map((call) => call.args[0]),
+      ["mcp", "app-server"],
+    );
+  });
+}
+
+test("Codex stops before inference when MCP configuration cannot be listed", () => {
+  const f = fixture();
+  const r = launch(
+    f,
+    {
+      SPACORY_AGENT_ENGINE: "codex",
+      MOCK_MCP_CONFIG: "invalid JSON",
+    },
+    "configure_agent engineer implement",
+  );
+  assert.equal(r.status, 1);
+  assert.equal(r.result[4], "configuration_error");
+  assert.deepEqual(
+    f.rawCalls().map((call) => call.args[0]),
+    ["mcp"],
+  );
+});
 
 test("runner preflight errors precede GitHub/worktree operations", () => {
   const f = fixture();
@@ -449,6 +742,47 @@ test("runner preflight errors precede GitHub/worktree operations", () => {
   assert.equal(r.status, 1);
   assert.deepEqual(f.calls(), []);
 });
+
+for (const [overrides, error] of [
+  [
+    { MOCK_LOGIN: "other-account" },
+    /could not verify the selected GitHub CLI login/,
+  ],
+  [{ MOCK_REPO_PERMISSION: "READ" }, /needs write access/],
+  [
+    { MOCK_PUSH_REMOTE: "https://github.com/other/spacory.git" },
+    /origin fetch and push/,
+  ],
+  [
+    { SPACORY_GH_REPO: "different-org/different-fork" },
+    /origin changed during the orchestration run/,
+  ],
+  [{ SPACORY_AGENT_HEAD: "b".repeat(40) }, /moved before review/],
+]) {
+  test(`review runner stops before the provider when it detects ${error.source}`, () => {
+    const f = fixture();
+    const r = spawnSync(
+      "/bin/bash",
+      [path.join(root, ".agents/run-engineer.sh"), "review", "14"],
+      {
+        cwd: root,
+        env: {
+          ...f.env,
+          GH_REPO: "other/spacory",
+          GH_HOST: "example.com",
+          GH_TOKEN: "ignored",
+          GITHUB_TOKEN: "ignored",
+          ...overrides,
+        },
+        encoding: "utf8",
+        timeout: 10000,
+      },
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, error);
+    assert.ok(!f.calls().some((c) => c.cli === "claude" || c.cli === "codex"));
+  });
+}
 
 test("installer requires an explicit account; link/copy installation is isolated and repeatable", () => {
   const f = fixture();
@@ -1028,6 +1362,7 @@ for (const provider of ["claude", "codex"]) {
         SPACORY_AGENT_USAGE_LOG: usage,
         SPACORY_AGENT_PR: "14",
         SPACORY_AGENT_RESUME_ID: session,
+        MOCK_MCP_CONFIG: '[{"name":"github","enabled":true}]',
         MOCK_STDOUT: events.map((event) => JSON.stringify(event)).join("\n"),
       },
       "configure_agent reviewer review",
@@ -1039,7 +1374,7 @@ for (const provider of ["claude", "codex"]) {
     assert.ok(
       invocation.includes(provider === "claude" ? "stream-json" : "--json"),
     );
-    if (provider === "codex")
+    if (provider === "codex") {
       assert.deepEqual(invocation.slice(0, 5), [
         "exec",
         "--sandbox",
@@ -1047,6 +1382,9 @@ for (const provider of ["claude", "codex"]) {
         "resume",
         session,
       ]);
+      assert.ok(invocation.includes("mcp_servers.github.enabled=false"));
+      assert.ok(invocation.includes("allow_login_shell=false"));
+    }
     const row = JSON.parse(readFileSync(usage, "utf8"));
     assert.deepEqual(
       [
