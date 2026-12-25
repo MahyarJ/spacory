@@ -125,7 +125,11 @@ function mock() {
       } else if (fields === "headRefOid") output(state.head);
       else if (fields === "headRefName") output("branch");
       else if (fields === "mergeable") output("MERGEABLE");
-      else if (fields === "statusCheckRollup") output(state.ci ?? "PASS");
+      else if (fields === "headRefOid,statusCheckRollup")
+        output({
+          headRefOid: state.ciHead ?? state.head,
+          statusCheckRollup: state.ciChecks ?? [],
+        });
       else if (fields === "body") output(12);
       else if (fields === "comments")
         output(
@@ -748,14 +752,43 @@ test("recovery picks up the newest live label after an interrupted label swap", 
   assert.deepEqual(state.labels, ["agent:accepted"]);
 });
 
-test("merge waits for green CI and pins the approved head", (t) => {
-  const f = fixture(t, { ci: "PENDING" }, { automerge: true });
-  const state = f.dispatch("wake", "pr", "34");
-  assert.deepEqual(state.labels, ["agent:accepted"]);
-  assert.deepEqual(state.merges, []);
-  state.ci = "PASS";
-  f.set(state);
-  assert.deepEqual(f.dispatch("wake", "pr", "34").merges, [sha("a")]);
+test("merge requires a successful CI build on the approved head", (t) => {
+  const build = {
+    __typename: "CheckRun",
+    name: "build-and-test",
+    workflowName: "CI",
+    status: "COMPLETED",
+    conclusion: "SUCCESS",
+  };
+  const preview = { ...build, name: "preview", workflowName: "PR preview" };
+  const pendingBuild = { ...build, status: "IN_PROGRESS", conclusion: null };
+  const f = fixture(t, { ciChecks: [pendingBuild] }, { automerge: true });
+  const accepted = f.dispatch("wake", "pr", "34");
+  assert.deepEqual(accepted.labels, ["agent:accepted"]);
+  assert.deepEqual(accepted.merges, []);
+
+  for (const [description, ciChecks, ciHead] of [
+    ["missing checks", []],
+    ["successful preview only", [preview]],
+    ["build in another workflow", [{ ...build, workflowName: "Other" }]],
+    ["skipped build", [{ ...build, conclusion: "SKIPPED" }]],
+    ["failed additional check", [build, { ...preview, conclusion: "FAILURE" }]],
+    ["checks for another head", [build], sha("b")],
+  ]) {
+    f.set({ ...accepted, ciChecks, ciHead });
+    const waiting = f.dispatch("wake", "pr", "34");
+    assert.deepEqual(waiting.merges, [], description);
+    assert.deepEqual(waiting.labels, ["agent:accepted"], description);
+    assert.deepEqual(waiting.calls, accepted.calls, description);
+  }
+
+  f.set({
+    ...accepted,
+    ciChecks: [build, { ...preview, conclusion: "SKIPPED" }],
+  });
+  const done = f.dispatch("wake", "pr", "34");
+  assert.deepEqual(done.merges, [sha("a")]);
+  assert.deepEqual(done.calls, accepted.calls);
 });
 
 test("a stale base reconciles and requires approvals for the new head", (t) => {

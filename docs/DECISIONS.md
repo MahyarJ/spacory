@@ -160,6 +160,12 @@ comes from the orchestration checkout even when its workspace is pinned to
 Product planning requires opt-in because it requests strategic analysis even
 when the execution queue is empty.
 
+Opt-in automerge requires a successful `build-and-test` run from the `CI`
+workflow in the check rollup for the approved PR head. A fork with Actions
+disabled, or a PR with only a preview result, stays accepted while the dispatcher
+waits for the build. Reading the head and rollup together ties the CI decision to
+the same SHA used for the merge request.
+
 ## Share canonical agent contracts through small Claude/Codex adapters
 
 **Decision.** Extend PR #108's Bash execution adapter instead of rewriting the

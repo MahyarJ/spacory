@@ -38,9 +38,11 @@ At the merge boundary, a conflicting branch or a branch behind `main` moves to
 `agent:conflict`. Engineer's Reconcile mode merges `main` into the PR branch,
 resolves conflicts, and pushes. That revision goes back through review. Maintainers
 can add `agent:conflict` to request reconciliation earlier. Automerge defaults to
-off. When enabled, it still checks CI and passes the approved head SHA to `gh pr
-merge --match-head-commit`. Enable GitHub's up-to-date branch protection as well
-to enforce freshness for human merges.
+off. When enabled, the dispatcher waits for the `build-and-test` job in the `CI`
+workflow to succeed on the approved head and for the remaining checks to clear.
+It passes the approved head SHA to `gh pr merge --match-head-commit`. Enable
+GitHub's up-to-date branch protection as well to enforce freshness for human
+merges.
 
 Resolve keeps the existing review-round cap. A fresh loop after Clarify,
 Reconcile, acceptance, or blocking resets the cap, as does a linked spec edit.
@@ -90,6 +92,11 @@ the new deployment. Check the route and existing labels with
 `.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
 the explicitly selected `CODEX_HOME` from the runner environment.
+
+For a fork deployment, open the fork's **Actions** tab and enable workflows so
+CI can run. Verify that `build-and-test` runs for PRs targeting the fork's `main`
+branch before opting in to automerge.
+[GitHub Actions setup for forks](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflows-in-forked-repositories)
 
 ### macOS and Linux defaults
 

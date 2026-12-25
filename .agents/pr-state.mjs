@@ -425,10 +425,42 @@ function checkExistingActor(actor) {
   }
 }
 
+function ciGreen(number, approvedHead) {
+  const { headRefOid, statusCheckRollup } = JSON.parse(
+    gh("pr", "view", number, "--json", "headRefOid,statusCheckRollup"),
+  );
+  if (headRefOid !== approvedHead || !Array.isArray(statusCheckRollup))
+    return false;
+
+  const checks = statusCheckRollup.filter(
+    (check) =>
+      check.__typename === "CheckRun" || check.__typename === "StatusContext",
+  );
+  const builds = checks.filter(
+    (check) =>
+      check.__typename === "CheckRun" &&
+      check.workflowName === "CI" &&
+      check.name === "build-and-test",
+  );
+  const passing = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+  return (
+    builds.length > 0 &&
+    builds.every(
+      (build) => build.status === "COMPLETED" && build.conclusion === "SUCCESS",
+    ) &&
+    checks.every((check) => passing.has(check.conclusion ?? check.state))
+  );
+}
+
 function main([command, number, action, head, requests = "", role]) {
   if (!/^[1-9][0-9]*$/.test(number)) throw new Error("Invalid GitHub number");
   if (command === "check-actor") {
     checkExistingActor(number);
+    return;
+  }
+  if (command === "ci-green") {
+    if (!sha.test(action)) throw new Error("Invalid approved PR head");
+    process.exitCode = ciGreen(number, action) ? 0 : 1;
     return;
   }
   if (command === "record") {
@@ -450,7 +482,8 @@ function main([command, number, action, head, requests = "", role]) {
     );
     return;
   }
-  if (command !== "read") throw new Error("Expected read or record");
+  if (command !== "read")
+    throw new Error("Expected read, record, check-actor, or ci-green");
   const pr = JSON.parse(
     gh(
       "pr",

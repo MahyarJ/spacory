@@ -248,17 +248,6 @@ pr_behind_main() {  # $1=pr
   [ "${behind:-0}" -gt 0 ]
 }
 
-ci_green() {  # $1=pr → 0 if all required checks passed (or none exist)
-  local state
-  state="$(gh pr view "$1" --json statusCheckRollup \
-    --jq '[.statusCheckRollup[]? | select(.__typename=="CheckRun" or .__typename=="StatusContext")]
-          | (if length==0 then "NONE"
-             elif any(.conclusion=="FAILURE" or .conclusion=="CANCELLED" or .conclusion=="TIMED_OUT" or .state=="FAILURE" or .state=="ERROR") then "FAIL"
-             elif all((.conclusion // .state) as $c | ($c=="SUCCESS" or $c=="NEUTRAL" or $c=="SKIPPED")) then "PASS"
-             else "PENDING" end)' 2>/dev/null)"
-  [ "$state" = "PASS" ] || [ "$state" = "NONE" ]
-}
-
 # find an open PR that closes issue #N (matches the engineer's "Closes #N" body,
 # or a branch name ending in the issue number).
 pr_for_issue() {  # $1=issue number
@@ -381,7 +370,7 @@ maybe_merge() {  # $1=pr — only if the human opted in AND CI is green
     [ "$announce" -ne 1 ] || notify "✅ Spacory agents: PR #$pr accepted — ready for you to merge."
     return
   fi
-  if ci_green "$pr"; then
+  if node "$SCRIPT_DIR/pr-state.mjs" ci-green "$pr" "$head"; then
     log "→ automerge PR #$pr (SPACORY_AUTOMERGE=1, CI green)"
     if gh pr merge "$pr" --match-head-commit "$head" --squash --delete-branch >/dev/null 2>&1; then
       log "✓ merged PR #$pr"
