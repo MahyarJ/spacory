@@ -49,9 +49,17 @@ function mock() {
       throw new Error("dispatcher did not select the fork from origin");
     if (kind === "auth") return;
     if (kind === "api") {
-      if (verb === "user")
-        output(arg("--jq") === ".login" ? "fork-maintainer" : 42);
-      else if (verb === "graphql" && args.includes("--slurp")) {
+      if (verb === "user") {
+        const login =
+          process.env.GH_TOKEN?.slice("mock-".length) ??
+          state.activeLogin ??
+          "fork-maintainer";
+        const id = login === "fork-maintainer" ? 42 : 73;
+        const field = arg("--jq");
+        output(
+          field === ".login" ? login : field === ".id" ? id : `${login} ${id}`,
+        );
+      } else if (verb === "graphql" && args.includes("--slurp")) {
         output([
           {
             data: {
@@ -179,6 +187,7 @@ function mock() {
   if (command === "git") {
     if (args[2] === "remote")
       output("https://github.com/example-org/editor-fork.git");
+    if (args.includes("--git-common-dir")) output(`${process.cwd()}/.git`);
     return;
   }
   if (command === "notify") return;
@@ -226,6 +235,7 @@ function fixture(t, overrides = {}, options = {}) {
   const bin = path.join(root, "bin");
   mkdirSync(dir);
   mkdirSync(bin);
+  mkdirSync(path.join(root, ".git"));
   mkdirSync(path.join(dir, "logs"));
   copyFileSync(path.join(scripts, "engine.sh"), path.join(dir, "engine.sh"));
   cpSync(path.join(scripts, "bin"), path.join(dir, "bin"), { recursive: true });
@@ -257,7 +267,7 @@ function fixture(t, overrides = {}, options = {}) {
   ]) {
     writeFileSync(
       file,
-      `#!/usr/bin/env bash\n${command === "gh" ? 'if [ "$1:$2" = auth:token ]; then printf "%s\\n" mock-credential; exit; fi\n' : ""}exec node '${mockFile}' ${command} "$@"\n`,
+      `#!/usr/bin/env bash\n${command === "gh" ? 'if [ "$1:$2" = auth:token ]; then printf "mock-%s\\n" "$6"; exit; fi\n' : ""}exec node '${mockFile}' ${command} "$@"\n`,
       { mode: 0o755 },
     );
   }
@@ -280,6 +290,25 @@ function fixture(t, overrides = {}, options = {}) {
     merges: [],
     ...overrides,
   });
+  const run = (...args) =>
+    spawnSync("bash", [path.join(dir, "dispatch.sh"), ...args], {
+      cwd: root,
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        FIXTURE_STATE: file,
+        SPACORY_AGENT_USAGE_LOG: path.join(dir, "logs", "usage.jsonl"),
+        SPACORY_DISPATCH_LOCK: path.join(root, "dispatch.lock"),
+        SPACORY_AGENT_RETRIES: "0",
+        SPACORY_SCHEDULED_PRODUCT_CYCLE: options.scheduledCycle ? "1" : "0",
+        SPACORY_WEBHOOK_SECRET: "fixture-webhook-secret",
+        SPACORY_MAX_ROUNDS: "5",
+        SPACORY_AUTOMERGE: options.automerge ? "1" : "0",
+        SPACORY_REVIEWER_RESUME: options.usage ? "1" : "0",
+      },
+      encoding: "utf8",
+      timeout: 30000,
+    });
   return {
     get,
     set,
@@ -288,26 +317,14 @@ function fixture(t, overrides = {}, options = {}) {
         .trim()
         .split("\n")
         .map(JSON.parse),
+    run,
     dispatch: (...args) => {
-      const run = spawnSync("bash", [path.join(dir, "dispatch.sh"), ...args], {
-        cwd: root,
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
-          FIXTURE_STATE: file,
-          SPACORY_AGENT_USAGE_LOG: path.join(dir, "logs", "usage.jsonl"),
-          SPACORY_DISPATCH_LOCK: path.join(root, "dispatch.lock"),
-          SPACORY_AGENT_RETRIES: "0",
-          SPACORY_SCHEDULED_PRODUCT_CYCLE: options.scheduledCycle ? "1" : "0",
-          SPACORY_WEBHOOK_SECRET: "fixture-webhook-secret",
-          SPACORY_MAX_ROUNDS: "5",
-          SPACORY_AUTOMERGE: options.automerge ? "1" : "0",
-          SPACORY_REVIEWER_RESUME: options.usage ? "1" : "0",
-        },
-        encoding: "utf8",
-        timeout: 30000,
-      });
-      assert.equal(run.status, 0, run.stdout + run.stderr + (run.error ?? ""));
+      const result = run(...args);
+      assert.equal(
+        result.status,
+        0,
+        result.stdout + result.stderr + (result.error ?? ""),
+      );
       return get();
     },
   };
@@ -459,6 +476,31 @@ test("health check recovers a completed review on an orphaned in-flight label", 
     "review",
     "acceptance",
   ]);
+});
+
+test("recovery and webhook startup stop after the deployment account changes", (t) => {
+  const f = fixture(t, {
+    labels: ["agent:reviewing"],
+    comments: [
+      comment(100, marker("review", sha("a"))),
+      comment(
+        101,
+        `**Engineer review**\n**Head:** ${sha("a")}\n**Verdict:** approve`,
+      ),
+    ],
+  });
+  f.dispatch("status");
+  const original = f.get();
+  const changed = { ...original, activeLogin: "another-maintainer" };
+  f.set(changed);
+  for (const entrypoint of ["tick", "webhook"]) {
+    const run = f.run(entrypoint);
+    assert.equal(run.status, 1, run.stdout);
+    assert.match(run.stderr, /account differs from this deployment/);
+    assert.deepEqual(f.get(), changed);
+  }
+  f.set(original);
+  assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
 });
 
 test("health check recognizes a push already made by an interrupted Resolve", (t) => {

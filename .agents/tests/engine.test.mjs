@@ -33,6 +33,7 @@ function fixture() {
   const home = path.join(dir, "selected account");
   mkdirSync(bin);
   mkdirSync(home);
+  mkdirSync(path.join(dir, "common-git"));
   // A closed PATH: real Claude, Codex, gh, git, npm and curl cannot be reached.
   for (const name of [
     "cat",
@@ -70,8 +71,11 @@ if (cli === 'gh') {
     process.exit(0);
   }
   const actor = process.env.GH_TOKEN?.replace(/^fixture-/, '') ?? login;
-  if (args[0] === 'api' && args[1] === 'user')
-    console.log(process.env.GH_TOKEN ? process.env.MOCK_LOGIN ?? actor : actor);
+  if (args[0] === 'api' && args[1] === 'user') {
+    const verified = process.env.GH_TOKEN ? process.env.MOCK_LOGIN ?? actor : actor;
+    if (args.includes('.login')) console.log(verified);
+    else console.log(verified + ' 42');
+  }
   if (args[0] === 'auth' && args[1] === 'git-credential') {
     console.log('username=' + actor);
     console.log('password=fake-password');
@@ -85,7 +89,10 @@ if (cli === 'git') {
     const remote = args.includes('--push') ? process.env.MOCK_PUSH_REMOTE : process.env.MOCK_FETCH_REMOTE;
     console.log(remote ?? 'https://github.com/example-org/editor-fork.git');
   }
-  if (args[2] === 'rev-parse') console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
+  if (args[2] === 'rev-parse') {
+    if (args.includes('--git-common-dir')) console.log(require('node:path').join(process.env.TMPDIR, 'common-git'));
+    else console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
+  }
   if (args[2] === 'worktree' && args[3] === 'add') {
     const dir = require('node:path').join(args.at(-2), '.agents');
     fs.mkdirSync(dir, {recursive: true});
@@ -606,6 +613,12 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
     {
       SPACORY_AGENT_ENGINE: "codex",
       SPACORY_GH_BIN: path.join(f.bin, "gh"),
+      SPACORY_GH_LOGIN: "fixture-login",
+      GH_HOST: "github.com",
+      GH_REPO: "example-org/editor-fork",
+      GH_CONFIG_DIR: f.env.HOME,
+      SPACORY_GIT_HELPER_CONFIG: "fixture-helper",
+      GIT_CONFIG_PARAMETERS: "unrelated-git-config",
       MOCK_MCP_CONFIG: JSON.stringify([
         { name: "github", enabled: true },
         { name: "other-name", enabled: true },
@@ -621,12 +634,27 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
   );
   assert.ok(f.calls()[0].args.includes("mcp_servers.github.enabled=false"));
   assert.ok(f.calls()[0].args.includes("mcp_servers.other-name.enabled=false"));
-  assert.ok(
-    f
-      .calls()[0]
-      .args.includes(
-        `shell_environment_policy.set.PATH=${JSON.stringify(f.bin)}`,
+  const config = f.calls()[0].args;
+  for (const [key, value] of Object.entries({
+    PATH: f.bin,
+    SPACORY_GH_BIN: path.join(f.bin, "gh"),
+    SPACORY_GH_LOGIN: "fixture-login",
+    GH_HOST: "github.com",
+    GH_REPO: "example-org/editor-fork",
+    GH_CONFIG_DIR: f.env.HOME,
+    GIT_CONFIG_PARAMETERS: "fixture-helper",
+  })) {
+    assert.ok(
+      config.includes(
+        `shell_environment_policy.set.${key}=${JSON.stringify(value)}`,
       ),
+    );
+  }
+  assert.ok(
+    config.includes("shell_environment_policy.experimental_use_profile=false"),
+  );
+  assert.ok(
+    config.every((argument) => !argument.includes("unrelated-git-config")),
   );
 });
 

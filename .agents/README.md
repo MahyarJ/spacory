@@ -405,6 +405,8 @@ it addresses the PR's comments and pushes to the branch.
 > checkout's GitHub HTTPS `origin`, including on forks. The runner verifies the
 > active saved login and its write access, or selects the saved account named
 > by `SPACORY_GITHUB_LOGIN` if set. Git and `gh` keep that account for the run.
+> The checkout records its numeric actor ID and rejects an account change
+> on restart before recovering queued work.
 > Use `.agents/dispatch.sh status` to check the route and queue without a model.
 
 ## The memory model

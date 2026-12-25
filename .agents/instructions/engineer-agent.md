@@ -379,11 +379,13 @@ Run the `spacory-verify` gates; they must be green:
 npm run check && npx tsc -b && npm test
 ```
 
-Then push to the **same branch** so the existing PR updates — do **not** open a new
-PR and do **not** merge:
+Push to the PR's head branch on the verified `origin` so the existing PR
+updates. Leave merging the PR to the maintainer.
 
 ```bash
-git push
+pr_branch="$(gh pr view <PR_NUMBER> --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName')" &&
+[ -n "$pr_branch" ] &&
+git push origin "HEAD:refs/heads/$pr_branch"
 ```
 
 Leave a PR comment that **replies to every open point on the thread** (see
@@ -411,10 +413,9 @@ the expected easy path — the merge commit + a green re-verify is the whole job
 
 ### The one rule that defines this mode: merge `main` in — never rewrite history
 
-Bring `main` into the branch with a **merge commit** (`git merge origin/main`) and a
-**plain `git push`**. Do **not** `rebase` and do **not** force-push — the repo
-**squash-merges** PRs, so the extra merge commit never reaches `main` anyway, and a
-force-push is denied by policy and can clobber a human also working the branch.
+Bring `main` into the branch with a merge commit (`git merge origin/main`) and
+push the PR branch to `origin`. Do **not** rebase or force-push. Preserve the
+branch history so maintainers can keep working on the same PR.
 
 ### Step 1 — Check out the branch and merge the latest main
 
@@ -465,11 +466,13 @@ npm run check && npx tsc -b && npm test
 
 If the merge broke a test or the type-check, fix it as part of the reconciliation
 (that *is* resolving the conflict — a semantic conflict the textual merge didn't
-flag), staying within the union of the two sides' scope. Then push to the **same
-branch** with a plain push — no new PR, no force, no merge of the PR itself:
+flag), staying within the union of the two sides' scope. Then push to the PR's
+head branch on the verified `origin`.
 
 ```bash
-git push
+pr_branch="$(gh pr view <PR_NUMBER> --json headRefName,isCrossRepository --jq 'select(.isCrossRepository | not) | .headRefName')" &&
+[ -n "$pr_branch" ] &&
+git push origin "HEAD:refs/heads/$pr_branch"
 ```
 
 Leave a short PR comment noting what you did and calling out any non-trivial

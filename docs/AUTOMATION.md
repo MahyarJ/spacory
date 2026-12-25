@@ -80,8 +80,13 @@ can reuse its dependencies. From the service account, sign in with the local
 Set `origin` to the same GitHub HTTPS repository for fetch and push. The
 preflight uses that repository and the active saved `gh` login. Set
 `SPACORY_GITHUB_LOGIN` in the local `.agents/.env` to select a saved account
-across scheduled runs even if the CLI's active login changes. Check the route and
-existing labels with `.agents/dispatch.sh status` before enabling jobs.
+across scheduled runs even if the CLI's active login changes. The first
+successful preflight records the GitHub actor ID in the checkout's shared Git
+directory. Later runs stop before queue recovery if the selected account has a
+different ID. Set the original saved login to resume that deployment. For an
+intentional account cutover, drain existing orchestration work before starting
+the new deployment. Check the route and existing labels with
+`.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
 the explicitly selected `CODEX_HOME` from the runner environment.
 

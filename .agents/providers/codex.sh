@@ -72,13 +72,26 @@ _launch_codex() {
   while IFS= read -r name; do
     [ -z "$name" ] || args+=( -c "mcp_servers.$name.enabled=false" )
   done <<<"$servers"
-  # Keep the preflighted gh shim first in tool shells even when a login
-  # profile or the account's Codex shell environment would change PATH.
   args+=( -c allow_login_shell=false )
   if [ -n "${SPACORY_GH_BIN:-}" ]; then
-    local shell_path
-    shell_path="$(node -p 'JSON.stringify(process.env.PATH)')" || return 1
-    args+=( -c "shell_environment_policy.set.PATH=$shell_path" )
+    # Carry the verified route through restricted inheritance. Inject only the
+    # runner's Git helper config so unrelated Git overrides stay out of CLI args.
+    local shell_settings setting
+    shell_settings="$(GIT_CONFIG_PARAMETERS="$SPACORY_GIT_HELPER_CONFIG" node -e '
+      const route = [
+        "PATH", "HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR",
+        "GH_HOST", "GH_REPO", "GH_PROMPT_DISABLED", "SPACORY_GH_BIN", "SPACORY_GH_LOGIN",
+        "GIT_CONFIG_PARAMETERS", "GIT_TERMINAL_PROMPT", "GIT_ASKPASS",
+      ];
+      for (const key of route) {
+        const value = process.env[key];
+        if (value !== undefined) console.log(key + "=" + JSON.stringify(value));
+      }
+    ')" || return 1
+    args+=( -c shell_environment_policy.experimental_use_profile=false )
+    while IFS= read -r setting; do
+      args+=( -c "shell_environment_policy.set.$setting" )
+    done <<<"$shell_settings"
   fi
   [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
   [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )

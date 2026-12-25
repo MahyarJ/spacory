@@ -9,8 +9,34 @@ spacory_github_repo() {
   printf '%s\n' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]'
 }
 
+# Worktrees and independent dispatcher launches share the checkout's Git
+# directory. Publish a complete record atomically so concurrent first starts
+# cannot choose different actors.
+bind_spacory_github_actor() {
+  local repo_root="$1" repo="$2" actor="$3" common_dir state temp saved_actor
+  common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)" || return 1
+  [ -d "$common_dir" ] || return 1
+  state="$common_dir/spacory-orchestration/$repo.actor"
+  if [ ! -f "$state" ]; then
+    mkdir -p "${state%/*}" || return 1
+    temp="$(mktemp "${state%/*}/.actor.XXXXXX")" || return 1
+    if printf '%s\n' "$actor" >"$temp"; then
+      ln "$temp" "$state" 2>/dev/null || true
+    fi
+    rm -f "$temp" || return 1
+  fi
+  if ! saved_actor="$(cat "$state" 2>/dev/null)"; then
+    echo "error: could not read the orchestration GitHub account record" >&2
+    return 1
+  fi
+  if [ "$actor" != "$saved_actor" ]; then
+    echo "error: GitHub account differs from this deployment. Select its original saved login with SPACORY_GITHUB_LOGIN." >&2
+    return 1
+  fi
+}
+
 require_spacory_github() {
-  local repo_root="$1" fetch_url push_url repo login verified permission
+  local repo_root="$1" fetch_url push_url repo login identity verified actor permission
   local shim_dir shim gh_bin git_helper quote_escape
   export GH_HOST=github.com GH_PROMPT_DISABLED=1
   unset GH_TOKEN GITHUB_TOKEN
@@ -49,8 +75,9 @@ require_spacory_github() {
       return 1
     fi
   fi
-  if ! verified="$(SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" "$shim" api user --jq .login)" ||
-     [ "$verified" != "$login" ]; then
+  identity="$(SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" "$shim" api user --jq '.login + " " + (.id | tostring)')" || return 1
+  read -r verified actor <<<"$identity"
+  if [ "$verified" != "$login" ] || ! [[ "$actor" =~ ^[1-9][0-9]*$ ]]; then
     echo "error: could not verify the selected GitHub CLI login" >&2
     return 1
   fi
@@ -59,6 +86,7 @@ require_spacory_github() {
     WRITE|MAINTAIN|ADMIN) ;;
     *) echo "error: the selected GitHub account needs write access to origin" >&2; return 1 ;;
   esac
+  bind_spacory_github_actor "$repo_root" "$repo" "$actor" || return 1
   export SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" SPACORY_GH_REPO="$repo"
   case "$PATH:" in "$shim_dir:"*) ;; *) export PATH="$shim_dir:$PATH" ;; esac
 
@@ -66,7 +94,8 @@ require_spacory_github() {
   # Quote once for the helper's shell and again for Git's config parameters.
   quote_escape="'\\''"
   git_helper="!'${shim//\'/$quote_escape}' auth git-credential"
-  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }'credential.https://github.com.helper'='' 'credential.https://github.com.helper'='${git_helper//\'/$quote_escape}'"
+  export SPACORY_GIT_HELPER_CONFIG="'credential.https://github.com.helper'='' 'credential.https://github.com.helper'='${git_helper//\'/$quote_escape}'"
+  export GIT_CONFIG_PARAMETERS="${GIT_CONFIG_PARAMETERS:+$GIT_CONFIG_PARAMETERS }$SPACORY_GIT_HELPER_CONFIG"
   export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false
 }
 
