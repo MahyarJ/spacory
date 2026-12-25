@@ -567,6 +567,49 @@ test("first startup can start a fresh review when only the old head has a checkp
   assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
 });
 
+for (const kind of ["comment", "inline", "none"]) {
+  const description =
+    kind === "none" ? "no pending request" : `a pending ${kind} request`;
+  test(`first startup checks a completed clarification handoff with ${description}`, (t) => {
+    const pending = comment(
+      102,
+      "Check the follow-up.\n/agent clarify engineer",
+    );
+    const f = fixture(t, {
+      labels: ["agent:review"],
+      comments: [
+        comment(100, "Check the initial request.\n/agent clarify engineer"),
+        comment(101, marker("clarified", sha("a"), ["comment-100"])),
+        ...(kind === "comment" ? [pending] : []),
+      ],
+      inlineComments: kind === "inline" ? [pending] : [],
+      activeLogin: "another-maintainer",
+    });
+
+    if (kind === "none") {
+      assert.deepEqual(calls(f.dispatch("tick")), ["review", "acceptance"]);
+      return;
+    }
+    const before = f.get();
+    const wrongAccount = f.run("tick");
+    assert.equal(wrongAccount.status, 1, wrongAccount.stdout);
+    assert.match(
+      wrongAccount.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(f.get(), before);
+
+    f.set({ ...before, activeLogin: "fork-maintainer" });
+    const recovered = f.dispatch("tick");
+    assert.deepEqual(calls(recovered), ["clarify", "review", "acceptance"]);
+    assert.ok(
+      recovered.calls[0].context.includes(
+        `requests in this run: ${kind}-${pending.id}.`,
+      ),
+    );
+  });
+}
+
 test("first startup protects an interrupted push checkpoint after the PR head moves", (t) => {
   const f = fixture(t, {
     head: sha("b"),

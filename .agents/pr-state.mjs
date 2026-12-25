@@ -292,9 +292,12 @@ function checkpointForRecovery(
   switch (state.stage) {
     case "review":
     case "clarify":
-      return activeClarification?.requests.length
-        ? activeClarification
-        : undefined;
+      if (activeClarification?.requests.length) return activeClarification;
+      if (state.stage === "review" && state.clarifyEnded && state.requests)
+        return state.conditionalClarifyHead
+          ? started.clarify
+          : started.clarified;
+      return undefined;
     case "clarifying":
       return activeClarification ?? started.clarified ?? started.clarify;
     case "resolving":
@@ -325,6 +328,48 @@ function pipelineLabels(pr) {
 
 function paginated(endpoint) {
   return JSON.parse(gh("api", endpoint, "--paginate", "--slurp")).flat();
+}
+
+function loadRecoveryState(pr, number, comments, actor, evidence = {}) {
+  const timeline = () => {
+    evidence.timeline ??= paginated(
+      `repos/:owner/:repo/issues/${number}/timeline`,
+    );
+    return evidence.timeline;
+  };
+  const hasOverlappingLabels = pipelineLabels(pr).length > 1;
+  let labelHistory = hasOverlappingLabels ? timeline() : [];
+  let recovery = readPrState(pr, comments, [], actor, labelHistory);
+  if (
+    !hasOverlappingLabels &&
+    recovery.state.stage === "review" &&
+    (recovery.state.activeClarification ||
+      recovery.state.conditionalClarifyHead)
+  ) {
+    labelHistory = timeline();
+    recovery = readPrState(pr, comments, [], actor, labelHistory);
+  }
+  const { state } = recovery;
+  if (
+    state.stage === "clarify" ||
+    state.stage === "clarifying" ||
+    (state.stage === "review" &&
+      (state.clarifyEnded || state.activeClarification)) ||
+    (state.stage === "reviewing" && state.activeClarification)
+  ) {
+    evidence.inline ??= paginated(
+      `repos/:owner/:repo/pulls/${number}/comments`,
+    );
+    if (evidence.inline.length)
+      recovery = readPrState(
+        pr,
+        comments,
+        evidence.inline,
+        actor,
+        labelHistory,
+      );
+  }
+  return recovery;
 }
 
 function checkExistingActor(actor) {
@@ -359,18 +404,15 @@ function checkExistingActor(actor) {
       headRefOid: pr.head.sha,
       baseRefOid: pr.base?.sha,
     };
-    const labelHistory =
-      labels.length > 1 || labels.includes("agent:review")
-        ? paginated(`repos/:owner/:repo/issues/${pr.number}/timeline`)
-        : [];
+    const evidence = {};
     const checkpoints = new Set();
     for (const author of authors) {
-      const { checkpoint } = readPrState(
+      const { checkpoint } = loadRecoveryState(
         livePr,
+        pr.number,
         comments,
-        [],
         author,
-        labelHistory,
+        evidence,
       );
       if (checkpoint) checkpoints.add(checkpoint.commentId);
     }
@@ -425,32 +467,9 @@ function main([command, number, action, head, requests = "", role]) {
   const comments = active
     ? paginated(`repos/:owner/:repo/issues/${number}/comments`)
     : [];
-  const timeline = () =>
-    paginated(`repos/:owner/:repo/issues/${number}/timeline`);
-  const hasOverlappingLabels = active && pipelineLabels(pr).length > 1;
-  let labelHistory = hasOverlappingLabels ? timeline() : [];
-  let state = prState(pr, comments, [], actor, labelHistory);
-  if (
-    active &&
-    !hasOverlappingLabels &&
-    state.stage === "review" &&
-    (state.activeClarification || state.conditionalClarifyHead)
-  ) {
-    labelHistory = timeline();
-    state = prState(pr, comments, [], actor, labelHistory);
-  }
-  if (
-    active &&
-    (state.stage === "clarify" ||
-      state.stage === "clarifying" ||
-      (state.stage === "review" &&
-        (state.clarifyEnded || state.activeClarification)) ||
-      (state.stage === "reviewing" && state.activeClarification))
-  ) {
-    const inline = paginated(`repos/:owner/:repo/pulls/${number}/comments`);
-    if (inline.length)
-      state = prState(pr, comments, inline, actor, labelHistory);
-  }
+  const { state } = active
+    ? loadRecoveryState(pr, number, comments, actor)
+    : readPrState(pr, [], [], actor);
   console.log(Object.values(state).join("|"));
 }
 
