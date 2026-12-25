@@ -72,11 +72,10 @@ _launch_codex() {
   while IFS= read -r name; do
     [ -z "$name" ] || args+=( -c "mcp_servers.$name.enabled=false" )
   done <<<"$servers"
-  args+=( -c allow_login_shell=false )
   if [ -n "${SPACORY_GH_BIN:-}" ]; then
     # Carry the verified route through restricted inheritance. Inject only the
     # runner's Git helper config so unrelated Git overrides stay out of CLI args.
-    local shell_settings setting
+    local shell_settings setting shell_overrides=()
     shell_settings="$(GIT_CONFIG_PARAMETERS="$SPACORY_GIT_HELPER_CONFIG" node -e '
       const route = [
         "PATH", "HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR",
@@ -88,10 +87,15 @@ _launch_codex() {
         if (value !== undefined) console.log(key + "=" + JSON.stringify(value));
       }
     ')" || return 1
-    args+=( -c shell_environment_policy.experimental_use_profile=false )
+    shell_overrides+=( -c allow_login_shell=false -c shell_environment_policy.experimental_use_profile=false )
     while IFS= read -r setting; do
-      args+=( -c "shell_environment_policy.set.$setting" )
+      shell_overrides+=( -c "shell_environment_policy.set.$setting" )
     done <<<"$shell_settings"
+    CODEX_HOME="$CODEX_HOME" node "$_SPACORY_ENGINE_DIR/codex-shell-preflight.mjs" \
+      --disable apps --disable plugins "${shell_overrides[@]}" || return 1
+    args+=( "${shell_overrides[@]}" )
+  else
+    args+=( -c allow_login_shell=false )
   fi
   [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
   [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )

@@ -13,11 +13,12 @@ spacory_github_repo() {
 # directory. Publish a complete record atomically so concurrent first starts
 # cannot choose different actors.
 bind_spacory_github_actor() {
-  local repo_root="$1" repo="$2" actor="$3" common_dir state temp saved_actor
+  local repo_root="$1" repo="$2" actor="$3" scripts="$4" common_dir state temp saved_actor
   common_dir="$(git -C "$repo_root" rev-parse --path-format=absolute --git-common-dir)" || return 1
   [ -d "$common_dir" ] || return 1
   state="$common_dir/spacory-orchestration/$repo.actor"
   if [ ! -f "$state" ]; then
+    (cd "$repo_root" && node "$scripts/pr-state.mjs" check-actor "$actor") || return 1
     mkdir -p "${state%/*}" || return 1
     temp="$(mktemp "${state%/*}/.actor.XXXXXX")" || return 1
     if printf '%s\n' "$actor" >"$temp"; then
@@ -86,7 +87,8 @@ require_spacory_github() {
     WRITE|MAINTAIN|ADMIN) ;;
     *) echo "error: the selected GitHub account needs write access to origin" >&2; return 1 ;;
   esac
-  bind_spacory_github_actor "$repo_root" "$repo" "$actor" || return 1
+  SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" PATH="$shim_dir:$PATH" \
+    bind_spacory_github_actor "$repo_root" "$repo" "$actor" "${shim_dir%/bin}" || return 1
   export SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" SPACORY_GH_REPO="$repo"
   case "$PATH:" in "$shim_dir:"*) ;; *) export PATH="$shim_dir:$PATH" ;; esac
 

@@ -76,6 +76,7 @@ if (cli === 'gh') {
     if (args.includes('.login')) console.log(verified);
     else console.log(verified + ' 42');
   }
+  if (args[0] === 'api' && args[1].includes('/pulls?')) console.log('[[]]');
   if (args[0] === 'auth' && args[1] === 'git-credential') {
     console.log('username=' + actor);
     console.log('password=fake-password');
@@ -107,6 +108,20 @@ if (cli === 'git') {
 if (cli === 'codex' && args[0] === 'mcp') {
   console.log(process.env.MOCK_MCP_CONFIG ?? '[]');
   process.exit(0);
+}
+if (cli === 'codex' && args[0] === 'app-server') {
+  const policy = { ...JSON.parse(process.env.MOCK_SHELL_POLICY ?? '{}'), set: {} };
+  const prefix = 'shell_environment_policy.set.';
+  for (const arg of args.filter(argument => argument.startsWith(prefix))) {
+    const equals = arg.indexOf('=');
+    policy.set[arg.slice(prefix.length, equals)] = JSON.parse(arg.slice(equals + 1));
+  }
+  require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+    const request = JSON.parse(line);
+    if (request.method === 'initialize') console.log(JSON.stringify({id: request.id, result: {}}));
+    if (request.method === 'config/read') console.log(JSON.stringify({id: request.id, result: {config: {shell_environment_policy: policy}}}));
+  });
+  return;
 }
 const code = Number((cli === 'claude' || cli === 'codex') ? (process.env.MOCK_EXIT || 0) : 0);
 if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
@@ -167,7 +182,9 @@ if (process.env.MOCK_GATE === '1' && (cli === 'claude' || cli === 'codex')) {
           .map(JSON.parse)
       : [];
   const calls = () =>
-    rawCalls().filter((call) => call.cli !== "codex" || call.args[0] !== "mcp");
+    rawCalls().filter(
+      (call) => call.cli !== "codex" || call.args[0] === "exec",
+    );
   return { dir, bin, shim, env, run, calls, rawCalls };
 }
 
@@ -552,6 +569,10 @@ test("Git uses the pinned credential helper after a provider shell rewrites PATH
   });
   const auth = path.join(scripts, "github.sh");
   cpSync(path.join(root, ".agents/github.sh"), auth);
+  cpSync(
+    path.join(root, ".agents/pr-state.mjs"),
+    path.join(scripts, "pr-state.mjs"),
+  );
   const git = spawnSync("/bin/bash", ["-c", "type -P git"], {
     encoding: "utf8",
     timeout: 10000,
@@ -619,6 +640,7 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
       GH_CONFIG_DIR: f.env.HOME,
       SPACORY_GIT_HELPER_CONFIG: "fixture-helper",
       GIT_CONFIG_PARAMETERS: "unrelated-git-config",
+      MOCK_SHELL_POLICY: JSON.stringify({ include_only: ["*"] }),
       MOCK_MCP_CONFIG: JSON.stringify([
         { name: "github", enabled: true },
         { name: "other-name", enabled: true },
@@ -630,7 +652,7 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(
     f.rawCalls().map((call) => call.args[0]),
-    ["mcp", "exec"],
+    ["mcp", "app-server", "exec"],
   );
   assert.ok(f.calls()[0].args.includes("mcp_servers.github.enabled=false"));
   assert.ok(f.calls()[0].args.includes("mcp_servers.other-name.enabled=false"));
@@ -657,6 +679,35 @@ test("Codex disables configured MCP servers, including GitHub aliases", () => {
     config.every((argument) => !argument.includes("unrelated-git-config")),
   );
 });
+
+for (const [label, policy] of [
+  ["legacy include-only policy", { include_only: ["PATH", "HOME"] }],
+  ["named include filters", { filters: { PATH: "include", HOME: "include" } }],
+]) {
+  test(`Codex rejects a ${label} that removes its GitHub route before inference`, () => {
+    const f = fixture();
+    const r = launch(
+      f,
+      {
+        SPACORY_AGENT_ENGINE: "codex",
+        SPACORY_GH_BIN: path.join(f.bin, "gh"),
+        SPACORY_GH_LOGIN: "fixture-login",
+        GH_HOST: "github.com",
+        GH_REPO: "example-org/editor-fork",
+        SPACORY_GIT_HELPER_CONFIG: "fixture-helper",
+        MOCK_SHELL_POLICY: JSON.stringify(policy),
+      },
+      "configure_agent engineer implement",
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.result[4], "configuration_error");
+    assert.match(r.stderr, /required routing variable/);
+    assert.deepEqual(
+      f.rawCalls().map((call) => call.args[0]),
+      ["mcp", "app-server"],
+    );
+  });
+}
 
 test("Codex stops before inference when MCP configuration cannot be listed", () => {
   const f = fixture();

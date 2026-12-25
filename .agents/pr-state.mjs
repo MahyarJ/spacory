@@ -280,8 +280,40 @@ function paginated(endpoint) {
   return JSON.parse(gh("api", endpoint, "--paginate", "--slurp")).flat();
 }
 
+function checkExistingActor(actor) {
+  const prs = paginated("repos/:owner/:repo/pulls?state=open&per_page=100");
+  for (const pr of prs) {
+    const labels = pipelineLabels(pr);
+    if (
+      labels.length === 0 ||
+      labels.includes("agent:blocked") ||
+      pr.head?.repo?.id !== pr.base?.repo?.id
+    )
+      continue;
+    const comments = paginated(
+      `repos/:owner/:repo/issues/${pr.number}/comments`,
+    );
+    if (
+      comments.some(
+        (comment) =>
+          maintainer.has(comment.author_association) &&
+          recordFrom(comment.body ?? "") &&
+          String(comment.user?.id) !== actor,
+      )
+    ) {
+      throw new Error(
+        "The selected GitHub account differs from an existing orchestration checkpoint. Select the original saved login with SPACORY_GITHUB_LOGIN before starting recovery.",
+      );
+    }
+  }
+}
+
 function main([command, number, action, head, requests = "", role]) {
   if (!/^[1-9][0-9]*$/.test(number)) throw new Error("Invalid GitHub number");
+  if (command === "check-actor") {
+    checkExistingActor(number);
+    return;
+  }
   if (command === "record") {
     const ids = requests ? requests.split(",") : [];
     if (

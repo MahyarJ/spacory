@@ -72,6 +72,17 @@ function mock() {
             },
           },
         ]);
+      } else if (verb.includes("/pulls?")) {
+        output([
+          state.exists
+            ? [
+                {
+                  number: 34,
+                  labels: state.labels.map((name) => ({ name })),
+                },
+              ]
+            : [],
+        ]);
       } else if (verb.endsWith("/comments"))
         output([
           verb.includes("/pulls/") ? state.inlineComments : state.comments,
@@ -476,6 +487,32 @@ test("health check recovers a completed review on an orphaned in-flight label", 
     "review",
     "acceptance",
   ]);
+});
+
+test("first startup protects existing checkpoints from a different active account", (t) => {
+  const previous = {
+    labels: ["agent:reviewing"],
+    comments: [
+      comment(100, marker("review", sha("a"))),
+      comment(
+        101,
+        `**Engineer review**\n**Head:** ${sha("a")}\n**Verdict:** approve`,
+      ),
+    ],
+  };
+  const f = fixture(t, { ...previous, activeLogin: "another-maintainer" });
+  const changed = f.get();
+  for (const entrypoint of ["tick", "webhook"]) {
+    const run = f.run(entrypoint);
+    assert.equal(run.status, 1, run.stdout);
+    assert.match(
+      run.stderr,
+      /differs from an existing orchestration checkpoint/,
+    );
+    assert.deepEqual(f.get(), changed);
+  }
+  f.set({ ...changed, activeLogin: "fork-maintainer" });
+  assert.deepEqual(calls(f.dispatch("tick")), ["acceptance"]);
 });
 
 test("recovery and webhook startup stop after the deployment account changes", (t) => {
