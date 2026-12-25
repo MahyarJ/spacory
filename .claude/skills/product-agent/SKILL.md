@@ -37,11 +37,11 @@ earns a place on the roadmap and, if so, shape it into an implementable issue.
 
 ## GitHub access (every mode)
 
-Use only the local `gh` CLI for GitHub reads and writes to `spacory/spacory` as
-`MahyarJ`. In a **headless run** the runner verifies and sets this route before
-you start. In an **interactive chat**, set `GH_HOST=github.com` and
-`GH_REPO=spacory/spacory` for `gh` and confirm that `gh api user --jq .login`
-returns `MahyarJ` before using GitHub. If a `gh` call fails, stop and report the
+Use the local `gh` CLI for GitHub operations on the checkout's `origin`.
+In a **headless run** the runner verifies the repository and GitHub identity
+before you start. In an **interactive chat**, from the repository root run
+`source .agents/github.sh && require_spacory_github "$PWD"` in the shell you
+use for GitHub commands. If a GitHub command fails, stop and report the
 failure. Send the blocked wrap-up in headless mode.
 
 ## Answering the thread (every mode that reads or posts comments)

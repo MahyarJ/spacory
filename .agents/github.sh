@@ -1,35 +1,66 @@
 #!/usr/bin/env bash
 # The dispatcher and its providers use the same local GitHub CLI credentials.
 
+spacory_github_repo() {
+  local url="${1%/}"
+  local pattern='^https://github\.com/([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+)$'
+  url="${url%.git}"
+  [[ "$url" =~ $pattern ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]'
+}
+
 require_spacory_github() {
-  local repo_root="$1" fetch_url push_url login permission shim_dir shim gh_bin git_helper quote_escape
-  export GH_HOST=github.com GH_REPO=spacory/spacory GH_PROMPT_DISABLED=1
+  local repo_root="$1" fetch_url push_url repo login verified permission
+  local shim_dir shim gh_bin git_helper quote_escape
+  export GH_HOST=github.com GH_PROMPT_DISABLED=1
   unset GH_TOKEN GITHUB_TOKEN
 
-  shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/bin" && pwd)" || return 1
-  gh_bin="$(type -P gh)" || { echo "error: install the GitHub CLI (gh)" >&2; return 1; }
-  shim="$shim_dir/gh"
-  if [ "$gh_bin" != "$shim" ]; then
-    case "$gh_bin" in /*) ;; *) gh_bin="$PWD/$gh_bin" ;; esac
-    export SPACORY_GH_BIN="$gh_bin" PATH="$shim_dir:$PATH"
-  fi
   fetch_url="$(git -C "$repo_root" remote get-url --all origin 2>/dev/null)" || fetch_url=''
   push_url="$(git -C "$repo_root" remote get-url --push --all origin 2>/dev/null)" || push_url=''
-  if [ "${fetch_url%.git}" != "https://$GH_HOST/$GH_REPO" ] ||
-     [ "${push_url%.git}" != "https://$GH_HOST/$GH_REPO" ]; then
-    echo "error: origin fetch and push must both use https://$GH_HOST/$GH_REPO.git" >&2
+  if ! repo="$(spacory_github_repo "$fetch_url")" ||
+     [ "$repo" != "$(spacory_github_repo "$push_url")" ]; then
+    echo "error: origin fetch and push must point to the same GitHub HTTPS repository" >&2
+    return 1
+  fi
+  if [ "$repo" != "${SPACORY_GH_REPO:-$repo}" ]; then
+    echo "error: origin changed during the orchestration run" >&2
+    return 1
+  fi
+  export GH_REPO="$repo"
+
+  shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/bin" && pwd)" || return 1
+  shim="$shim_dir/gh"
+  gh_bin="${SPACORY_GH_BIN:-}"
+  if [ -z "$gh_bin" ]; then
+    gh_bin="$(type -P gh)" || { echo "error: install the GitHub CLI (gh)" >&2; return 1; }
+    case "$gh_bin" in /*) ;; *) gh_bin="$PWD/$gh_bin" ;; esac
+  fi
+  if [ "$gh_bin" = "$shim" ] || [ ! -x "$gh_bin" ]; then
+    echo "error: could not locate the installed GitHub CLI" >&2
     return 1
   fi
 
-  if ! login="$(gh api user --jq .login)" || [ "$login" != MahyarJ ]; then
-    echo "error: sign in to github.com with gh as MahyarJ (verified: ${login:-unavailable})" >&2
+  # Resolve the deployment account once. Child runners inherit the verified
+  # account even if the CLI's active login changes during a handoff.
+  login="${SPACORY_GH_LOGIN:-${SPACORY_GITHUB_LOGIN:-}}"
+  if [ -z "$login" ]; then
+    if ! login="$("$gh_bin" api user --jq .login)" || [ -z "$login" ]; then
+      echo "error: sign in to github.com with gh" >&2
+      return 1
+    fi
+  fi
+  if ! verified="$(SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" "$shim" api user --jq .login)" ||
+     [ "$verified" != "$login" ]; then
+    echo "error: could not verify the selected GitHub CLI login" >&2
     return 1
   fi
-  permission="$(gh repo view "$GH_REPO" --json viewerPermission --jq .viewerPermission)" || return 1
+  permission="$(SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" "$shim" repo view "$repo" --json viewerPermission --jq .viewerPermission)" || return 1
   case "$permission" in
     WRITE|MAINTAIN|ADMIN) ;;
-    *) echo "error: MahyarJ needs write access to $GH_REPO" >&2; return 1 ;;
+    *) echo "error: the selected GitHub account needs write access to origin" >&2; return 1 ;;
   esac
+  export SPACORY_GH_BIN="$gh_bin" SPACORY_GH_LOGIN="$login" SPACORY_GH_REPO="$repo"
+  case "$PATH:" in "$shim_dir:"*) ;; *) export PATH="$shim_dir:$PATH" ;; esac
 
   # Reset other helpers and put the absolute shim path in Git's shell command.
   # Quote once for the helper's shell and again for Git's config parameters.

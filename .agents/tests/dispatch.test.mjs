@@ -45,9 +45,12 @@ function mock() {
   const arg = (name) => args[args.indexOf(name) + 1];
   if (command === "gh") {
     const [kind, verb, number] = args;
+    if (process.env.GH_REPO !== "example-org/editor-fork")
+      throw new Error("dispatcher did not select the fork from origin");
     if (kind === "auth") return;
     if (kind === "api") {
-      if (verb === "user") output(arg("--jq") === ".login" ? "MahyarJ" : 42);
+      if (verb === "user")
+        output(arg("--jq") === ".login" ? "fork-maintainer" : 42);
       else if (verb === "graphql" && args.includes("--slurp")) {
         output([
           {
@@ -73,7 +76,7 @@ function mock() {
     }
     if (kind === "repo")
       return output(
-        args.includes("viewerPermission") ? "ADMIN" : "spacory/spacory",
+        args.includes("viewerPermission") ? "ADMIN" : "example-org/editor-fork",
       );
     if (verb === "list") {
       if (kind === "issue") {
@@ -174,7 +177,8 @@ function mock() {
     throw new Error(args.join(" "));
   }
   if (command === "git") {
-    if (args[2] === "remote") output("https://github.com/spacory/spacory.git");
+    if (args[2] === "remote")
+      output("https://github.com/example-org/editor-fork.git");
     return;
   }
   if (command === "notify") return;

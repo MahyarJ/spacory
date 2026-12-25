@@ -135,10 +135,11 @@ canvas still commit before the selection can change.
 
 ## Use one GitHub identity and launch models for analysis
 
-Spacory's dispatcher and runners verify that the local `gh` login is `MahyarJ`,
-has write access to `spacory/spacory`, and matches the checkout's HTTPS origin.
-The `gh` shim selects that saved account for every API call and Git HTTPS
-credential request, including after a change to the active CLI login. Git uses
+The dispatcher scopes each run to the checkout's GitHub HTTPS `origin` and
+verifies write access before starting a provider. The active saved `gh` login
+is the default. A deployment can select another saved login in its local
+configuration. The `gh` shim binds API calls and Git HTTPS credential requests
+to the verified login for the run, including across handoffs. Git uses
 the shim's absolute path. Codex uses non-login tool shells with the preflighted
 PATH so login profiles cannot route commands to a different GitHub CLI.
 This matters for recovery because the dispatcher attributes checkpoints and

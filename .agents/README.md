@@ -401,10 +401,10 @@ posts a Telegram done/blocked message — asking on the issue and stopping if it
 ambiguous. In `review` it posts a code-review comment without touching code. In `resolve`
 it addresses the PR's comments and pushes to the branch.
 
-> Both agents use the local `gh` CLI to access `spacory/spacory` as `MahyarJ`.
-> The headless preflight checks the saved `MahyarJ` credential, repository write
-> access, and HTTPS origin. Each GitHub CLI call and Git HTTPS credential request
-> selects that account, even if the active `gh` login switches during the run.
+> Both agents use the local `gh` CLI and scope GitHub operations to the
+> checkout's GitHub HTTPS `origin`, including on forks. The runner verifies the
+> active saved login and its write access, or selects the saved account named
+> by `SPACORY_GITHUB_LOGIN` if set. Git and `gh` keep that account for the run.
 > Use `.agents/dispatch.sh status` to check the route and queue without a model.
 
 ## The memory model

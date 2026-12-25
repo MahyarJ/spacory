@@ -76,10 +76,12 @@ review after resolving the clarification yourself.
 Install Bash, Git, `gh`, Node/npm, and the configured agent CLI. On Linux, also
 install `flock` from `util-linux`. Run `npm ci` in the checkout so agent worktrees
 can reuse its dependencies. From the service account, sign in with the local
-`gh` CLI as `MahyarJ`. The preflight requires write access to `spacory/spacory`
-and an HTTPS `origin` for that repository. It uses the saved `gh` login for
-GitHub API calls and Git's HTTPS credential helper. Check the route and existing
-labels with `.agents/dispatch.sh status` before enabling jobs.
+`gh` CLI using an account with write access to the checkout's GitHub repository.
+Set `origin` to the same GitHub HTTPS repository for fetch and push. The
+preflight uses that repository and the active saved `gh` login. Set
+`SPACORY_GITHUB_LOGIN` in the local `.agents/.env` to select a saved account
+across scheduled runs even if the CLI's active login changes. Check the route and
+existing labels with `.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
 the explicitly selected `CODEX_HOME` from the runner environment.
 
@@ -123,9 +125,11 @@ account and checkout before configuring its credentials.
 ```bash
 sudo useradd --system --create-home --home-dir /home/spacory spacory
 sudo install -d -o spacory /opt/spacory
-sudo -u spacory -H git clone https://github.com/MahyarJ/spacory.git /opt/spacory
+sudo -u spacory -H git clone 'https://github.com/OWNER/REPOSITORY.git' /opt/spacory
 sudo -u spacory -H npm --prefix /opt/spacory ci
 ```
+
+Replace `OWNER/REPOSITORY` with the GitHub repository the runner will use.
 
 Put the provider binaries on the unit's `PATH` or extend it using drop-ins for
 `spacory-agents@.service` and `spacory-agents-webhook.service`. Store

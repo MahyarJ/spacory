@@ -556,7 +556,7 @@ dispatch_once() {
 }
 
 print_status() {
-  echo "Spacory agent pipeline ($(gh repo view --json nameWithOwner -q .nameWithOwner)):"
+  echo "Agent pipeline"
   local l
   for l in agent:triage agent:triaging agent:ready agent:implementing agent:review agent:reviewing agent:changes agent:resolving agent:conflict agent:reconciling agent:clarify agent:clarifying agent:accepted agent:blocked; do
     printf '  %-20s' "$l"

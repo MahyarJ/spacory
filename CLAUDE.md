@@ -72,8 +72,8 @@ Do **not** add AI/Claude attribution to commits or PRs:
   plus shared `spacory-verify` / `spacory-conventions` / `spacory-notify`). These
   remain byte-identical compatibility copies of `.agents/instructions/`; edit
   canonical files and run `npm run agents:sync`. Reviewer is Engineer review mode.
-  The runners check that local `gh` is signed in as `MahyarJ` and scope GitHub
-  operations to `spacory/spacory` before launching a model.
+  The runners verify the local `gh` account and its write access to the
+  checkout's GitHub `origin` before launching a model.
   The `.agents/*-prompt.md` files are thin shims over them, so the
   same contract works headlessly and in an interactive `/product-agent` chat.
   The runners are **engine-pluggable** via `SPACORY_AGENT_ENGINE` (`claude` |

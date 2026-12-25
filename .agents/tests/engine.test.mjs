@@ -60,9 +60,9 @@ fs.appendFileSync(process.env.CALLS, JSON.stringify({cli: require('node:path').b
 const cli = require('node:path').basename(process.argv[1]);
 const args = process.argv.slice(2);
 if (cli === 'gh') {
-  if (process.env.GH_REPO !== 'spacory/spacory' || process.env.GH_HOST !== 'github.com' ||
+  if (process.env.GH_REPO !== 'example-org/editor-fork' || process.env.GH_HOST !== 'github.com' ||
       process.env.GITHUB_TOKEN) process.exit(2);
-  const login = process.env.MOCK_GH_ACTIVE ?? 'MahyarJ';
+  const login = process.env.MOCK_GH_ACTIVE ?? 'fork-maintainer';
   if (args[0] === 'auth' && args[1] === 'token') {
     if (process.env.GH_TOKEN) process.exit(2);
     const selected = args.includes('--user') ? args[args.indexOf('--user') + 1] : login;
@@ -70,7 +70,8 @@ if (cli === 'gh') {
     process.exit(0);
   }
   const actor = process.env.GH_TOKEN?.replace(/^fixture-/, '') ?? login;
-  if (args[0] === 'api' && args[1] === 'user') console.log(process.env.MOCK_LOGIN ?? actor);
+  if (args[0] === 'api' && args[1] === 'user')
+    console.log(process.env.GH_TOKEN ? process.env.MOCK_LOGIN ?? actor : actor);
   if (args[0] === 'auth' && args[1] === 'git-credential') {
     console.log('username=' + actor);
     console.log('password=fake-password');
@@ -82,7 +83,7 @@ if (cli === 'gh') {
 if (cli === 'git') {
   if (args[2] === 'remote') {
     const remote = args.includes('--push') ? process.env.MOCK_PUSH_REMOTE : process.env.MOCK_FETCH_REMOTE;
-    console.log(remote ?? 'https://github.com/spacory/spacory.git');
+    console.log(remote ?? 'https://github.com/example-org/editor-fork.git');
   }
   if (args[2] === 'rev-parse') console.log(process.env.MOCK_PR_HEAD ?? 'a'.repeat(40));
   if (args[2] === 'worktree' && args[3] === 'add') {
@@ -502,6 +503,7 @@ test("GitHub API and credential helper keep the pinned account after an active l
   const r = f.run(
     `require_spacory_github "$PWD"
 export MOCK_GH_ACTIVE=someone-else
+require_spacory_github "$PWD"
 gh api user --jq .login
 gh auth git-credential get
 test -z "\${GH_TOKEN+x}"`,
@@ -510,7 +512,29 @@ test -z "\${GH_TOKEN+x}"`,
     path.join(root, ".agents/github.sh"),
   );
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "MahyarJ\nusername=MahyarJ\npassword=fake-password\n");
+  assert.equal(
+    r.stdout,
+    "fork-maintainer\nusername=fork-maintainer\npassword=fake-password\n",
+  );
+});
+
+test("GitHub preflight supports a fork origin and a deployment-selected account", () => {
+  const f = fixture();
+  const r = f.run(
+    `require_spacory_github "$PWD"
+printf '%s\\n' "$GH_REPO"
+gh api user --jq .login`,
+    {
+      GH_REPO: "upstream/other-repo",
+      MOCK_GH_ACTIVE: "another-account",
+      MOCK_PUSH_REMOTE: "https://github.com/Example-Org/Editor-Fork",
+      SPACORY_GITHUB_LOGIN: "deployment-maintainer",
+    },
+    [],
+    path.join(root, ".agents/github.sh"),
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "example-org/editor-fork\ndeployment-maintainer\n");
 });
 
 test("Git uses the pinned credential helper after a provider shell rewrites PATH", () => {
@@ -539,7 +563,7 @@ printf 'protocol=https\\nhost=github.com\\n\\n' | "$3" credential fill`,
   );
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^someone-else\n/);
-  assert.match(r.stdout, /^username=MahyarJ$/m);
+  assert.match(r.stdout, /^username=fork-maintainer$/m);
 });
 
 for (const [role, mode] of [
@@ -641,11 +665,18 @@ test("runner preflight errors precede GitHub/worktree operations", () => {
 });
 
 for (const [overrides, error] of [
-  [{ MOCK_LOGIN: "other-account" }, /sign in to github.com with gh as MahyarJ/],
+  [
+    { MOCK_LOGIN: "other-account" },
+    /could not verify the selected GitHub CLI login/,
+  ],
   [{ MOCK_REPO_PERMISSION: "READ" }, /needs write access/],
   [
     { MOCK_PUSH_REMOTE: "https://github.com/other/spacory.git" },
     /origin fetch and push/,
+  ],
+  [
+    { SPACORY_GH_REPO: "different-org/different-fork" },
+    /origin changed during the orchestration run/,
   ],
   [{ SPACORY_AGENT_HEAD: "b".repeat(40) }, /moved before review/],
 ]) {
