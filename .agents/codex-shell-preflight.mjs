@@ -1,68 +1,7 @@
-import { execFileSync, spawn } from "node:child_process";
-import { isAbsolute } from "node:path";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 const routePrefix = "shell_environment_policy.set.";
-
-const writeProbe = `
-const { mkdtempSync, rmdirSync } = require("node:fs");
-const { join } = require("node:path");
-for (const [index, directory] of process.argv.slice(1).entries()) {
-  try {
-    rmdirSync(mkdtempSync(join(directory, ".spacory-codex-probe-")));
-  } catch {
-    process.exit(index + 10);
-  }
-}
-`;
-
-async function verifyWrites(request, cwd, profile) {
-  let gitDirs;
-  try {
-    gitDirs = execFileSync(
-      "git",
-      [
-        "rev-parse",
-        "--path-format=absolute",
-        "--git-dir",
-        "--git-common-dir",
-        "--git-path",
-        "objects",
-      ],
-      {
-        cwd,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        timeout: 5000,
-      },
-    )
-      .replace(/\n$/, "")
-      .split("\n");
-    if (gitDirs.length !== 3 || !gitDirs.every(isAbsolute)) throw new Error();
-  } catch {
-    throw new Error(
-      "cannot locate the Git metadata directories for the Codex worktree",
-    );
-  }
-
-  // The legacy workspaceWrite projection can omit finer-grained rules. Run
-  // the probe with the named profile itself, using Codex's own sandbox.
-  const paths = [cwd, ...gitDirs];
-  const { exitCode } = await request("command/exec", {
-    cwd,
-    permissionProfile: profile,
-    command: [process.execPath, "-e", writeProbe, "--", ...paths],
-    timeoutMs: 5000,
-  });
-  if (exitCode === 0) return;
-  const denied = paths[exitCode - 10];
-  if (denied) {
-    throw new Error(`Codex default_permissions must allow writes to ${denied}`);
-  }
-  throw new Error(
-    "Codex could not run the sandboxed write probe; check the selected profile and host sandbox",
-  );
-}
 
 // Keep the merged config in this process. A native profile check starts an
 // ephemeral thread to let Codex validate the policy without an inference turn.
@@ -100,12 +39,6 @@ async function preflight(mode, args) {
         pending.reject(
           new Error(
             "Codex rejected the selected default_permissions profile with approval_policy=never; check the profile and managed requirements",
-          ),
-        );
-      } else if (pending.method === "command/exec") {
-        pending.reject(
-          new Error(
-            "Codex could not start the sandboxed write probe; check the installed CLI and selected profile",
           ),
         );
       } else unavailable();
@@ -172,9 +105,7 @@ async function preflight(mode, args) {
         "select a Codex default_permissions profile with restricted workspace writes, network access, and approval_policy=never",
       );
     }
-    const selected = result.activePermissionProfile.id;
-    await verifyWrites(request, cwd, selected);
-    return selected;
+    return result.activePermissionProfile.id;
   } finally {
     clearTimeout(timeout);
     lines.close();

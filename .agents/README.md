@@ -273,11 +273,13 @@ and network access for GitHub and any configured notifications. Remove legacy
 `sandbox_mode` and `sandbox_workspace_write` settings from the effective
 configuration when using a named profile. See [Codex permission profiles](https://developers.openai.com/codex/permissions).
 
-The linked worktree's `.git` file points to metadata in the shared Git directory.
-From the checkout run `git rev-parse --path-format=absolute --git-common-dir`
-to find that directory. Your profile must permit writes there for checkout,
-commit, and push. For example, a profile extending `:workspace` can add the
-following narrowly scoped rules using your checkout's actual shared Git path.
+For deployment, the profile needs write access to each run's checkout and
+its Git metadata, along with network access to the configured services. A
+linked worktree's `.git` file points to metadata in the shared Git directory.
+Run `git rev-parse --path-format=absolute --git-common-dir` from the service
+checkout to locate that directory. The profile must allow the Git writes
+required there for checkout, commit, and push. The following example extends
+`:workspace` and grants writes to the actual shared Git directory.
 
 ```toml
 default_permissions = "agent-workspace"
@@ -295,14 +297,10 @@ extends = ":workspace"
 enabled = true
 ```
 
-The native preflight checks Codex's resolved sandbox and approval policy.
-It also creates and removes temporary probe directories inside the named
-sandbox to check writes to the checkout, per-worktree Git metadata, shared Git
-directory, and object store before starting an inference turn. Use
-`git rev-parse --path-format=absolute --git-path objects` to locate the object
-store if a profile needs a separate write rule. The installed sandbox and
-command policies still enforce individual commands, path rules, and network
-destinations.
+The native preflight checks Codex's resolved sandbox and approval policy
+before starting an inference turn. Codex enforces filesystem, network, and
+command permissions during execution. If a runtime operation is denied, the
+dispatcher uses its existing failure handling.
 
 ### Live CLI compatibility and permissions
 
