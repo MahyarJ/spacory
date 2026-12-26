@@ -176,13 +176,12 @@ of the selected provider. Reviewer remains Engineer **review** mode with the sam
 entry point, comment header, and verdicts; it gains independent configuration,
 not a new pipeline stage.
 
-**One canonical contract, compatible Claude skills.** Role/shared Markdown lives
-in `.agents/instructions/`. The existing `.claude/skills/` files retain their
-original content and discovery metadata as byte-identical compatibility copies.
-`npm run agents:sync` refreshes those copies; mocked tests check equality. The
-`ship` skill stays in `.claude/skills/`. Claude keeps its existing task/slash text,
-role shim, skill names, and core launch arguments. Native skill expansion is the
-installed Claude CLI's responsibility, not a guarantee made by this adapter.
+**One source per skill.** Product, Engineer, and the shared skills live in
+`.agents/skills/<name>/SKILL.md`. Relative directory symlinks preserve Claude's
+project skill names and resolve inside each Git worktree. The Claude-only `ship`
+skill stays in `.claude/skills/`. Claude expands the role slash command, and the
+adapter includes `.agents/instructions/reviewer.md` for Reviewer runs.
+`npm run agents:sync` generates only the provider command rules.
 
 **Codex receives instructions directly.** Before launching Codex, the adapter
 resolves the selected role/mode against its own checkout, validates the exact

@@ -16,7 +16,7 @@
     "check": "biome check",
     "check:fix": "biome check --write",
     "test:agents": "node --test .agents/tests/*.test.mjs",
-    "agents:sync": "node .agents/sync-instructions.mjs"
+    "agents:sync": "node .agents/sync-command-policy.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

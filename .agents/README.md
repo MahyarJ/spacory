@@ -37,7 +37,7 @@ for the existing Engineer review capacity, not an additional pipeline stage.
 | | Product Agent | Engineer Agent |
 |---|---|---|
 | **Role** | Senior PM / analyst — the "what & why" | Senior engineer — the "how" |
-| **Canonical contract** | [`product-agent`](instructions/product-agent.md) | [`engineer-agent`](instructions/engineer-agent.md) |
+| **Canonical contract** | [`product-agent`](skills/product-agent/SKILL.md) | [`engineer-agent`](skills/engineer-agent/SKILL.md) |
 | **System-prompt shim** | [`product-agent-prompt.md`](product-agent-prompt.md) | [`engineer-agent-prompt.md`](engineer-agent-prompt.md) |
 | **Modes** | `cycle` · `acceptance` · `clarify` · `triage` | `implement` · `review` · `resolve` · `reconcile` · `clarify` |
 | **Never** | writes app code; revisits settled architecture; merges | reads `project-memory.md` or other product context; guesses on ambiguity; merges |
@@ -47,21 +47,19 @@ that mode per run.
 
 ### Where the behaviour lives: canonical contracts
 
-Each role's provider-independent contract lives under
-[`.agents/instructions/`](instructions/). The existing Claude skill files are
-byte-identical compatibility copies. Claude keeps its native skill names, slash
-commands, role shims, and CLI arguments. The Codex adapter reads and validates the
-selected canonical role and shared files itself, then includes their contents
-in the CLI prompt; it does not depend on the model finding a generic skill path.
+The Product and Engineer role contracts and the three shared skills live under
+[`.agents/skills/`](skills/). Claude discovers their existing slash commands
+through relative directory symlinks in `.claude/skills/`. The headless Codex
+adapter validates the selected files and embeds their contents in its prompt.
 
 The two `*-prompt.md` files retain role framing and invariants. Shared contracts
 are also available as standalone Claude skills:
 
 | Canonical contract | What it is |
 |---|---|
-| [`spacory-verify`](instructions/spacory-verify.md) | The definition of done — `npm run check && npx tsc -b && npm test` |
-| [`spacory-conventions`](instructions/spacory-conventions.md) | Repo code conventions (single store + `commit()`, pure tested modules, Biome, cm) |
-| [`spacory-notify`](instructions/spacory-notify.md) | The Telegram wrap-up via `.agents/notify.sh` |
+| [`spacory-verify`](skills/spacory-verify/SKILL.md) | The definition of done — `npm run check && npx tsc -b && npm test` |
+| [`spacory-conventions`](skills/spacory-conventions/SKILL.md) | Repo code conventions (single store + `commit()`, pure tested modules, Biome, cm) |
+| [`spacory-notify`](skills/spacory-notify/SKILL.md) | The Telegram wrap-up via `.agents/notify.sh` |
 
 ### Engineer Agent modes
 
@@ -288,9 +286,12 @@ neither grants model access, authentication, or host-level privileges. CLI-versi
 compatibility and real approval behavior require a separately authorized live
 check; this PR does not enable or perform unattended execution.
 
-**Interactive Codex loading.** With the intended `CODEX_HOME` already exported,
-`.agents/codex/install-prompts.sh` links the repo's prompt files into that
-account's `prompts` directory (`--copy` copies them). It requires an existing
+**Interactive Codex loading.** From the repository root, invoke
+`$engineer-agent implement <issue-number>` or `$product-agent triage <issue-number>`
+to use the project skills. For Codex versions that support custom prompts,
+export the intended `CODEX_HOME` and run `.agents/codex/install-prompts.sh`.
+It links the repo's prompt files into that account's `prompts` directory
+(`--copy` copies them). It requires an existing
 account directory and never falls back to the default home. It does not log in
 or start an agent. Existing matching links/copies are left intact; unrelated files
 or symlinks cause the whole preflight to fail before either prompt is installed.
@@ -299,24 +300,22 @@ Symlink targets are never overwritten, and directories are never replaced. A
 symlinked `prompts` directory is refused, even with `--force`. The interactive
 prompt files reference the same canonical Markdown contracts.
 
-### Canonical instructions and compatibility
+### Editing shared skills
 
-Edit role/shared instructions in `.agents/instructions/`. Product and Engineer
-contracts keep their existing text; `reviewer.md` references the Engineer review
-contract rather than introducing a new stage or duplicating review rules.
-The `.claude/skills/{product-agent,engineer-agent,spacory-*}/SKILL.md` files are
-byte-identical compatibility copies, retaining all existing Claude discovery
-metadata and behavior. Run `npm run agents:sync` after canonical edits;
-`npm run test:agents` checks that copies match. The `ship` skill remains unchanged
-in `.claude/skills/`. Headless shims and Claude slash commands still work.
-Before headless Codex launch, the adapter resolves the exact role/mode against
-its own checkout, validates every required canonical file, and embeds the role
-contract plus all three shared contracts in the prompt. Reviewer includes both
-`reviewer.md` and its referenced Engineer contract. Missing, empty, or unreadable
-contracts fail before any CLI process starts. The legacy three-argument adapter
-API also accepts an explicit `/product-agent <mode>` or `/engineer-agent <mode>`
-first line to select the contract; ambiguous Codex prompts fail instead of guessing.
-Claude's existing prompt/skill loading is unchanged.
+Edit `.agents/skills/<name>/SKILL.md` directly. Both providers read these files,
+so skill edits take effect on the next launch without a generation step. The
+Claude-only `/ship` skill lives in `.claude/skills/ship/`. Run
+`npm run agents:sync` after editing `.agents/command-policy.json` to regenerate
+the provider command rules.
+
+Before headless Codex launch, the adapter resolves the role and mode against
+its own checkout and embeds the role contract and all three shared skills.
+Reviewer also loads [`reviewer.md`](instructions/reviewer.md) alongside the
+Engineer skill. The Claude headless runner invokes the role's native slash
+command and includes the review contract for Reviewer runs. Missing, empty, or
+unreadable Codex contracts fail before any CLI process starts. The legacy
+three-argument adapter API accepts an explicit `/product-agent <mode>` or
+`/engineer-agent <mode>` first line to select the Codex contract.
 
 ### Execution results and local verification
 

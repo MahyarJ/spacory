@@ -1,7 +1,7 @@
 # Reviewer
 
 The Reviewer is the Engineer Agent in **review** mode. Its canonical contract is
-[Engineer Agent — Mode: review a PR](engineer-agent.md#mode-review-a-pr), together
+[Engineer Agent — Mode: review a PR](../skills/engineer-agent/SKILL.md#mode-review-a-pr), together
 with that document's common sections (GitHub access, conventions, answering the
 thread, finishing up, and operating principles). Read the Engineer contract and
 run only review mode. This reference deliberately does not duplicate the review

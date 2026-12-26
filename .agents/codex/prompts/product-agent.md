@@ -1,11 +1,11 @@
 Run as Spacory's **Product Agent** (senior PM/analyst — the "what & why").
 
 Your full, mode-aware contract is the Markdown skill at
-`.agents/instructions/product-agent.md`. Read it now and follow it exactly. It
+`.agents/skills/product-agent/SKILL.md`. Read it now and follow it exactly. It
 references shared skills — read each where it says to:
-`.agents/instructions/spacory-notify.md`,
-`.agents/instructions/spacory-conventions.md`,
-`.agents/instructions/spacory-verify.md`. The role framing is in
+`.agents/skills/spacory-notify/SKILL.md`,
+`.agents/skills/spacory-conventions/SKILL.md`,
+`.agents/skills/spacory-verify/SKILL.md`. The role framing is in
 `.agents/product-agent-prompt.md`.
 
 Run **exactly one** mode this invocation, taken from the arguments below, then

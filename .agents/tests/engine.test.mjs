@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -338,12 +339,12 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
       call.args[1].startsWith("Role instructions\n\nCanonical instructions"),
     );
     assert.ok(
-      call.args[1].includes("BEGIN .agents/instructions/engineer-agent.md"),
+      call.args[1].includes("BEGIN .agents/skills/engineer-agent/SKILL.md"),
     );
     assert.ok(
       call.args[1].includes(
         readFileSync(
-          path.join(root, ".agents/instructions/engineer-agent.md"),
+          path.join(root, ".agents/skills/engineer-agent/SKILL.md"),
           "utf8",
         ).trimEnd(),
       ),
@@ -814,10 +815,27 @@ test("installer requires an explicit account; link/copy installation is isolated
   assert.deepEqual(f.calls(), []);
 });
 
-test("Claude compatibility copies match canonical contracts byte for byte", () => {
+test("Claude discovers the shared skills through relative directory links", () => {
+  for (const name of [
+    "product-agent",
+    "engineer-agent",
+    "spacory-conventions",
+    "spacory-verify",
+    "spacory-notify",
+  ]) {
+    const link = path.join(root, ".claude/skills", name);
+    assert.ok(!path.isAbsolute(readlinkSync(link)));
+    assert.equal(
+      realpathSync(path.join(link, "SKILL.md")),
+      path.join(root, ".agents/skills", name, "SKILL.md"),
+    );
+  }
+});
+
+test("generated provider command rules match the command policy", () => {
   const r = spawnSync(
     process.execPath,
-    [path.join(root, ".agents/sync-instructions.mjs"), "--check"],
+    [path.join(root, ".agents/sync-command-policy.mjs"), "--check"],
     { encoding: "utf8", timeout: 10000 },
   );
   assert.equal(r.status, 0, r.stderr);
@@ -837,25 +855,41 @@ test("legacy engine selection can change between launches in the same shell", ()
   );
 });
 
-test("CLI exits remain unchanged through both runners, including product cleanup", () => {
-  for (const runner of ["engineer", "product"]) {
-    const f = fixture();
-    const r = spawnSync(
-      "/bin/bash",
-      [
-        path.join(root, `.agents/run-${runner}.sh`),
-        ...(runner === "engineer" ? ["14"] : []),
-      ],
-      {
-        env: { ...f.env, MOCK_EXIT: "19" },
-        encoding: "utf8",
-        timeout: 10000,
-      },
-    );
-    assert.equal(r.status, 19, r.stderr);
-    assert.ok(f.calls().some((c) => c.cli === "claude"));
-  }
-});
+for (const provider of ["claude", "codex"]) {
+  test(`${provider} receives role instructions from both headless runners and propagates exits`, () => {
+    for (const runner of ["engineer", "product"]) {
+      const f = fixture();
+      const r = spawnSync(
+        "/bin/bash",
+        [
+          path.join(root, `.agents/run-${runner}.sh`),
+          ...(runner === "engineer" ? ["14"] : []),
+        ],
+        {
+          env: { ...f.env, SPACORY_AGENT_ENGINE: provider, MOCK_EXIT: "19" },
+          encoding: "utf8",
+          timeout: 10000,
+        },
+      );
+      assert.equal(r.status, 19, r.stderr);
+      const invocation = f.calls().find((call) => call.cli === provider);
+      assert.ok(invocation);
+      const prompt = invocation.args[1];
+      const task =
+        runner === "engineer"
+          ? "/engineer-agent implement 14"
+          : "/product-agent cycle";
+      if (provider === "claude") {
+        assert.ok(prompt.startsWith(task));
+      } else {
+        assert.ok(prompt.includes(task));
+        assert.ok(
+          prompt.includes(`BEGIN .agents/skills/${runner}-agent/SKILL.md`),
+        );
+      }
+    }
+  });
+}
 
 test("stdout and stderr stream before the mock CLI is allowed to finish", async () => {
   const f = fixture();
@@ -979,10 +1013,14 @@ test("stream capture quotes agent text as data and cleans up after setup failure
   );
 });
 
-for (const [role, mode, names] of [
-  ["product", "triage", ["product-agent"]],
-  ["engineer", "implement", ["engineer-agent"]],
-  ["reviewer", "review", ["reviewer", "engineer-agent"]],
+for (const [role, mode, contracts] of [
+  ["product", "triage", ["skills/product-agent/SKILL.md"]],
+  ["engineer", "implement", ["skills/engineer-agent/SKILL.md"]],
+  [
+    "reviewer",
+    "review",
+    ["instructions/reviewer.md", "skills/engineer-agent/SKILL.md"],
+  ],
 ]) {
   test(`Codex embeds the exact ${role} and shared contracts independently of cwd`, () => {
     const f = fixture();
@@ -994,25 +1032,25 @@ for (const [role, mode, names] of [
     assert.equal(r.status, 0, r.stderr);
     const prompt = f.calls()[0].args[1];
     const expected = [
-      ...names,
-      "spacory-conventions",
-      "spacory-verify",
-      "spacory-notify",
+      ...contracts,
+      "skills/spacory-conventions/SKILL.md",
+      "skills/spacory-verify/SKILL.md",
+      "skills/spacory-notify/SKILL.md",
     ];
     assert.deepEqual(
-      [...prompt.matchAll(/BEGIN \.agents\/instructions\/([^\n]+)\.md/g)].map(
+      [...prompt.matchAll(/BEGIN \.agents\/([^\n]+\.md)/g)].map(
         (match) => match[1],
       ),
       expected,
     );
-    for (const name of expected) {
+    for (const contract of expected) {
       const content = readFileSync(
-        path.join(root, `.agents/instructions/${name}.md`),
+        path.join(root, `.agents/${contract}`),
         "utf8",
       ).trimEnd();
       assert.ok(
         prompt.includes(
-          `BEGIN .agents/instructions/${name}.md\n${content}\nEND .agents/instructions/${name}.md`,
+          `BEGIN .agents/${contract}\n${content}\nEND .agents/${contract}`,
         ),
       );
     }
@@ -1020,23 +1058,23 @@ for (const [role, mode, names] of [
   });
 }
 
-for (const [role, mode, name, damage] of [
-  ["product", "cycle", "product-agent", "missing"],
-  ["engineer", "implement", "engineer-agent", "empty"],
-  ["reviewer", "review", "reviewer", "missing"],
-  ["reviewer", "review", "engineer-agent", "missing"],
-  ["engineer", "resolve", "spacory-verify", "directory"],
+for (const [role, mode, contract, damage] of [
+  ["product", "cycle", "skills/product-agent/SKILL.md", "missing"],
+  ["engineer", "implement", "skills/engineer-agent/SKILL.md", "empty"],
+  ["reviewer", "review", "instructions/reviewer.md", "missing"],
+  ["reviewer", "review", "skills/engineer-agent/SKILL.md", "missing"],
+  ["engineer", "resolve", "skills/spacory-verify/SKILL.md", "directory"],
 ]) {
-  test(`Codex rejects ${damage} ${name} contract before invoking any CLI`, () => {
+  test(`Codex rejects ${damage} ${contract} before invoking any CLI`, () => {
     const f = fixture();
     const copy = path.join(f.dir, "checkout/.agents");
     mkdirSync(copy, { recursive: true });
-    for (const file of ["engine.sh", "providers", "instructions"]) {
+    for (const file of ["engine.sh", "providers", "instructions", "skills"]) {
       cpSync(path.join(root, ".agents", file), path.join(copy, file), {
         recursive: true,
       });
     }
-    const file = path.join(copy, "instructions", `${name}.md`);
+    const file = path.join(copy, contract);
     rmSync(file);
     if (damage === "empty") writeFileSync(file, "");
     if (damage === "directory") mkdirSync(file);
@@ -1050,7 +1088,7 @@ for (const [role, mode, name, damage] of [
     );
     assert.equal(r.status, 1, r.stderr);
     assert.equal(r.result[4], "configuration_error");
-    assert.ok(r.stderr.includes(`${name}.md`));
+    assert.ok(r.stderr.includes(contract));
     assert.deepEqual(f.calls(), []);
   });
 }
@@ -1384,6 +1422,13 @@ for (const provider of ["claude", "codex"]) {
       ]);
       assert.ok(invocation.includes("mcp_servers.github.enabled=false"));
       assert.ok(invocation.includes("allow_login_shell=false"));
+    } else {
+      assert.ok(invocation[1].startsWith("/engineer-agent review"));
+      const review = readFileSync(
+        path.join(root, ".agents/instructions/reviewer.md"),
+        "utf8",
+      );
+      assert.ok(invocation[1].endsWith(review.trimEnd()));
     }
     const row = JSON.parse(readFileSync(usage, "utf8"));
     assert.deepEqual(
