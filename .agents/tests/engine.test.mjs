@@ -119,7 +119,20 @@ if (cli === 'codex' && args[0] === 'app-server') {
   require('node:readline').createInterface({input: process.stdin}).on('line', line => {
     const request = JSON.parse(line);
     if (request.method === 'initialize') console.log(JSON.stringify({id: request.id, result: {}}));
-    if (request.method === 'config/read') console.log(JSON.stringify({id: request.id, result: {config: {shell_environment_policy: policy}}}));
+    const config = JSON.parse(process.env.MOCK_CODEX_CONFIG ?? '{}');
+    if (request.method === 'config/read') console.log(JSON.stringify({id: request.id, result: {config: {...config, shell_environment_policy: policy}}}));
+    if (request.method === 'configRequirements/read') console.log(JSON.stringify({id: request.id, result: {requirements: JSON.parse(process.env.MOCK_CODEX_REQUIREMENTS ?? 'null')}}));
+    if (request.method === 'thread/start') {
+      const result = {
+        approvalPolicy: request.params.approvalPolicy,
+        activePermissionProfile: {id: request.params.permissions},
+        sandbox: {type: 'workspaceWrite', networkAccess: true},
+        ...JSON.parse(process.env.MOCK_CODEX_THREAD ?? '{}'),
+      };
+      console.log(JSON.stringify({id: request.id, ...(process.env.MOCK_CODEX_REJECT
+        ? {error: {code: -32600, message: 'invalid profile'}}
+        : {result})}));
+    }
   });
   return;
 }
@@ -370,15 +383,146 @@ for (const permission of ["acceptEdits", "bypassPermissions"]) {
       call.args.slice(13),
       permission === "acceptEdits"
         ? [
+            "-c",
+            "approval_policy=never",
             "--sandbox",
             "workspace-write",
             "-c",
-            "approval_policy=never",
-            "-c",
             "sandbox_workspace_write.network_access=true",
           ]
-        : ["--dangerously-bypass-approvals-and-sandbox"],
+        : [
+            "-c",
+            "approval_policy=never",
+            "--dangerously-bypass-approvals-and-sandbox",
+          ],
     );
+  });
+}
+
+for (const [resumed, source, settings] of [
+  [
+    false,
+    "account",
+    { MOCK_CODEX_CONFIG: '{"default_permissions":"git runner"}' },
+  ],
+  [
+    true,
+    "account",
+    { MOCK_CODEX_CONFIG: '{"default_permissions":"git runner"}' },
+  ],
+  [
+    true,
+    "managed",
+    { MOCK_CODEX_REQUIREMENTS: '{"defaultPermissions":"git runner"}' },
+  ],
+]) {
+  test(`Codex explicitly selects the ${source} native profile for a ${resumed ? "resumed" : "fresh"} session`, () => {
+    const f = fixture();
+    const session = "951bd111-72e7-489f-a22d-2dcb6bff6cc1";
+    const result = launch(
+      f,
+      {
+        SPACORY_AGENT_ENGINE: "codex",
+        SPACORY_AGENT_RESUME_ID: resumed ? session : "",
+        ...settings,
+      },
+      "configure_agent reviewer review",
+    );
+    assert.equal(result.status, 0, result.stderr);
+    const args = f.calls().at(-1).args;
+    const permissions = [
+      "-c",
+      "approval_policy=never",
+      "-c",
+      'default_permissions="git runner"',
+    ];
+    if (resumed) {
+      assert.deepEqual(args.slice(0, 9), [
+        "exec",
+        "-C",
+        root,
+        ...permissions,
+        "resume",
+        session,
+      ]);
+    } else {
+      assert.deepEqual(args.slice(-4), permissions);
+    }
+    assert.ok(!args.includes("--sandbox"));
+    assert.ok(!args.includes("sandbox_workspace_write.network_access=true"));
+    assert.ok(!args.includes("--dangerously-bypass-approvals-and-sandbox"));
+  });
+}
+
+for (const [name, overrides, mode, message] of [
+  [
+    "missing profile",
+    { MOCK_CODEX_REJECT: "1" },
+    "acceptEdits",
+    /rejected the selected/,
+  ],
+  [
+    "mixed sandbox mode",
+    {
+      MOCK_CODEX_CONFIG:
+        '{"default_permissions":"runner","sandbox_mode":"workspace-write"}',
+    },
+    "acceptEdits",
+    /remove legacy/,
+  ],
+  [
+    "mixed workspace settings",
+    {
+      MOCK_CODEX_CONFIG:
+        '{"default_permissions":"runner","sandbox_workspace_write":{}}',
+    },
+    "acceptEdits",
+    /remove legacy/,
+  ],
+  ["bypass", {}, "bypassPermissions", /use acceptEdits/],
+  [
+    "network disabled",
+    {
+      MOCK_CODEX_THREAD:
+        '{"sandbox":{"type":"workspaceWrite","networkAccess":false}}',
+    },
+    "acceptEdits",
+    /network access/,
+  ],
+  [
+    "unrestricted filesystem",
+    { MOCK_CODEX_THREAD: '{"sandbox":{"type":"dangerFullAccess"}}' },
+    "acceptEdits",
+    /restricted workspace writes/,
+  ],
+  [
+    "managed approval required",
+    { MOCK_CODEX_REQUIREMENTS: '{"allowedApprovalPolicies":["on-request"]}' },
+    "acceptEdits",
+    /must allow approval_policy=never/,
+  ],
+  [
+    "approval required",
+    { MOCK_CODEX_THREAD: '{"approvalPolicy":"on-request"}' },
+    "acceptEdits",
+    /approval_policy=never/,
+  ],
+]) {
+  test(`Codex rejects incompatible native permissions: ${name}`, () => {
+    const f = fixture();
+    const result = launch(
+      f,
+      {
+        SPACORY_AGENT_ENGINE: "codex",
+        MOCK_CODEX_CONFIG: '{"default_permissions":"runner"}',
+        ...overrides,
+      },
+      "configure_agent engineer implement",
+      mode,
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+    assert.ok(!f.calls().some(({ args }) => args[0] === "exec"));
   });
 }
 
@@ -1375,10 +1519,16 @@ for (const provider of ["claude", "codex"]) {
       invocation.includes(provider === "claude" ? "stream-json" : "--json"),
     );
     if (provider === "codex") {
-      assert.deepEqual(invocation.slice(0, 5), [
+      assert.deepEqual(invocation.slice(0, 11), [
         "exec",
+        "-C",
+        root,
+        "-c",
+        "approval_policy=never",
         "--sandbox",
         "workspace-write",
+        "-c",
+        "sandbox_workspace_write.network_access=true",
         "resume",
         session,
       ]);

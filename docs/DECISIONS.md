@@ -1236,3 +1236,14 @@ mask with the existing accent color. The same file is the SVG favicon and
 selects its foreground using the browser's color scheme. The ICO frames
 (16, 24 and 32 px) and the 180 px Apple touch icon rasterize this SVG with the
 dark palette on a navy background so each icon has a predictable contrast.
+
+
+## Reapply the configured Codex permission profile on resume
+
+Codex can retain a thread's saved permissions when it resumes. The headless
+adapter reads the effective `default_permissions` through Codex and explicitly
+selects it on each launch. This keeps local account configuration as the source
+of truth and avoids overriding its filesystem and network rules with legacy
+sandbox flags. The legacy mapping remains available when the account has no
+selected profile. See [PR #193](https://github.com/spacory/spacory/pull/193) for
+the resolution failure that motivated this change.
