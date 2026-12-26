@@ -256,11 +256,48 @@ export SPACORY_REVIEWER_MODEL=sonnet
 # Set CODEX_MODEL or SPACORY_ENGINEER_MODEL to a model available to that account.
 ```
 
-`CLAUDE_PERMISSION_MODE` retains its existing meaning for Claude. Codex accepts
-only the established mappings: `acceptEdits` → workspace-write, approval policy
-`never`, network enabled; `bypassPermissions` → bypass approvals and sandbox.
-Other mappings fail explicitly. Neither mapping makes an account or model
-available if it is not configured/authenticated.
+### Codex permission profiles
+
+`CLAUDE_PERMISSION_MODE` retains its existing meaning for Claude. In Codex
+`acceptEdits` mode, the adapter uses the named profile selected by
+`default_permissions` in Codex's effective configuration. It explicitly applies
+that selection to fresh and resumed sessions and sets `approval_policy=never`.
+With no selected profile, the adapter uses the legacy network-enabled
+`workspace-write` sandbox. The existing Codex `bypassPermissions` opt-in is
+available on the legacy path.
+
+For native permissions, use a current Codex CLI (verified with 0.180.0) and
+configure `default_permissions` and the matching `[permissions.<name>]` in the
+selected account's `config.toml`. Use a profile with restricted workspace writes
+and network access for GitHub and any configured notifications. Remove legacy
+`sandbox_mode` and `sandbox_workspace_write` settings from the effective
+configuration when using a named profile. See [Codex permission profiles](https://developers.openai.com/codex/permissions).
+
+The linked worktree's `.git` file points to metadata in the shared Git directory.
+From the checkout run `git rev-parse --path-format=absolute --git-common-dir`
+to find that directory. Your profile must permit writes there for checkout,
+commit, and push. For example, a profile extending `:workspace` can add the
+following narrowly scoped rules using your checkout's actual shared Git path.
+
+```toml
+default_permissions = "agent-workspace"
+
+[permissions.agent-workspace]
+extends = ":workspace"
+
+[permissions.agent-workspace.filesystem]
+"/absolute/path/to/repo/.git" = "write"
+
+[permissions.agent-workspace.filesystem.":workspace_roots"]
+".agents" = "write"
+
+[permissions.agent-workspace.network]
+enabled = true
+```
+
+The native preflight checks Codex's resolved sandbox and approval policy
+before starting an inference turn. The installed sandbox and command policies
+still enforce individual commands, path rules, and network destinations.
 
 ### Live CLI compatibility and permissions
 
@@ -280,13 +317,8 @@ require approval. The adapter preserves the permission mode rather than expandin
 the allowlist. `bypassPermissions` is an explicit opt-in and is not a guarantee
 that a host/network restriction can be bypassed.
 
-Codex receives the mapped sandbox/approval flags above, not Claude's allowlist.
-Unsupported permission mappings fail before launch. Approval policy `never` does
-not grant operations outside the selected sandbox. Network-enabled workspace-write
-is not domain-scoped, and bypass mode removes the CLI's sandbox/approval checks;
-neither grants model access, authentication, or host-level privileges. CLI-version
-compatibility and real approval behavior require a separately authorized live
-check; this PR does not enable or perform unattended execution.
+`approval_policy=never` keeps Codex headless. Workspace and network access
+depend on the selected sandbox and any host restrictions.
 
 **Interactive Codex loading.** With the intended `CODEX_HOME` already exported,
 `.agents/codex/install-prompts.sh` links the repo's prompt files into that

@@ -40,20 +40,18 @@ _launch_codex() {
   local full
   full="$(cat "$shim")"$'\n\n'"$_SPACORY_CODEX_CONTRACT"$'\n\n'"$prompt"
 
-  local args resume="${SPACORY_AGENT_RESUME_ID:-}"
+  # Both entry points take launch overrides on exec. Keep the current worktree
+  # as the working directory even when the resumed thread used another one.
+  local args=( exec )
+  local resume="${SPACORY_AGENT_RESUME_ID:-}"
   [ "$SPACORY_AGENT_ROLE:$SPACORY_AGENT_MODE" = reviewer:review ] || resume=''
   if [ -n "$resume" ]; then
-    # --sandbox belongs to exec, while resume uses the current directory.
-    args=( exec )
-    [ "$mode" != acceptEdits ] || args+=( --sandbox workspace-write )
-    args+=( resume "$resume" "$full" --all --skip-git-repo-check )
-  else
-    args=( exec "$full" -C "$PWD" --skip-git-repo-check )
+    args+=( -C "$PWD" )
   fi
   # The headless workflow uses shell commands for external operations. An MCP
   # server can proxy GitHub under any name, so unload every configured server.
   local servers name
-  args+=( --disable apps --disable plugins )
+  local cli_settings=( --disable apps --disable plugins )
   servers="$(
     set -o pipefail
     CODEX_HOME="$CODEX_HOME" codex mcp list --json --disable apps --disable plugins |
@@ -68,14 +66,15 @@ _launch_codex() {
           }
         } catch { process.exit(1); }
       '
-  )" || { echo "error: invalid configuration: cannot inspect Codex MCP servers" >&2; return 1; }
+  )" || { echo "error: invalid configuration: cannot inspect Codex MCP servers; check CODEX_HOME and config.toml, including default_permissions" >&2; return 1; }
   while IFS= read -r name; do
-    [ -z "$name" ] || args+=( -c "mcp_servers.$name.enabled=false" )
+    [ -z "$name" ] || cli_settings+=( -c "mcp_servers.$name.enabled=false" )
   done <<<"$servers"
+  local shell_overrides=( -c allow_login_shell=false )
   if [ -n "${SPACORY_GH_BIN:-}" ]; then
     # Carry the verified route through restricted inheritance. Inject only the
     # runner's Git helper config so unrelated Git overrides stay out of CLI args.
-    local shell_settings setting shell_overrides=()
+    local shell_settings setting
     shell_settings="$(GIT_CONFIG_PARAMETERS="$SPACORY_GIT_HELPER_CONFIG" node -e '
       const route = [
         "PATH", "HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR",
@@ -87,30 +86,37 @@ _launch_codex() {
         if (value !== undefined) console.log(key + "=" + JSON.stringify(value));
       }
     ')" || return 1
-    shell_overrides+=( -c allow_login_shell=false -c shell_environment_policy.experimental_use_profile=false )
+    shell_overrides+=( -c shell_environment_policy.experimental_use_profile=false )
     while IFS= read -r setting; do
       shell_overrides+=( -c "shell_environment_policy.set.$setting" )
     done <<<"$shell_settings"
-    CODEX_HOME="$CODEX_HOME" node "$_SPACORY_ENGINE_DIR/codex-shell-preflight.mjs" \
-      --disable apps --disable plugins "${shell_overrides[@]}" || return 1
-    args+=( "${shell_overrides[@]}" )
-  else
-    args+=( -c allow_login_shell=false )
   fi
-  [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
-  [ -n "${SPACORY_RESOLVED_MODEL:-}" ] && args+=( -m "$SPACORY_RESOLVED_MODEL" )
 
-  # Map the Claude permission vocabulary onto Codex sandbox/approval flags. Both
-  # agents need to write the workspace AND reach the network (gh + the Telegram
-  # curl in notify.sh), and must never stall on a prompt in a headless run.
+  local profile permissions=( -c approval_policy=never )
+  profile="$(CODEX_HOME="$CODEX_HOME" node "$_SPACORY_ENGINE_DIR/codex-shell-preflight.mjs" \
+    "$mode" "${cli_settings[@]}" "${shell_overrides[@]}" "${permissions[@]}")" || return 1
   case "$mode" in
     bypassPermissions)
-      args+=( --dangerously-bypass-approvals-and-sandbox ) ;;
+      permissions+=( --dangerously-bypass-approvals-and-sandbox ) ;;
     acceptEdits)
-      [ -n "$resume" ] || args+=( --sandbox workspace-write )
-      args+=( -c approval_policy="never"
-              -c sandbox_workspace_write.network_access=true ) ;;
+      if [ -n "$profile" ]; then
+        # Explicit selection also replaces the permission profile saved in a
+        # resumed thread. The preflight emits a TOML-quoted profile name.
+        permissions+=( -c "default_permissions=$profile" )
+      else
+        permissions+=( --sandbox workspace-write -c sandbox_workspace_write.network_access=true )
+      fi ;;
   esac
+
+  if [ -n "$resume" ]; then
+    args+=( "${permissions[@]}" resume "$resume" "$full" --all --skip-git-repo-check )
+  else
+    args+=( "$full" -C "$PWD" --skip-git-repo-check )
+  fi
+  args+=( "${cli_settings[@]}" "${shell_overrides[@]}" )
+  [ -z "${SPACORY_AGENT_USAGE_LOG:-}" ] || args+=( --json )
+  [ -z "${SPACORY_RESOLVED_MODEL:-}" ] || args+=( -m "$SPACORY_RESOLVED_MODEL" )
+  [ -n "$resume" ] || args+=( "${permissions[@]}" )
 
   CODEX_HOME="$CODEX_HOME" exec codex "${args[@]}"
 }

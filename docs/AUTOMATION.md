@@ -91,7 +91,10 @@ intentional account cutover, drain existing orchestration work before starting
 the new deployment. Check the route and existing labels with
 `.agents/dispatch.sh status` before enabling jobs.
 Configure the provider in `.agents/.env` using `.agents/.env.example`. Codex uses
-the explicitly selected `CODEX_HOME` from the runner environment.
+the explicitly selected `CODEX_HOME` from the runner environment. If the account
+selects a native `default_permissions` profile, follow the
+[Codex permissions setup](../.agents/README.md#codex-permission-profiles)
+for the service checkout's shared Git directory.
 
 For a fork deployment, open the fork's **Actions** tab and enable workflows so
 CI can run. Verify that `build-and-test` runs for PRs targeting the fork's `main`
