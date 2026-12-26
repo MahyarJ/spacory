@@ -90,6 +90,9 @@ if (cli === 'git') {
     const common = require('node:path').join(process.env.TMPDIR, 'common-git');
     console.log(require('node:path').join(common, 'worktrees', 'run'));
     console.log(common);
+    if (args.slice(-2).join(' ') === '--git-path objects') {
+      console.log(process.env.GIT_OBJECT_DIRECTORY ?? require('node:path').join(common, 'objects'));
+    }
   }
   if (args[2] === 'remote') {
     const remote = args.includes('--push') ? process.env.MOCK_PUSH_REMOTE : process.env.MOCK_FETCH_REMOTE;
@@ -129,7 +132,10 @@ if (cli === 'codex' && args[0] === 'app-server') {
     if (request.method === 'configRequirements/read') console.log(JSON.stringify({id: request.id, result: {requirements: JSON.parse(process.env.MOCK_CODEX_REQUIREMENTS ?? 'null')}}));
     if (request.method === 'command/exec') {
       fs.appendFileSync(process.env.CALLS, JSON.stringify({cli, args: ['write-probe'], params: request.params}) + '\\n');
-      console.log(JSON.stringify({id: request.id, result: {exitCode: Number(process.env.MOCK_CODEX_PROBE_EXIT ?? 0)}}));
+      const paths = request.params.command.slice(request.params.command.indexOf('--') + 1);
+      const denied = paths.indexOf(process.env.MOCK_CODEX_PROBE_DENY);
+      const exitCode = denied >= 0 ? denied + 10 : Number(process.env.MOCK_CODEX_PROBE_EXIT ?? 0);
+      console.log(JSON.stringify({id: request.id, result: {exitCode}}));
     }
     if (request.method === 'thread/start') {
       const result = {
@@ -460,10 +466,11 @@ for (const [resumed, source, settings] of [
     const probe = f.rawCalls().find(({ args }) => args[0] === "write-probe");
     assert.equal(probe.params.permissionProfile, "git runner");
     assert.equal(probe.params.cwd, root);
-    assert.deepEqual(probe.params.command.slice(-3), [
+    assert.deepEqual(probe.params.command.slice(-4), [
       root,
       path.join(f.dir, "common-git/worktrees/run"),
       path.join(f.dir, "common-git"),
+      path.join(f.dir, "common-git/objects"),
     ]);
     assert.ok(!args.includes("--sandbox"));
     assert.ok(!args.includes("sandbox_workspace_write.network_access=true"));
@@ -506,6 +513,41 @@ for (const [name, exitCode, denied] of [
     assert.ok(
       result.stderr.includes(
         `default_permissions must allow writes to ${denied(f)}`,
+      ),
+      result.stderr,
+    );
+    assert.ok(!f.calls().some(({ args }) => args[0] === "exec"));
+  });
+}
+
+for (const relocated of [false, true]) {
+  test(`Codex rejects a read-only ${relocated ? "relocated" : "shared"} object store under writable Git metadata`, () => {
+    const f = fixture();
+    const common = path.join(f.dir, "common-git");
+    const objects = relocated
+      ? path.join(f.dir, "relocated objects")
+      : path.join(common, "objects");
+    const result = launch(
+      f,
+      {
+        SPACORY_AGENT_ENGINE: "codex",
+        MOCK_CODEX_CONFIG: '{"default_permissions":"runner"}',
+        MOCK_CODEX_THREAD: JSON.stringify({
+          sandbox: {
+            type: "workspaceWrite",
+            networkAccess: true,
+            writableRoots: [root, common],
+          },
+        }),
+        ...(relocated ? { GIT_OBJECT_DIRECTORY: objects } : {}),
+        MOCK_CODEX_PROBE_DENY: objects,
+      },
+      "configure_agent engineer resolve",
+    );
+    assert.equal(result.status, 1);
+    assert.ok(
+      result.stderr.includes(
+        `default_permissions must allow writes to ${objects}`,
       ),
       result.stderr,
     );

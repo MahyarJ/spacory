@@ -21,7 +21,14 @@ async function verifyWrites(request, cwd, profile) {
   try {
     gitDirs = execFileSync(
       "git",
-      ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+      [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-dir",
+        "--git-common-dir",
+        "--git-path",
+        "objects",
+      ],
       {
         cwd,
         encoding: "utf8",
@@ -29,9 +36,9 @@ async function verifyWrites(request, cwd, profile) {
         timeout: 5000,
       },
     )
-      .trimEnd()
+      .replace(/\n$/, "")
       .split("\n");
-    if (gitDirs.length !== 2 || !gitDirs.every(isAbsolute)) throw new Error();
+    if (gitDirs.length !== 3 || !gitDirs.every(isAbsolute)) throw new Error();
   } catch {
     throw new Error(
       "cannot locate the Git metadata directories for the Codex worktree",

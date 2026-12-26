@@ -297,9 +297,12 @@ enabled = true
 
 The native preflight checks Codex's resolved sandbox and approval policy.
 It also creates and removes temporary probe directories inside the named
-sandbox to check writes to the checkout, its per-worktree Git metadata, and
-the shared Git directory before starting an inference turn. The installed sandbox and command policies
-still enforce individual commands, path rules, and network destinations.
+sandbox to check writes to the checkout, per-worktree Git metadata, shared Git
+directory, and object store before starting an inference turn. Use
+`git rev-parse --path-format=absolute --git-path objects` to locate the object
+store if a profile needs a separate write rule. The installed sandbox and
+command policies still enforce individual commands, path rules, and network
+destinations.
 
 ### Live CLI compatibility and permissions
 
