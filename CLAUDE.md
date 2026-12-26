@@ -68,10 +68,11 @@ Do **not** add AI/Claude attribution to commits or PRs:
 - `docs/` is the shared source of truth for architecture and decisions.
 - The two-agent (Product / Engineer) workflow lives in `.agents/`; its living
   institutional memory is `project-memory.md` in the repo root. Each agent's
-  behaviour is exposed as a reusable **skill** (`.claude/skills/{product,engineer}-agent`,
-  plus shared `spacory-verify` / `spacory-conventions` / `spacory-notify`). These
-  remain byte-identical compatibility copies of `.agents/instructions/`; edit
-  canonical files and run `npm run agents:sync`. Reviewer is Engineer review mode.
+  behaviour is exposed as reusable **skills** under `.agents/skills/<name>/SKILL.md`.
+  Edit those files directly. Claude discovers them through relative directory
+  symlinks in `.claude/skills/`, and Codex reads the same sources. Run
+  `npm run agents:sync` after command policy edits. Reviewer is Engineer review
+  mode and also loads `.agents/instructions/reviewer.md`.
   The runners verify the local `gh` account and its write access to the
   checkout's GitHub `origin` before launching a model.
   The `.agents/*-prompt.md` files are thin shims over them, so the

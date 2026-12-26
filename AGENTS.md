@@ -7,10 +7,11 @@ same guidance Claude Code reads from `CLAUDE.md`.
 it covers what Spacory is, the commands, the definition of done, conventions, and
 the branch → PR → green-CI workflow.
 
-The Product / Engineer / Reviewer contracts are canonical Markdown under
-[`.agents/instructions/`](.agents/instructions/). Existing Claude skills remain
-byte-identical compatibility copies under [`.claude/skills/`](.claude/skills/);
-run `npm run agents:sync` after canonical edits. The headless shell adapter supports
-Claude and Codex with explicit provider/model overrides by role and mode. Codex
-requires `CODEX_HOME` from the calling environment; never store account paths in
-repository configuration. See [`.agents/README.md`](.agents/README.md).
+Edit the Product, Engineer, and shared skills in
+[`.agents/skills/<name>/SKILL.md`](.agents/skills/). Claude discovers them through
+relative directory symlinks in [`.claude/skills/`](.claude/skills/), and Codex reads
+the same files. Reviewer also loads [its review contract](.agents/instructions/reviewer.md).
+Run `npm run agents:sync` only after command policy edits. The headless shell adapter
+supports explicit provider and model overrides by role and mode. Set `CODEX_HOME` in
+the calling environment and keep account paths out of repository configuration.
+See [`.agents/README.md`](.agents/README.md).

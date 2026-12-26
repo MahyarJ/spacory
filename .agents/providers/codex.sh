@@ -4,7 +4,7 @@
 # launch_agent callers may supply the existing /role-agent mode first line.
 _prepare_codex_contract() {
   local role="${SPACORY_AGENT_ROLE:-}" mode="${SPACORY_AGENT_MODE:-}"
-  local first command ignored name file text
+  local first command ignored file source text
   local files=()
   if [ -z "$role" ]; then
     first="${1%%$'\n'*}"
@@ -16,18 +16,22 @@ _prepare_codex_contract() {
     esac
   fi
   case "$role:$mode" in
-    product:cycle|product:acceptance|product:clarify|product:triage) files=(product-agent) ;;
-    engineer:implement|engineer:resolve|engineer:reconcile|engineer:clarify) files=(engineer-agent) ;;
-    reviewer:review) files=(reviewer engineer-agent) ;;
+    product:cycle|product:acceptance|product:clarify|product:triage) files=(skills/product-agent/SKILL.md) ;;
+    engineer:implement|engineer:resolve|engineer:reconcile|engineer:clarify) files=(skills/engineer-agent/SKILL.md) ;;
+    reviewer:review) files=(instructions/reviewer.md skills/engineer-agent/SKILL.md) ;;
     *) _spacory_config_error 'Codex requires an explicit valid role/mode or /role-agent mode prompt'; return 1 ;;
   esac
-  files+=(spacory-conventions spacory-verify spacory-notify)
+  files+=(
+    skills/spacory-conventions/SKILL.md
+    skills/spacory-verify/SKILL.md
+    skills/spacory-notify/SKILL.md
+  )
   _SPACORY_CODEX_CONTRACT="Canonical instructions for role=$role mode=$mode. Run exactly this mode. The contracts below are already loaded; references to these skills mean the included text."
-  for name in "${files[@]}"; do
-    file="$_SPACORY_ENGINE_DIR/instructions/$name.md"
-    [ -f "$file" ] && [ -r "$file" ] && [ -s "$file" ] || { _spacory_config_error "missing, empty, or unreadable canonical contract: $name.md"; return 1; }
-    text="$(cat "$file")" || { _spacory_config_error "cannot read canonical contract: $name.md"; return 1; }
-    _SPACORY_CODEX_CONTRACT+=$'\n\n'"BEGIN .agents/instructions/$name.md"$'\n'"$text"$'\n'"END .agents/instructions/$name.md"
+  for file in "${files[@]}"; do
+    source="$_SPACORY_ENGINE_DIR/$file"
+    [ -f "$source" ] && [ -r "$source" ] && [ -s "$source" ] || { _spacory_config_error "missing, empty, or unreadable canonical contract: .agents/$file"; return 1; }
+    text="$(cat "$source")" || { _spacory_config_error "cannot read canonical contract: .agents/$file"; return 1; }
+    _SPACORY_CODEX_CONTRACT+=$'\n\n'"BEGIN .agents/$file"$'\n'"$text"$'\n'"END .agents/$file"
   done
   SPACORY_AGENT_RESULT_ROLE="$role"
   SPACORY_AGENT_RESULT_MODE="$mode"

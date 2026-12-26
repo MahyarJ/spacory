@@ -3,7 +3,7 @@
 # Run the Spacory **Product Agent** in a fresh, headless Claude session in ONE of
 # its modes. The Product Agent is one role (product) in several capacities —
 # the full contract lives in the `product-agent` skill
-# (.claude/skills/product-agent/SKILL.md); product-agent-prompt.md is a thin
+# (.agents/skills/product-agent/SKILL.md); product-agent-prompt.md is a thin
 # shim that points the headless run at it.
 #
 #   cycle       read project-memory.md + issues → create/refine issues (default)
