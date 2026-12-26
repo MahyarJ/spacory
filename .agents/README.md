@@ -295,8 +295,10 @@ extends = ":workspace"
 enabled = true
 ```
 
-The native preflight checks Codex's resolved sandbox and approval policy
-before starting an inference turn. The installed sandbox and command policies
+The native preflight checks Codex's resolved sandbox and approval policy.
+It also creates and removes temporary probe directories inside the named
+sandbox to check writes to the checkout, its per-worktree Git metadata, and
+the shared Git directory before starting an inference turn. The installed sandbox and command policies
 still enforce individual commands, path rules, and network destinations.
 
 ### Live CLI compatibility and permissions
